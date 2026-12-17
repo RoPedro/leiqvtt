@@ -1,0 +1,144 @@
+//! Compendium storage against an in-memory database, with a tiny hand-written data folder.
+
+use std::collections::HashMap;
+
+use leiqvtt_compendium::{DataFiles, FilesError, fivetools};
+use leiqvtt_server::compendium::store;
+use leiqvtt_server::storage;
+use sqlx::SqlitePool;
+
+struct Files(HashMap<&'static str, &'static str>);
+
+impl DataFiles for Files {
+    fn read(&self, path: &str) -> Result<Option<Vec<u8>>, FilesError> {
+        Ok(self.0.get(path).map(|text| text.as_bytes().to_vec()))
+    }
+}
+
+fn folder(spell_name: &'static str) -> Files {
+    let spells = if spell_name == "Test Bolt" {
+        r#"{"spell": [{"name": "Test Bolt", "source": "TST", "level": 1, "school": "V", "entries": ["A crackling {@damage 2d8} bolt."]}]}"#
+    } else {
+        r#"{"spell": [{"name": "Renamed Bolt", "source": "TST", "level": 1, "school": "V", "entries": ["Renamed."]}]}"#
+    };
+    Files(HashMap::from([
+        (
+            "books.json",
+            r#"{"book": [{"id": "TST", "source": "TST", "name": "Test Book", "group": "core"}]}"#,
+        ),
+        (
+            "bestiary/index.json",
+            r#"{"TST": "bestiary-tst.json", "HB": "bestiary-hb.json"}"#,
+        ),
+        (
+            "bestiary/bestiary-tst.json",
+            r#"{"monster": [{"name": "Test Brute", "source": "TST", "size": ["L"], "cr": "1/2",
+                "senses": ["darkvision 60 ft."], "trait": [{"name": "Thick Hide", "entries": ["Hard to hurt."]}]}]}"#,
+        ),
+        (
+            "bestiary/bestiary-hb.json",
+            r#"{"monster": [{"name": "Brute Boss", "source": "HB", "_copy": {"name": "Test Brute", "source": "TST"}}]}"#,
+        ),
+        ("spells/index.json", r#"{"TST": "spells-tst.json"}"#),
+        ("spells/spells-tst.json", spells),
+        (
+            "generated/gendata-spell-source-lookup.json",
+            r#"{"tst": {"test bolt": {"class": {"TST": {"Wizard": true}}}}}"#,
+        ),
+    ]))
+}
+
+#[allow(clippy::unwrap_used)] // test helper: a failed query should fail the test
+async fn count(pool: &SqlitePool, sql: &'static str) -> i64 {
+    sqlx::query_scalar(sql).fetch_one(pool).await.unwrap()
+}
+
+#[tokio::test]
+async fn stores_searches_reimports_and_removes() {
+    let pool = storage::open_in_memory().await.unwrap();
+    let catalog = fivetools::load(&folder("Test Bolt")).unwrap();
+
+    let summary = store::store(&pool, &catalog, &[], |_| {}).await.unwrap();
+    assert_eq!(summary.entries(), 3);
+    assert_eq!(count(&pool, "SELECT count(*) FROM compendium_monster WHERE size = 'L' AND cr = 0.5 AND darkvision = 60").await, 2);
+    assert_eq!(
+        count(
+            &pool,
+            "SELECT count(*) FROM compendium_spell_class WHERE class_name = 'Wizard'"
+        )
+        .await,
+        1
+    );
+    // Copies keep their original JSON; plain entries don't need to.
+    assert_eq!(
+        count(
+            &pool,
+            "SELECT count(*) FROM compendium_entry WHERE original IS NOT NULL"
+        )
+        .await,
+        1
+    );
+    let data: String = sqlx::query_scalar(
+        "SELECT json(data) ->> '$.trait[0].name' FROM compendium_entry WHERE key = 'brute boss|hb'",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(data, "Thick Hide");
+
+    // Search: by name prefix and by text, with tags stripped.
+    let hits = store::search(&pool, "brut", 10).await.unwrap();
+    assert_eq!(hits.len(), 2);
+    let hits = store::search(&pool, "crackling", 10).await.unwrap();
+    assert_eq!(
+        (hits[0].kind.as_str(), hits[0].name.as_str()),
+        ("spell", "Test Bolt")
+    );
+
+    // Re-importing a source replaces its entries (and their search rows).
+    let renamed = fivetools::load(&folder("Renamed Bolt")).unwrap();
+    store::store(&pool, &renamed, &["tst".to_owned()], |_| {})
+        .await
+        .unwrap();
+    assert!(
+        store::search(&pool, "crackling", 10)
+            .await
+            .unwrap()
+            .is_empty()
+    );
+    assert_eq!(store::search(&pool, "renamed", 10).await.unwrap().len(), 1);
+    assert_eq!(
+        count(&pool, "SELECT count(*) FROM compendium_entry").await,
+        3
+    );
+
+    // Removing a source removes everything that belongs to it.
+    let sources = store::list_sources(&pool).await.unwrap();
+    assert_eq!(
+        sources
+            .iter()
+            .map(|s| (s.id.as_str(), s.entries))
+            .collect::<Vec<_>>(),
+        [("HB", 1), ("TST", 2)]
+    );
+    assert!(store::remove_source(&pool, "tst").await.unwrap());
+    assert_eq!(
+        count(&pool, "SELECT count(*) FROM compendium_entry").await,
+        1
+    );
+    assert_eq!(
+        count(&pool, "SELECT count(*) FROM compendium_monster").await,
+        1
+    );
+    assert_eq!(
+        count(&pool, "SELECT count(*) FROM compendium_spell").await,
+        0
+    );
+    assert!(
+        store::search(&pool, "renamed", 10)
+            .await
+            .unwrap()
+            .is_empty()
+    );
+    assert!(!store::remove_source(&pool, "tst").await.unwrap());
+}

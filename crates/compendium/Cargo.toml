@@ -1,0 +1,16 @@
+[package]
+name = "leiqvtt-compendium"
+description = "Reads compendium data (5etools JSON) into leiqvtt's format-independent entries. Pure: no I/O."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+regex = "1.13.2"
+serde_json = { version = "1.0.157", features = ["preserve_order"] }
+thiserror = "2.0.21"

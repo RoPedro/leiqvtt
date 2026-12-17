@@ -63,6 +63,7 @@ leiqvtt/
 │   ├── protocol/                  # wire types: REST DTOs + WS messages (serde, ts-rs)
 │   ├── model/                     # pure domain: entities, commands → events, validation
 │   ├── geometry/                  # visibility polygons, raycasting, fog regions (native + wasm32)
+│   ├── compendium/                # pure importers: 5etools JSON → entries (_copy resolution)
 │   └── server/                    # the binary: axum, tokio, sqlx, assets, CLI
 │       ├── migrations/
 │       └── src/
@@ -499,15 +500,15 @@ carries a locale.
   measurement units, tool hints) are passed in by the host app, already translated
   (rule 8 in AGENTS.md).
 - **User and imported content is not translated.** Chat, notes, token names and
-  compendium entries appear in whatever language they were written in. FightClub5eXML
-  files are in English; a pt-BR compendium would be a separate file the user imports.
+  compendium entries appear in whatever language they were written in. 5etools data
+  is in English; a pt-BR compendium would be a separate import.
 - **CI check:** every key in `pt-BR.json` must exist in `en-US.json` and the other way
   round. If a key is missing at runtime anyway, the app falls back to `pt-BR`.
 - **Distance units follow the game data, not the GUI language.** The official pt-BR
   D&D books use meters (1.5 m per square) and the English ones use feet (5 ft), but
   leiqvtt never picks a unit from the language and never converts values. The unit
-  comes from the compendium data the campaign uses: FightClub5eXML files use feet
-  (`30 ft.`, `darkvision 60 ft.`), so the campaign uses feet even with a pt-BR GUI.
+  comes from the compendium data the campaign uses: 5etools data uses feet
+  (`"walk": 30`, `darkvision 60 ft.`), so the campaign uses feet even with a pt-BR GUI.
   A compendium written in meters would make the campaign use meters. Details are in
   TODO.md §3.1; see also §14, D-15.
 
@@ -616,7 +617,8 @@ also accepts direct TLS through `rustls`, optionally, for setups without a proxy
 | D-12 | Asset URLs are content-addressed capabilities (no auth header needed for GET)                     | Accepted |
 | D-13 | GUI is internationalized; `pt-BR` is the default and source language, `en-US` is optional. Locales are always full language-REGION tags (`pt-BR`, `en-US`), never bare languages. The server sends codes, never translated text | Accepted |
 | D-14 | i18n library: **Paraglide JS** (JSON message files compiled into typed, tree-shaken functions). Alternatives: `@solid-primitives/i18n` (runtime dictionaries, simpler, no compile step), i18next (largest ecosystem, heaviest runtime), Fluent (most expressive grammar, unfamiliar format) | Accepted |
-| D-15 | Distance units come from the compendium data the campaign uses (feet for FightClub5eXML), never from the GUI language. Values are not converted | Accepted |
+| D-15 | Distance units come from the compendium data the campaign uses (feet for 5etools data), never from the GUI language. Values are not converted | Accepted |
+| D-16 | Compendium: 5etools JSON is the importer (FightClub XML documented only). Parsing and `_copy` resolution live in the pure `crates/compendium`; the server stores entries in SQLite as JSONB plus per-kind columns and a contentless FTS5 index (docs/TODO.md §1). Compendium queries use runtime-checked `sqlx::query` like the rest of the server so far; compile-time checking needs `sqlx-cli` offline data (`.sqlx/`), not set up yet | Accepted |
 
 ---
 

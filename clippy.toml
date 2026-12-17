@@ -1,0 +1,4 @@
+# unwrap()/expect() stay denied in real code (AGENTS.md: none on request paths), but are
+# fine inside #[test] functions and #[cfg(test)] modules, where a panic is the failure.
+allow-unwrap-in-tests = true
+allow-expect-in-tests = true
