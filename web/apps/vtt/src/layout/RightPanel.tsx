@@ -1,5 +1,6 @@
 import type { JSX } from "@solidjs/web";
 import { createSignal, For, Match, Show, Switch } from "solid-js";
+import { Link } from "../components/Link";
 import { m } from "../paraglide/messages.js";
 import type { Role } from "../session";
 import { ariaBool } from "./aria";
@@ -207,6 +208,9 @@ export function RightPanel(props: { role: Role }) {
         </div>
 
         <footer class="sidebar__footer">
+          <Link href="/games" class="link-button">
+            {m.back_to_games()}
+          </Link>
           <ServerStatus />
         </footer>
       </div>
