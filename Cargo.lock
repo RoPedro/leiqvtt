@@ -941,6 +941,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "leiqvtt-dnd5e"
+version = "0.1.0"
+dependencies = [
+ "leiqvtt-compendium",
+ "leiqvtt-model",
+ "regex",
+ "serde",
+ "serde_json",
+ "thiserror",
+]
+
+[[package]]
 name = "leiqvtt-geometry"
 version = "0.1.0"
 

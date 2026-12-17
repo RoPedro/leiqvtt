@@ -10,7 +10,7 @@
 pub mod fivetools;
 mod tags;
 
-pub use tags::strip_tags;
+pub use tags::{Token, strip_tags, tokenize};
 
 use serde_json::Value;
 

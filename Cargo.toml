@@ -5,6 +5,7 @@ members = [
   "crates/model",
   "crates/geometry",
   "crates/compendium",
+  "crates/dnd5e",
   "crates/server",
 ]
 

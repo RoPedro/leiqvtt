@@ -148,6 +148,52 @@ fn render_tag(tag: &str) -> String {
     strip_tags(&text)
 }
 
+/// A piece of tagged text: plain text, or one tag split into its name and arguments.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Token<'a> {
+    Text(&'a str),
+    /// `{@name arg|arg|…}`. Arguments are untrimmed except for the leading space.
+    Tag {
+        name: &'a str,
+        args: Vec<&'a str>,
+    },
+    /// `{=variable}` (resolved during import; rarely left in data).
+    Variable(&'a str),
+}
+
+/// Splits text into plain text and top-level tags (nested tags stay inside arguments).
+///
+/// ```
+/// use leiqvtt_compendium::{Token, tokenize};
+/// assert_eq!(
+///     tokenize("{@hit 12} to hit"),
+///     vec![Token::Tag { name: "hit", args: vec!["12"] }, Token::Text(" to hit")]
+/// );
+/// ```
+pub fn tokenize(text: &str) -> Vec<Token<'_>> {
+    split_by_tags(text)
+        .into_iter()
+        .map(|part| {
+            if let Some(inner) = part.strip_prefix("{@").and_then(|p| p.strip_suffix('}')) {
+                let (name, content) = match inner.split_once(char::is_whitespace) {
+                    Some((name, content)) => (name, content.trim_start()),
+                    None => (inner, ""),
+                };
+                let args = if content.is_empty() {
+                    Vec::new()
+                } else {
+                    split_args(content)
+                };
+                Token::Tag { name, args }
+            } else if let Some(inner) = part.strip_prefix("{=").and_then(|p| p.strip_suffix('}')) {
+                Token::Variable(inner)
+            } else {
+                Token::Text(part)
+            }
+        })
+        .collect()
+}
+
 /// Replaces every inline tag with its plain display text.
 ///
 /// ```
