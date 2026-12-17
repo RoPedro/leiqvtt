@@ -66,7 +66,6 @@
   "games_save": "Save",
   "games_delete": "Delete game",
   "games_delete_confirm": "Delete the game “{name}”? This can't be undone.",
-  "games_mock_note": "Prototype: games are saved only in this browser.",
   "content_title": "Content",
   "content_empty": "No content imported.",
   "content_imported_on": "Imported on {date}",
@@ -94,5 +93,17 @@
   "import_error_generic": "The import failed ({code}).",
   "content_entries": "Entries: {count}",
   "content_load_error": "Couldn't load the content from the server.",
-  "content_remove_confirm": "Remove “{name}” and all its entries?"
+  "content_remove_confirm": "Remove “{name}” and all its entries?",
+  "games_rules": "Rules",
+  "games_rules_2014": "D&D 5e (2014)",
+  "games_rules_2024": "D&D 5e (2024)",
+  "games_unit": "Distance unit",
+  "games_unit_feet": "Feet",
+  "games_unit_meters": "Meters",
+  "games_settings_hint": "Sheets follow these rules. Distances are never converted: the unit only says how to read them.",
+  "games_load_error": "Couldn't load the games from the server.",
+  "games_error_name_required": "Give the game a name.",
+  "games_error_name_too_long": "The name can have at most 80 characters.",
+  "games_error_description_too_long": "The description can have at most 500 characters.",
+  "games_error_generic": "Couldn't save ({code})."
 }

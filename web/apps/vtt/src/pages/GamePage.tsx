@@ -1,7 +1,7 @@
 import { onSettled, Show } from "solid-js";
 import { Link } from "../components/Link";
+import { findGame } from "../games";
 import { Shell } from "../layout/Shell";
-import { findGame } from "../mock/games";
 import { m } from "../paraglide/messages.js";
 
 /** `/vtt/{game_id}`: the in-game screen for one game. */

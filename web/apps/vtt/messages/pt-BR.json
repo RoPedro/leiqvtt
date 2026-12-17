@@ -66,7 +66,6 @@
   "games_save": "Salvar",
   "games_delete": "Excluir mesa",
   "games_delete_confirm": "Excluir a mesa “{name}”? Isso não pode ser desfeito.",
-  "games_mock_note": "Protótipo: as mesas ficam salvas só neste navegador.",
   "content_title": "Conteúdo",
   "content_empty": "Nenhum conteúdo importado.",
   "content_imported_on": "Importado em {date}",
@@ -94,5 +93,17 @@
   "import_error_generic": "A importação falhou ({code}).",
   "content_entries": "Itens: {count}",
   "content_load_error": "Não foi possível carregar o conteúdo do servidor.",
-  "content_remove_confirm": "Remover “{name}” e todos os seus itens?"
+  "content_remove_confirm": "Remover “{name}” e todos os seus itens?",
+  "games_rules": "Regras",
+  "games_rules_2014": "D&D 5e (2014)",
+  "games_rules_2024": "D&D 5e (2024)",
+  "games_unit": "Unidade de distância",
+  "games_unit_feet": "Pés",
+  "games_unit_meters": "Metros",
+  "games_settings_hint": "As fichas seguem estas regras. As distâncias não são convertidas: a unidade só diz como lê-las.",
+  "games_load_error": "Não foi possível carregar os jogos do servidor.",
+  "games_error_name_required": "Dê um nome ao jogo.",
+  "games_error_name_too_long": "O nome pode ter no máximo 80 caracteres.",
+  "games_error_description_too_long": "A descrição pode ter no máximo 500 caracteres.",
+  "games_error_generic": "Não foi possível salvar ({code})."
 }

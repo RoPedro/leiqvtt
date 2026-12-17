@@ -1,12 +1,13 @@
+import { ApiRequestError, type DistanceUnit, type RulesEdition } from "@leiqvtt/client-sdk";
 import { createSignal, For, Match, Show, Switch } from "solid-js";
 import { loadFailed, removeSource, sources } from "../compendium";
 import { ContentImport } from "../components/ContentImport";
 import { formatDate } from "../components/format";
 import { Link } from "../components/Link";
 import { Modal } from "../components/Modal";
+import { createGame, deleteGame, type Game, games, gamesLoadFailed, updateGame } from "../games";
 import { locale } from "../i18n";
 import { signOut, user } from "../mock/auth";
-import { createGame, deleteGame, type Game, games, updateGame } from "../mock/games";
 import { m } from "../paraglide/messages.js";
 import { navigate } from "../router";
 
@@ -52,6 +53,11 @@ export function GamesPage() {
             </button>
           </div>
 
+          <Show when={gamesLoadFailed()}>
+            <p class="form-error" role="alert">
+              {m.games_load_error()}
+            </p>
+          </Show>
           <Show when={games().length > 0} fallback={<p class="empty-state">{m.games_empty()}</p>}>
             <ul class="game-grid">
               <For each={games()} keyed={(game) => game.id}>
@@ -62,6 +68,7 @@ export function GamesPage() {
                       <p class="game-card__description">{game().description}</p>
                     </Show>
                     <p class="game-card__meta">
+                      {rulesLabel(game().rules_edition)} ·{" "}
                       {m.games_created({ date: formatDate(game().created_at) })}
                     </p>
                     <div class="game-card__actions">
@@ -81,7 +88,6 @@ export function GamesPage() {
               </For>
             </ul>
           </Show>
-          <p class="mock-note">{m.games_mock_note()}</p>
         </section>
 
         <section class="section" aria-labelledby="content-heading">
@@ -153,22 +159,61 @@ export function GamesPage() {
   );
 }
 
+function rulesLabel(edition: RulesEdition): string {
+  return edition === "2024" ? m.games_rules_2024() : m.games_rules_2014();
+}
+
+function saveErrorText(error: unknown): string {
+  if (!(error instanceof ApiRequestError)) return m.import_error_network();
+  switch (error.code) {
+    case "campaign_name_required":
+      return m.games_error_name_required();
+    case "campaign_name_too_long":
+      return m.games_error_name_too_long();
+    case "campaign_description_too_long":
+      return m.games_error_description_too_long();
+    case "campaign_not_found":
+      return m.game_not_found_title();
+    default:
+      return m.games_error_generic({ code: error.code });
+  }
+}
+
 /** Create (game = null) or edit a game. */
 function GameForm(props: { game: Game | null; onClose: () => void }) {
   const existing = props.game;
+  const [busy, setBusy] = createSignal(false);
+  const [error, setError] = createSignal<string | null>(null);
+
+  const run = async (action: () => Promise<unknown>) => {
+    setBusy(true);
+    setError(null);
+    try {
+      await action();
+      props.onClose();
+    } catch (e) {
+      setError(saveErrorText(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
   return (
     <Modal title={existing ? m.games_dialog_edit() : m.games_new()} onClose={props.onClose}>
       <form
         class="form"
         onSubmit={(event) => {
           event.preventDefault();
+          if (busy()) return;
           const data = new FormData(event.currentTarget);
-          const name = String(data.get("name") ?? "").trim();
-          const description = String(data.get("description") ?? "").trim();
-          if (!name) return;
-          if (existing) updateGame(existing.id, name, description);
-          else createGame(name, description);
-          props.onClose();
+          const request = {
+            name: String(data.get("name") ?? "").trim(),
+            description: String(data.get("description") ?? "").trim(),
+            rules_edition: String(data.get("rules_edition")) as RulesEdition,
+            distance_unit: String(data.get("distance_unit")) as DistanceUnit,
+          };
+          if (!request.name) return;
+          void run(() => (existing ? updateGame(existing.id, request) : createGame(request)));
         }}
       >
         <label class="field">
@@ -192,6 +237,39 @@ function GameForm(props: { game: Game | null; onClose: () => void }) {
             value={existing?.description ?? ""}
           />
         </label>
+        <div class="form-row">
+          <label class="field">
+            <span class="field__label">{m.games_rules()}</span>
+            <select name="rules_edition">
+              <option value="2014" selected={(existing?.rules_edition ?? "2014") === "2014"}>
+                {m.games_rules_2014()}
+              </option>
+              <option value="2024" selected={existing?.rules_edition === "2024"}>
+                {m.games_rules_2024()}
+              </option>
+            </select>
+          </label>
+          <label class="field">
+            <span class="field__label">{m.games_unit()}</span>
+            <select name="distance_unit">
+              <option value="feet" selected={(existing?.distance_unit ?? "feet") === "feet"}>
+                {m.games_unit_feet()}
+              </option>
+              <option value="meters" selected={existing?.distance_unit === "meters"}>
+                {m.games_unit_meters()}
+              </option>
+            </select>
+          </label>
+        </div>
+        <p class="field__hint muted">{m.games_settings_hint()}</p>
+
+        <Show when={error()}>
+          {(text) => (
+            <p class="form-error" role="alert">
+              {text()}
+            </p>
+          )}
+        </Show>
 
         <div class="form-actions">
           <Show when={existing}>
@@ -199,10 +277,10 @@ function GameForm(props: { game: Game | null; onClose: () => void }) {
               <button
                 type="button"
                 class="btn btn--danger form-actions__start"
+                disabled={busy()}
                 onClick={() => {
                   if (!window.confirm(m.games_delete_confirm({ name: game().name }))) return;
-                  deleteGame(game().id);
-                  props.onClose();
+                  void run(() => deleteGame(game().id));
                 }}
               >
                 {m.games_delete()}
@@ -212,7 +290,7 @@ function GameForm(props: { game: Game | null; onClose: () => void }) {
           <button type="button" class="btn btn--ghost" onClick={() => props.onClose()}>
             {m.dialog_cancel()}
           </button>
-          <button type="submit" class="btn btn--primary">
+          <button type="submit" class="btn btn--primary" disabled={busy()}>
             {existing ? m.games_save() : m.games_create()}
           </button>
         </div>

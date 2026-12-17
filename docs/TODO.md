@@ -552,9 +552,10 @@ First sketch of the in-game screen, from the GM's layout prototype (2026-12-16):
 
 ## 5. GUI user flow (prototype)
 
-The pages and how a user moves between them. Built as a **front-end prototype**: sign-in
-and games are mocks saved in the browser (`web/apps/vtt/src/mock/`) until the server
-endpoints exist (M1). Imported content is real: it comes from the compendium API (§1).
+The pages and how a user moves between them. Sign-in is still a **mock** saved in the
+browser (`web/apps/vtt/src/mock/`) until accounts exist (M1). Games and imported content
+are real: they come from the campaigns API (`/api/v1/campaigns`) and the compendium API
+(§1).
 
 | Path | Page | Notes |
 |---|---|---|
@@ -571,8 +572,11 @@ endpoints exist (M1). Imported content is real: it comes from the compendium API
 - [x] `/` and `/auth` while signed in go to `/first-steps` (no content) or `/games`.
 - [x] `/first-steps` redirects to `/games` once content exists.
 - [x] Real content import and content list (§1 Import pipeline, upload API).
-- [ ] Replace the mocks with `/api/v1` calls in M1: real sign-in (invite + password,
-      bearer token), games stored on the server.
+- [x] Games stored on the server (`/api/v1/campaigns`: list, create, read, update,
+      delete). Each game has a name, a description, a rules edition (`2014` by default,
+      or `2024`) and a distance unit (`feet` by default, or `meters`). No owner or access
+      control until M1.
+- [ ] Replace the sign-in mock in M1: real sign-in (invite + password, bearer token).
 - [ ] Who sees what: only the GM should create games and import content; players see the
       games they were invited to. Not modeled yet (the mock user is always a GM).
 
@@ -762,9 +766,10 @@ for both. What differs is where the numbers come from:
 
 ### Dependencies
 
-- **Server-side games (campaigns):** actors belong to a campaign, but games are still
-  a browser mock (§5). Sheets need at least a `campaigns` table, or M1 first.
-- **Dice engine (M3):** every roll button needs the server-side dice parser.
+- **Server-side games (campaigns):** done (phase 0, §5).
+- **Dice engine (M3):** every roll button needs dice. The parser is done
+  (`model::dice`: `NdX`, `d%`, keep/drop, arithmetic, exact and floored averages,
+  bounds); rolling on the server and showing rolls in chat come with M3.
 - **Live sync (M2):** state commands need the campaign room (WebSocket).
 - **Compendium phases 2–3:** the PC builder needs items, classes, subclasses, species,
   backgrounds and feats imported. NPC sheets need only what is imported now, plus
@@ -773,9 +778,8 @@ for both. What differs is where the numbers come from:
 
 ### Phases (proposed)
 
-0. **Server-side games first** (decided): move games (create, edit, delete, list) from
-   the browser mock to the server, before real accounts (M1). Sheets then attach to real
-   games.
+0. ~~**Server-side games first**~~ (done): games (create, edit, delete, list) moved from
+   the browser mock to the server, before real accounts (M1). Sheets attach to them.
 1. **Model and engine:** `crates/dnd5e` with the actor model, derived math (modifiers,
    PB, saves, skills, passives, initiative, spell DC / attack) and NPCs created from
    monster entries, with rollables extracted from tags. Unit tests against real stat

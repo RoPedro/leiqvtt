@@ -5,8 +5,8 @@ One Rust binary serves both the API and the web app. Players just open a link in
 browser. The interface is in Brazilian Portuguese by default, with English available.
 
 > **Status:** early development (milestone M0). The app is a clickable prototype: sign in
-> with `dev` / `dev` (mock, not real security), then the content import, games list and
-> in-game layout. See [docs/TODO.md](docs/TODO.md) for planned features.
+> with `dev` / `dev` (mock, not real security), then the content import, games list
+> (stored on the server) and in-game layout. See [docs/TODO.md](docs/TODO.md) for planned features.
 
 ## Requirements
 

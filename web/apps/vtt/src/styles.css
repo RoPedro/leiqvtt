@@ -806,6 +806,14 @@ textarea {
   gap: 0.9rem;
 }
 
+.language-picker select {
+  padding: 0.25rem 0.6rem;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg-input);
+  cursor: pointer;
+}
+
 .field {
   display: flex;
   flex-direction: column;
@@ -819,7 +827,8 @@ textarea {
 }
 
 .field input,
-.field textarea {
+.field textarea,
+.field select {
   padding: 0.55rem 0.7rem;
   border: 1px solid var(--border);
   border-radius: 8px;
@@ -831,8 +840,20 @@ textarea {
   resize: vertical;
 }
 
+.form-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+  gap: 0.8rem;
+}
+
+.field__hint {
+  margin: -0.3rem 0 0;
+  font-size: 0.85rem;
+}
+
 .field input:focus,
-.field textarea:focus {
+.field textarea:focus,
+.field select:focus {
   border-color: var(--accent);
   outline: none;
 }
@@ -897,14 +918,6 @@ textarea {
   gap: 0.5rem;
   color: var(--text-muted);
   font-size: 0.85rem;
-}
-
-.language-picker select {
-  padding: 0.25rem 0.6rem;
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  background: var(--bg-input);
-  cursor: pointer;
 }
 
 /* ── Centered pages: /auth, /first-steps, not found ───────────────────── */
