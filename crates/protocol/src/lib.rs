@@ -3,10 +3,15 @@
 //! This crate is the single source of truth for the protocol (AGENTS.md rule 1).
 //! TypeScript bindings are generated from it with ts-rs: run `just gen`.
 
+mod campaign;
 mod compendium;
 mod error;
 mod health;
 
+pub use campaign::{
+    CAMPAIGN_DESCRIPTION_MAX, CAMPAIGN_NAME_MAX, Campaign, CampaignList, CreateCampaignRequest,
+    DistanceUnit, RulesEdition, UpdateCampaignRequest,
+};
 pub use compendium::{
     CompendiumSource, CompendiumSourceList, CreateUploadRequest, ImportJob, ImportState,
     StartImportRequest, UploadStatus,

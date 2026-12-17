@@ -619,6 +619,7 @@ also accepts direct TLS through `rustls`, optionally, for setups without a proxy
 | D-14 | i18n library: **Paraglide JS** (JSON message files compiled into typed, tree-shaken functions). Alternatives: `@solid-primitives/i18n` (runtime dictionaries, simpler, no compile step), i18next (largest ecosystem, heaviest runtime), Fluent (most expressive grammar, unfamiliar format) | Accepted |
 | D-15 | Distance units come from the compendium data the campaign uses (feet for 5etools data), never from the GUI language. Values are not converted | Accepted |
 | D-16 | Compendium: 5etools JSON is the importer (FightClub XML documented only). Parsing and `_copy` resolution live in the pure `crates/compendium`; the server stores entries in SQLite as JSONB plus per-kind columns and a contentless FTS5 index (docs/TODO.md §1). Compendium queries use runtime-checked `sqlx::query` like the rest of the server so far; compile-time checking needs `sqlx-cli` offline data (`.sqlx/`), not set up yet | Accepted |
+| D-17 | A **campaign** in the API and database is a **game** in the GUI (`/api/v1/campaigns`, table `campaigns`). Each has a rules edition (`2014` default, `2024`) and a distance unit (`feet` default, `meters`) | Accepted |
 
 ---
 

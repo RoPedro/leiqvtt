@@ -2,6 +2,7 @@
 //!
 //! Layers (ARCHITECTURE.md §4.2): `transport` → services → `leiqvtt-model` → `storage`.
 
+pub mod campaigns;
 pub mod compendium;
 pub mod storage;
 pub mod transport;
