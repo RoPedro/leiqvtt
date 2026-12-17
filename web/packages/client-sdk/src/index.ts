@@ -14,6 +14,9 @@ export type { HealthResponse } from "./generated/HealthResponse";
 export type { HealthStatus } from "./generated/HealthStatus";
 export type { ImportJob } from "./generated/ImportJob";
 export type { ImportState } from "./generated/ImportState";
+export type { RollRequest } from "./generated/RollRequest";
+export type { RollResult } from "./generated/RollResult";
+export type { RollVisibility } from "./generated/RollVisibility";
 export type { RulesEdition } from "./generated/RulesEdition";
 export type { StartImportRequest } from "./generated/StartImportRequest";
 export type { UpdateCampaignRequest } from "./generated/UpdateCampaignRequest";
@@ -27,6 +30,8 @@ import type { CreateCampaignRequest } from "./generated/CreateCampaignRequest";
 import type { CreateUploadRequest } from "./generated/CreateUploadRequest";
 import type { HealthResponse } from "./generated/HealthResponse";
 import type { ImportJob } from "./generated/ImportJob";
+import type { RollRequest } from "./generated/RollRequest";
+import type { RollResult } from "./generated/RollResult";
 import type { StartImportRequest } from "./generated/StartImportRequest";
 import type { UpdateCampaignRequest } from "./generated/UpdateCampaignRequest";
 import type { UploadStatus } from "./generated/UploadStatus";
@@ -89,6 +94,13 @@ export class ApiClient {
 
   deleteCampaign(id: string): Promise<void> {
     return this.request<void>("DELETE", `/campaigns/${encodeURIComponent(id)}`);
+  }
+
+  /** Rolls dice on the server, in a campaign or outside one (crates/protocol/src/roll.rs). */
+  roll(campaignId: string | undefined, request: RollRequest): Promise<RollResult> {
+    const path =
+      campaignId === undefined ? "/rolls" : `/campaigns/${encodeURIComponent(campaignId)}/rolls`;
+    return this.request<RollResult>("POST", path, { json: request });
   }
 
   // ── Compendium (crates/protocol/src/compendium.rs documents the upload flow) ──

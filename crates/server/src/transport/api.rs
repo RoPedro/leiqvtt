@@ -1,9 +1,10 @@
 //! `/api/v1` routes.
 
 use axum::extract::State;
-use axum::routing::get;
+use axum::extract::rejection::JsonRejection;
+use axum::routing::{get, post};
 use axum::{Json, Router};
-use leiqvtt_protocol::{HealthResponse, HealthStatus, PROTOCOL_VERSION};
+use leiqvtt_protocol::{HealthResponse, HealthStatus, PROTOCOL_VERSION, RollRequest, RollResult};
 
 use super::error::ApiFailure;
 use crate::{AppState, storage};
@@ -11,9 +12,18 @@ use crate::{AppState, storage};
 pub fn router() -> Router<AppState> {
     Router::new()
         .route("/health", get(health))
+        .route("/rolls", post(roll))
         .nest("/campaigns", super::campaigns::router())
         .nest("/compendium", super::compendium::router())
         .fallback(not_found)
+}
+
+/// Rolls outside a game (`POST /api/v1/rolls`).
+async fn roll(
+    body: Result<Json<RollRequest>, JsonRejection>,
+) -> Result<Json<RollResult>, ApiFailure> {
+    let Json(request) = body.map_err(ApiFailure::bad_request)?;
+    Ok(Json(crate::rolls::roll_free(&request)?))
 }
 
 async fn health(State(state): State<AppState>) -> Result<Json<HealthResponse>, ApiFailure> {

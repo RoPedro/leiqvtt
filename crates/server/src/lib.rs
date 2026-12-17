@@ -4,6 +4,7 @@
 
 pub mod campaigns;
 pub mod compendium;
+pub mod rolls;
 pub mod storage;
 pub mod transport;
 

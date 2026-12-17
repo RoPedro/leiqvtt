@@ -160,3 +160,90 @@ async fn refuses_invalid_input() -> TestResult {
     assert_eq!(status, StatusCode::CREATED);
     Ok(())
 }
+
+#[tokio::test]
+async fn rolls_dice_for_a_campaign() -> TestResult {
+    let (app, _dir) = app().await?;
+    let (_, game) = call(
+        &app,
+        Method::POST,
+        "/api/v1/campaigns",
+        Some(json!({"name": "A"})),
+    )
+    .await?;
+    let id = game["id"].as_str().ok_or("no id")?;
+    let path = format!("/api/v1/campaigns/{id}/rolls");
+
+    let (status, roll) = call(
+        &app,
+        Method::POST,
+        &path,
+        Some(json!({"count": 5, "sides": 6, "modifier": 2, "visibility": "gm"})),
+    )
+    .await?;
+    assert_eq!(status, StatusCode::OK, "{roll}");
+    let dice: Vec<i64> = roll["dice"]
+        .as_array()
+        .ok_or("no dice")?
+        .iter()
+        .filter_map(Value::as_i64)
+        .collect();
+    assert_eq!(dice.len(), 5);
+    assert!(dice.iter().all(|d| (1..=6).contains(d)));
+    assert_eq!(roll["total"], dice.iter().sum::<i64>() + 5 * 2);
+    assert_eq!(
+        (roll["visibility"].clone(), roll["campaign_id"].clone()),
+        (json!("gm"), json!(id))
+    );
+
+    // Defaults: no modifier, public.
+    let (_, roll) = call(
+        &app,
+        Method::POST,
+        &path,
+        Some(json!({"count": 1, "sides": 20})),
+    )
+    .await?;
+    assert_eq!(
+        (roll["modifier"].clone(), roll["visibility"].clone()),
+        (json!(0), json!("public"))
+    );
+
+    let (status, error) = call(
+        &app,
+        Method::POST,
+        &path,
+        Some(json!({"count": 0, "sides": 6})),
+    )
+    .await?;
+    assert_eq!(
+        (status, error["error"]["code"].clone()),
+        (
+            StatusCode::UNPROCESSABLE_ENTITY,
+            json!("roll_count_invalid")
+        )
+    );
+    let (status, error) = call(
+        &app,
+        Method::POST,
+        "/api/v1/campaigns/missing/rolls",
+        Some(json!({"count": 1, "sides": 6})),
+    )
+    .await?;
+    assert_eq!(
+        (status, error["error"]["code"].clone()),
+        (StatusCode::NOT_FOUND, json!("campaign_not_found"))
+    );
+
+    // Outside a game.
+    let (status, roll) = call(
+        &app,
+        Method::POST,
+        "/api/v1/rolls",
+        Some(json!({"count": 2, "sides": 8})),
+    )
+    .await?;
+    assert_eq!(status, StatusCode::OK, "{roll}");
+    assert!(roll.get("campaign_id").is_none());
+    Ok(())
+}
