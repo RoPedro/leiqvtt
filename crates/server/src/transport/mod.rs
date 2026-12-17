@@ -2,5 +2,6 @@
 //! No game logic lives here (ARCHITECTURE.md §4.2).
 
 pub mod api;
+pub mod compendium;
 pub mod error;
 pub mod web;

@@ -21,6 +21,17 @@ pub const DEFAULT_BIND: &str = "0.0.0.0:7354";
 #[derive(Clone)]
 pub struct AppState {
     pub db: SqlitePool,
+    pub imports: std::sync::Arc<compendium::imports::Imports>,
+}
+
+impl AppState {
+    /// `data_dir` holds temporary uploads (`<data_dir>/uploads`).
+    pub fn new(db: SqlitePool, data_dir: &std::path::Path) -> std::io::Result<Self> {
+        Ok(Self {
+            db,
+            imports: std::sync::Arc::new(compendium::imports::Imports::new(data_dir)?),
+        })
+    }
 }
 
 /// Content Security Policy for everything we serve (ARCHITECTURE.md §6.2).

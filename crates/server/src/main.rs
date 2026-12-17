@@ -81,7 +81,9 @@ async fn main() -> anyhow::Result<()> {
         return compendium(&db, command).await;
     }
 
-    let app = leiqvtt_server::router(leiqvtt_server::AppState { db });
+    let state =
+        leiqvtt_server::AppState::new(db, &cli.data_dir).context("preparing the uploads folder")?;
+    let app = leiqvtt_server::router(state);
 
     let listener = tokio::net::TcpListener::bind(cli.bind)
         .await

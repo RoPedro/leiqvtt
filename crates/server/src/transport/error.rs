@@ -18,6 +18,18 @@ impl ApiFailure {
         }
     }
 
+    pub fn new(status: StatusCode, code: &str, message: impl Into<String>) -> Self {
+        Self {
+            status,
+            body: ApiError::new(code, message),
+        }
+    }
+
+    /// A request the server couldn't parse (bad JSON, missing query parameter…).
+    pub fn bad_request(err: impl std::fmt::Display) -> Self {
+        Self::new(StatusCode::BAD_REQUEST, "invalid_request", err.to_string())
+    }
+
     pub fn internal(err: impl std::fmt::Display) -> Self {
         tracing::error!("internal error: {err}");
         Self {

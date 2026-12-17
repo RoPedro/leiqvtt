@@ -7,9 +7,8 @@ use tower::ServiceExt;
 type TestResult = Result<(), Box<dyn std::error::Error>>;
 
 async fn get(path: &str) -> Result<(StatusCode, serde_json::Value), Box<dyn std::error::Error>> {
-    let app = router(AppState {
-        db: storage::open_in_memory().await?,
-    });
+    let dir = tempfile::tempdir()?;
+    let app = router(AppState::new(storage::open_in_memory().await?, dir.path())?);
     let response = app
         .oneshot(Request::builder().uri(path).body(Body::empty())?)
         .await?;

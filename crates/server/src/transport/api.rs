@@ -11,6 +11,7 @@ use crate::{AppState, storage};
 pub fn router() -> Router<AppState> {
     Router::new()
         .route("/health", get(health))
+        .nest("/compendium", super::compendium::router())
         .fallback(not_found)
 }
 

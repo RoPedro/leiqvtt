@@ -2,4 +2,5 @@
 //! `leiqvtt-compendium` crate; this module reads the files and writes SQLite.
 
 pub mod files;
+pub mod imports;
 pub mod store;

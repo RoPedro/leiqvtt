@@ -4,8 +4,9 @@ A self-hosted virtual tabletop for D&D 5e, made for a GM and a small group of fr
 One Rust binary serves both the API and the web app. Players just open a link in their
 browser. The interface is in Brazilian Portuguese by default, with English available.
 
-> **Status:** early development (milestone M0). Right now the app is a greeting page that
-> checks the server is up. See [docs/TODO.md](docs/TODO.md) for planned features.
+> **Status:** early development (milestone M0). The app is a clickable prototype: sign in
+> with `dev` / `dev` (mock, not real security), then the content import, games list and
+> in-game layout. See [docs/TODO.md](docs/TODO.md) for planned features.
 
 ## Requirements
 
@@ -109,12 +110,43 @@ To check the server from the command line:
 curl http://localhost:7354/api/v1/health
 ```
 
+### Importing rules content (compendium)
+
+LeiqVTT reads the JSON data of a [5etools](https://5e.tools) copy that you have. It ships
+no rules content itself. Zip the 5etools folder (or just its `data/` folder) and upload it
+from the web app: on first sign-in, or with **Import content** on the games page.
+
+On the server you can also use the command line, with the folder or a ZIP:
+
+```bash
+./target/release/leiqvtt compendium import ~/Downloads/5etools.zip
+```
+
+Import only some sources with `--source` (repeat it), for example `--source MM --source XPHB`.
+Then:
+
+```bash
+./target/release/leiqvtt compendium list
+```
+
+```bash
+./target/release/leiqvtt compendium search "fire bolt"
+```
+
+```bash
+./target/release/leiqvtt compendium remove MM
+```
+
+These use the same `--data-dir` (default `./data`) as the server. Phase 1 imports
+monsters, spells, conditions, diseases and statuses.
+
 ## Project layout
 
 ```
 crates/protocol   API types (source of truth; TypeScript types are generated from it)
 crates/model      game rules and domain logic
 crates/geometry   grid math, vision and fog of war
+crates/compendium reads rules content (5etools JSON) for the compendium
 crates/server     the server binary (axum + SQLite)
 web/apps/vtt      the web app (SolidJS + Vite; translations in messages/)
 web/packages/     shared web packages (client SDK, …)
