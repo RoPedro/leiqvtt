@@ -21,7 +21,7 @@ export function GamePage(props: { gameId: string }) {
       when={game()}
       fallback={<NotFound title={m.game_not_found_title()} text={m.game_not_found_text()} />}
     >
-      <Shell />
+      <Shell gameId={props.gameId} />
     </Show>
   );
 }

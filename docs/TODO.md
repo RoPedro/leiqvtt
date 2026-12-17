@@ -514,6 +514,15 @@ First sketch of the in-game screen, from the GM's layout prototype (2026-12-16):
 - [ ] **Tools bar:** floating, at the bottom center of the canvas. It holds the canvas
       tools: selector, rulers/measurement, dice, and later templates, fog tools and
       walls (GM). The available tools depend on the role (GM or player).
+  - [x] **Dice roller** (the Dice tool): a panel rises from the bar, everything centered.
+        Top to bottom: quick rolls (d4, d6, d8, d10, d12, d20, d100; one die, no
+        modifier), a custom roll (number of dice and modifier with − / + steppers, die
+        type), who sees it (public / GM / hidden), and the result: each die + modifier,
+        then the total. **The modifier is added to each die** ((d6 + 2) + (d6 + 2)).
+        The server rolls (`POST /api/v1/campaigns/{id}/rolls`). Choices are remembered
+        per browser; Esc closes the panel. Outside a game (the layout mockup) it uses `POST /api/v1/rolls`.
+  - [ ] Send rolls to the table: store them, put them in the chat log and broadcast them
+        by visibility (M3). Until then only the roller sees a roll, whatever the setting.
 - [ ] **Right sidebar:** a fixed column (not floating) with a **tab bar** at the top and
       the selected tab's **content** below it. Tabs:
       1. **Documents:** character sheets, handouts, notes.

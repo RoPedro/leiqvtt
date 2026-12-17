@@ -6,9 +6,9 @@ import { ToolsBar } from "./ToolsBar";
 
 /**
  * The in-game screen (docs/TODO.md §4): the canvas fills the stage, floating panels and the
- * tools bar sit on top of it, and the right sidebar is a fixed column. Layout only for now.
+ * tools bar sit on top of it, and the right sidebar is a fixed column. `gameId` is missing in the layout mockup.
  */
-export function Shell() {
+export function Shell(props: { gameId?: string | undefined }) {
   const role = mockupRole();
   return (
     <div class="vtt">
@@ -56,7 +56,7 @@ export function Shell() {
             </FloatingPanel>
           </div>
 
-          <ToolsBar />
+          <ToolsBar gameId={props.gameId} />
         </div>
       </main>
 
