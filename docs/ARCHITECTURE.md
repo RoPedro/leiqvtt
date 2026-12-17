@@ -64,6 +64,7 @@ leiqvtt/
 │   ├── model/                     # pure domain: entities, commands → events, validation
 │   ├── geometry/                  # visibility polygons, raycasting, fog regions (native + wasm32)
 │   ├── compendium/                # pure importers: 5etools JSON → entries (_copy resolution)
+│   ├── dnd5e/                     # pure 5e sheet rules: creatures, derived stats, rollables
 │   └── server/                    # the binary: axum, tokio, sqlx, assets, CLI
 │       ├── migrations/
 │       └── src/
@@ -619,6 +620,7 @@ also accepts direct TLS through `rustls`, optionally, for setups without a proxy
 | D-14 | i18n library: **Paraglide JS** (JSON message files compiled into typed, tree-shaken functions). Alternatives: `@solid-primitives/i18n` (runtime dictionaries, simpler, no compile step), i18next (largest ecosystem, heaviest runtime), Fluent (most expressive grammar, unfamiliar format) | Accepted |
 | D-15 | Distance units come from the compendium data the campaign uses (feet for 5etools data), never from the GUI language. Values are not converted | Accepted |
 | D-16 | Compendium: 5etools JSON is the importer (FightClub XML documented only). Parsing and `_copy` resolution live in the pure `crates/compendium`; the server stores entries in SQLite as JSONB plus per-kind columns and a contentless FTS5 index (docs/TODO.md §1). Compendium queries use runtime-checked `sqlx::query` like the rest of the server so far; compile-time checking needs `sqlx-cli` offline data (`.sqlx/`), not set up yet | Accepted |
+| D-18 | D&D 5e sheet rules live in the pure `crates/dnd5e` (not in `crates/model`, which stays system-neutral; dice are in `model::dice`). A sheet is a declared `Creature` + `Overrides` → `Derived`; roll buttons are read from 5etools tags only. When sheets go on the wire (phase 2), `crates/protocol` depends on `crates/dnd5e` and exports these types through ts-rs, so the protocol stays the single source of wire types | Accepted |
 | D-17 | A **campaign** in the API and database is a **game** in the GUI (`/api/v1/campaigns`, table `campaigns`). Each has a rules edition (`2014` default, `2024`) and a distance unit (`feet` default, `meters`) | Accepted |
 
 ---

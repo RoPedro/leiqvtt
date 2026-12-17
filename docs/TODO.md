@@ -780,10 +780,26 @@ for both. What differs is where the numbers come from:
 
 0. ~~**Server-side games first**~~ (done): games (create, edit, delete, list) moved from
    the browser mock to the server, before real accounts (M1). Sheets attach to them.
-1. **Model and engine:** `crates/dnd5e` with the actor model, derived math (modifiers,
-   PB, saves, skills, passives, initiative, spell DC / attack) and NPCs created from
-   monster entries, with rollables extracted from tags. Unit tests against real stat
-   blocks (the Lich's numbers must come out as printed).
+1. ~~**Model and engine**~~ (done): `crates/dnd5e`.
+   - `Creature` (the declared definition), `Overrides`, and `derive()`: proficiency
+     bonus (from CR), modifiers, all saves and skills (declared or modifier, with the
+     proficiency that explains each), passive Perception / Investigation / Insight,
+     initiative and the 2024 initiative score, AC, HP max (average), XP, spell DC and
+     attack (declared or 8 + PB + mod).
+   - `fivetools::monster()` converts compendium monsters: type, alignment codes, AC
+     variants, speeds, defenses with notes (including vulnerabilities), gear,
+     spellcasting blocks (at will, per day, per rest, recharge, legendary, spell slots),
+     features by section with uses ("4/Day, or 5/Day in Lair", recharge, rest) and
+     legendary costs.
+   - Roll buttons from tags: attacks (`{@atk}`/`{@atkr}` + `{@hit}`), damage with its
+     printed average and type, saves (`{@actSave}` + `{@dc}`, or 2014 "DC 15 Dexterity
+     saving throw"), other dice.
+   - Checked against the real data (`LEIQVTT_5ETOOLS_DATA=… cargo test -p
+     leiqvtt-dnd5e`): the 2024 Lich comes out as printed (AC 20, HP 315, initiative
+     +17 (27), saves, Arcana +19, DC 20); all 4,692 monsters convert; 7 story NPCs
+     without ability scores warn; 72% of actions (9,040 / 12,471) get roll buttons.
+   - Not yet: `_versions` variants, lair actions (`legendaryGroup`), PCs, play state.
+   - Not verified: the `wasm32` build (the target isn't installed here).
 2. **Storage and REST:** `actors` table, create / read / edit / delete / export,
    NPC from compendium, PC in manual mode. Integration tests.
 3. **Play state:** the WebSocket commands above, rests, conditions, counters, and rolls

@@ -29,6 +29,7 @@ crates/protocol   Wire types (REST DTOs, WS messages). Source of truth. Exports 
 crates/model      Pure game domain: entities, commands -> events, validation. No I/O.
 crates/geometry   Visibility polygons, wall raycasting, fog regions. Builds native + wasm32.
 crates/compendium Compendium importers (5etools JSON -> entries, `_copy` resolution). Pure.
+crates/dnd5e      D&D 5e sheet rules: creature model, derived stats, rollables, 5etools monsters. Pure.
 crates/server     axum/tokio server: transport -> services -> domain -> storage (SQLite).
 web/packages/client-sdk     Generated protocol types (src/generated) + ApiClient (+ RealtimeClient later).
 web/packages/geometry-wasm  (later) wasm-bindgen wrapper around crates/geometry.
@@ -87,7 +88,7 @@ Notes:
 5. **The protocol describes the game, not the renderer.** Effects, lights and
    templates are data (`kind` + parameters). No PixiJS-specific concepts
    (filters, blend modes, display objects) in protocol or model types.
-6. **`crates/model`, `crates/geometry` and `crates/compendium` are pure.** No tokio, no sqlx, no
+6. **`crates/model`, `crates/geometry`, `crates/compendium` and `crates/dnd5e` are pure.** No tokio, no sqlx, no
    filesystem, no clock/RNG access except via injected parameters. They must
    compile to `wasm32-unknown-unknown`.
 7. **Game rules are written once, in Rust.** Logic needed both client-side and
