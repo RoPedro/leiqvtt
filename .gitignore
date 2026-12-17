@@ -1,0 +1,20 @@
+# Rust
+/target/
+
+# Web
+node_modules/
+web/**/dist/
+web/**/.vite/
+web/packages/geometry-wasm/pkg/
+
+# Runtime data (SQLite, assets) from local runs
+/data/
+
+# Editors / OS
+.idea/
+.vscode/
+.DS_Store
+*:Zone.Identifier
+
+# Paraglide output (compiled from web/apps/vtt/messages by the Vite plugin / `pnpm paraglide`)
+web/apps/vtt/src/paraglide/

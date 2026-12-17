@@ -1,0 +1,821 @@
+:root {
+  --bg: #14110f;
+  --bg-panel: rgb(31 26 22 / 0.94);
+  --bg-sidebar: #1b1714;
+  --bg-input: #120f0d;
+  --border: #3a3029;
+  --text: #ece3d6;
+  --text-muted: #a8998a;
+  --accent: #e0a43a;
+  --accent-soft: rgb(224 164 58 / 0.16);
+  --ok: #6fbf73;
+  --bad: #e06a5a;
+  --radius: 10px;
+  --gap: 16px;
+  --shadow: 0 6px 24px rgb(0 0 0 / 0.45);
+  --transition: 160ms ease;
+  /* Panel collapse/expand and the tools-bar highlight slide. */
+  --transition-panel: 260ms cubic-bezier(0.2, 0, 0, 1);
+  --panel-header-height: 40px;
+  --sidebar-rail-width: 44px;
+
+  color-scheme: dark;
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", sans-serif;
+  font-size: 15px;
+  line-height: 1.45;
+  color: var(--text);
+  background: var(--bg);
+}
+
+/* Motion setting (ARCHITECTURE.md §10.4): reduced/off disables UI animation. */
+@media (prefers-reduced-motion: reduce) {
+  :root:not([data-motion="full"]) {
+    --transition: 0s;
+    --transition-panel: 0s;
+  }
+}
+:root[data-motion="off"],
+:root[data-motion="reduced"] {
+  --transition: 0s;
+  --transition-panel: 0s;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+}
+
+h2 {
+  margin: 0;
+}
+
+button,
+input,
+select {
+  font: inherit;
+  color: inherit;
+}
+
+.icon {
+  width: 16px;
+  height: 16px;
+  flex: none;
+}
+
+.icon--tabler {
+  width: 20px;
+  height: 20px;
+}
+
+.muted {
+  color: var(--text-muted);
+}
+
+.placeholder {
+  margin: 0;
+  color: var(--text-muted);
+  font-style: italic;
+  font-size: 0.9rem;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.icon-button {
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  transition:
+    color var(--transition),
+    border-color var(--transition);
+}
+
+.icon-button:hover {
+  color: var(--text);
+  border-color: var(--border);
+}
+
+.link-button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+/* ── Screen ───────────────────────────────────────────────────────────── */
+
+.vtt {
+  display: flex;
+  height: 100dvh;
+  overflow: hidden;
+}
+
+.stage {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.stage__canvas {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  /* Placeholder grid until the tabletop renderer exists. */
+  background-color: #241d18;
+  background-image:
+    linear-gradient(rgb(255 255 255 / 0.05) 1px, transparent 1px),
+    linear-gradient(90deg, rgb(255 255 255 / 0.05) 1px, transparent 1px);
+  background-size: 48px 48px;
+  touch-action: none;
+}
+
+.stage__placeholder {
+  margin: 0;
+  color: var(--text-muted);
+  opacity: 0.6;
+}
+
+/* Overlay passes pointer input through to the canvas, except on the panels themselves. */
+.stage__overlay {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.stage__overlay > * > *,
+.tools-bar {
+  pointer-events: auto;
+}
+
+.stage__left {
+  position: absolute;
+  top: var(--gap);
+  bottom: var(--gap);
+  left: var(--gap);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: var(--gap);
+  max-width: calc(100% - 2 * var(--gap));
+  pointer-events: none;
+}
+
+/* ── Floating panels ──────────────────────────────────────────────────── */
+
+.floating-panel {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  flex: 0 1 auto;
+  min-height: 0;
+  max-width: 100%;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg-panel);
+  box-shadow: var(--shadow);
+  backdrop-filter: blur(6px);
+  overflow: hidden;
+  transition:
+    height var(--transition-panel),
+    width var(--transition-panel);
+}
+
+/* No animation while dragging the grip: the panel must follow the pointer directly. */
+.floating-panel--resizing {
+  transition: none;
+}
+
+.floating-panel--collapsed {
+  flex: none;
+}
+
+.floating-panel__header {
+  flex: none;
+  height: var(--panel-header-height);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 6px 6px 12px;
+  border-bottom: 1px solid var(--border);
+}
+
+.floating-panel--grip-top .floating-panel__header {
+  padding-right: 24px; /* room for the resize grip in the top-right corner */
+}
+
+.floating-panel__title {
+  font-size: 0.85rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+
+.floating-panel__body {
+  flex: 1;
+  min-height: 0;
+  padding: 12px;
+  overflow: auto;
+  transition: opacity var(--transition-panel);
+}
+
+.floating-panel--collapsed .floating-panel__body {
+  opacity: 0;
+}
+
+.floating-panel__grip {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: nwse-resize;
+  touch-action: none;
+  transition:
+    opacity var(--transition-panel),
+    color var(--transition);
+}
+
+.floating-panel__grip:hover {
+  color: var(--accent);
+}
+
+.floating-panel--grip-top .floating-panel__grip {
+  top: 0;
+  bottom: auto;
+  cursor: nesw-resize;
+}
+
+.floating-panel--grip-top .floating-panel__grip .icon {
+  transform: scaleY(-1);
+}
+
+.floating-panel--collapsed .floating-panel__grip {
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* ── Chat ─────────────────────────────────────────────────────────────── */
+
+.chat {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  height: 100%;
+}
+
+.chat__log {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+
+.chat__form {
+  display: flex;
+  gap: 6px;
+}
+
+.chat__input {
+  flex: 1;
+  min-width: 0;
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg-input);
+}
+
+.chat__send {
+  padding: 6px 10px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--accent-soft);
+  cursor: pointer;
+}
+
+.chat__input:disabled,
+.chat__send:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+/* ── Tools bar ────────────────────────────────────────────────────────── */
+
+.tools-bar {
+  position: absolute;
+  bottom: var(--gap);
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 4px;
+  padding: 6px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg-panel);
+  box-shadow: var(--shadow);
+  backdrop-filter: blur(6px);
+}
+
+/* Highlight behind the active tool; ToolsBar.tsx moves it with transform/width. */
+.tools-bar__indicator {
+  position: absolute;
+  top: 6px;
+  bottom: 6px;
+  left: 0;
+  border: 1px solid rgb(224 164 58 / 0.4);
+  border-radius: 6px;
+  background: var(--accent-soft);
+  pointer-events: none;
+}
+
+.tools-bar__indicator.sliding-indicator--ready {
+  transition:
+    transform var(--transition-panel),
+    width var(--transition-panel);
+}
+
+.tools-bar__tool {
+  position: relative; /* above the indicator */
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  transition: color var(--transition-panel);
+}
+
+.tools-bar__tool:hover {
+  color: var(--text);
+}
+
+.tools-bar__tool[aria-pressed="true"] {
+  color: var(--accent);
+}
+
+.tools-bar__label {
+  font-size: 0.85rem;
+}
+
+/* ── Right sidebar ────────────────────────────────────────────────────── */
+
+.sidebar {
+  position: relative;
+  flex: none;
+  min-width: 0;
+  overflow: hidden;
+  border-left: 1px solid var(--border);
+  background: var(--bg-sidebar);
+  transition: width var(--transition-panel);
+}
+
+.sidebar--resizing {
+  transition: none;
+}
+
+.sidebar__resizer {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 3;
+  width: 6px;
+  cursor: ew-resize;
+  touch-action: none;
+}
+
+.sidebar__resizer:hover,
+.sidebar__resizer:focus-visible {
+  outline: none;
+  background: linear-gradient(90deg, var(--accent) 2px, transparent 2px);
+}
+
+/* Always visible, in the top-left corner, in both states. */
+.sidebar__toggle {
+  position: absolute;
+  top: 7px;
+  left: 8px;
+  z-index: 2;
+}
+
+/* Full content: fixed width, clipped by .sidebar while it animates, fades when collapsed. */
+.sidebar__inner {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  transition: opacity var(--transition-panel);
+}
+
+.sidebar--collapsed .sidebar__inner {
+  opacity: 0;
+}
+
+.sidebar__top {
+  display: flex;
+  height: var(--panel-header-height);
+  padding: 0 6px 0 var(--sidebar-rail-width);
+  border-bottom: 1px solid var(--border);
+}
+
+.sidebar__tabs {
+  position: relative; /* for the sliding underline */
+  display: flex;
+  flex: 1;
+  gap: 2px;
+}
+
+/* Underline under the selected tab; slidingIndicator.ts moves it with transform/width. */
+.sidebar__tab-underline {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--accent);
+  pointer-events: none;
+}
+
+.sidebar__tab-underline.sliding-indicator--ready {
+  transition:
+    transform var(--transition-panel),
+    width var(--transition-panel);
+}
+
+.sidebar__tab {
+  display: grid;
+  place-items: center;
+  padding: 0 12px;
+  border: 0;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  transition: color var(--transition-panel);
+}
+
+.sidebar__tab:hover {
+  color: var(--text);
+}
+
+/* Settings sits at the end of the bar. (Disabled) */
+/* .sidebar__tab--end {
+  margin-left: auto;
+} */
+
+.sidebar__tab[aria-selected="true"] {
+  color: var(--accent);
+}
+
+/* Collapsed rail: vertical tab labels under the toggle, fading in. */
+.sidebar__rail {
+  position: absolute;
+  top: var(--panel-header-height);
+  left: 0;
+  width: var(--sidebar-rail-width);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding-top: 6px;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--transition-panel);
+}
+
+.sidebar--collapsed .sidebar__rail {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.sidebar__rail-tab {
+  display: grid;
+  place-items: center;
+  padding: 8px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  transition: color var(--transition);
+}
+
+.sidebar__rail-tab:hover {
+  color: var(--accent);
+}
+
+/* ── Settings tab ─────────────────────────────────────────────────────── */
+
+.settings {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.settings__row {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.settings__row--check {
+  flex-direction: row;
+  align-items: flex-start;
+  gap: 10px;
+  cursor: pointer;
+}
+
+.settings__row--check input {
+  margin: 3px 0 0;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+.settings__label {
+  display: block;
+  font-weight: 600;
+}
+
+.settings__hint {
+  display: block;
+  font-size: 0.85rem;
+  color: var(--text-muted);
+}
+
+.settings__select {
+  align-self: flex-start;
+  padding: 4px 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg-input);
+  cursor: pointer;
+}
+
+.sidebar__content {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 16px;
+}
+
+.sidebar__heading {
+  font-size: 1.15rem;
+  margin-bottom: 4px;
+}
+
+.sidebar__content .muted {
+  margin: 0 0 12px;
+}
+
+.sidebar__footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 12px;
+  border-top: 1px solid var(--border);
+  font-size: 0.8rem;
+}
+
+/* ── Server status ────────────────────────────────────────────────────── */
+
+.server-status__line {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-muted);
+}
+
+.server-status__dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--text-muted);
+}
+
+.server-status__line--online .server-status__dot {
+  background: var(--ok);
+}
+
+.server-status__line--offline .server-status__dot {
+  background: var(--bad);
+}
+
+.server-status__dot--pending {
+  animation: pulse 1.2s ease-in-out infinite;
+}
+
+:root[data-motion="off"] .server-status__dot--pending,
+:root[data-motion="reduced"] .server-status__dot--pending {
+  animation: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root:not([data-motion="full"]) .server-status__dot--pending {
+    animation: none;
+  }
+}
+
+@keyframes pulse {
+  50% {
+    opacity: 0.3;
+  }
+}
+
+/* ── Jukebox tab ──────────────────────────────────────────────────────── */
+
+.jukebox__volumes {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  margin-bottom: 16px;
+}
+
+.volume {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.volume__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+}
+
+.volume__value {
+  font-size: 0.85rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-muted);
+}
+
+.jukebox__effective {
+  margin: 0;
+  font-size: 0.85rem;
+  color: var(--text-muted);
+}
+
+/* Range slider: filled track up to the value (--fill, set inline), round thumb. */
+.volume__slider {
+  --fill: 0%;
+  width: 100%;
+  height: 18px;
+  margin: 0;
+  background: transparent;
+  appearance: none;
+  cursor: pointer;
+}
+
+.volume__slider::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 2px;
+  background: linear-gradient(90deg, var(--accent) var(--fill), var(--border) var(--fill));
+}
+
+.volume__slider::-moz-range-track {
+  height: 4px;
+  border-radius: 2px;
+  background: linear-gradient(90deg, var(--accent) var(--fill), var(--border) var(--fill));
+}
+
+.volume__slider::-webkit-slider-thumb {
+  width: 14px;
+  height: 14px;
+  margin-top: -5px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--text);
+  appearance: none;
+  transition: transform var(--transition);
+}
+
+.volume__slider::-moz-range-thumb {
+  width: 14px;
+  height: 14px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--text);
+  transition: transform var(--transition);
+}
+
+.volume__slider:hover::-webkit-slider-thumb {
+  transform: scale(1.15);
+}
+
+.volume__slider:hover::-moz-range-thumb {
+  transform: scale(1.15);
+}
+
+/* ── Greeting page (/) ────────────────────────────────────────────────── */
+
+.greeting {
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1.25rem;
+  padding: 2rem 1rem;
+  text-align: center;
+  background: radial-gradient(ellipse at top, #2a211a 0%, var(--bg) 60%);
+}
+
+.greeting__header {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.greeting__title {
+  margin: 0.5rem 0 0;
+  font-size: clamp(2.5rem, 8vw, 3.75rem);
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  color: var(--accent);
+}
+
+.greeting__welcome {
+  margin: 0;
+  font-size: 1.25rem;
+  font-weight: 600;
+}
+
+.greeting__tagline,
+.greeting__soon {
+  margin: 0;
+  color: var(--text-muted);
+}
+
+.greeting__soon {
+  font-size: 0.9rem;
+}
+
+.greeting__status {
+  padding: 0.75rem 1.25rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg-sidebar);
+}
+
+.greeting__link {
+  color: var(--accent);
+}
+
+.greeting__language {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  color: var(--text-muted);
+  font-size: 0.9rem;
+}
+
+.greeting__language select {
+  padding: 0.25rem 0.6rem;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg-input);
+  cursor: pointer;
+}
+
+/* ── Narrow screens (phone layout is not designed yet; docs/TODO.md §4) ── */
+
+@media (max-width: 720px) {
+  .tools-bar__label {
+    display: none;
+  }
+}

@@ -1,0 +1,23 @@
+{
+  "name": "@leiqvtt/vtt",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "paraglide": "paraglide-js compile --project ./project.inlang --outdir ./src/paraglide --strategy localStorage baseLocale --emit-ts-declarations",
+    "typecheck": "pnpm paraglide && tsc --noEmit"
+  },
+  "dependencies": {
+    "@leiqvtt/client-sdk": "workspace:*",
+    "@solidjs/web": "^2.0.5",
+    "solid-js": "^2.0.5"
+  },
+  "devDependencies": {
+    "@inlang/paraglide-js": "^3.5.1",
+    "vite": "^8.4.4",
+    "vite-plugin-solid": "3.0.0-next.27"
+  }
+}

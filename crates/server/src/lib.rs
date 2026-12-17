@@ -1,0 +1,48 @@
+//! leiqvtt server: HTTP/WebSocket API under `/api/v1` plus the embedded web client.
+//!
+//! Layers (ARCHITECTURE.md §4.2): `transport` → services → `leiqvtt-model` → `storage`.
+
+pub mod storage;
+pub mod transport;
+
+use axum::Router;
+use axum::http::{HeaderName, HeaderValue, header};
+use sqlx::SqlitePool;
+use tower_http::compression::CompressionLayer;
+use tower_http::set_header::SetResponseHeaderLayer;
+use tower_http::trace::TraceLayer;
+
+/// Default listen address. 7354 is unassigned at IANA and not a known default of common
+/// software (checked 2026-12-16).
+pub const DEFAULT_BIND: &str = "0.0.0.0:7354";
+
+/// Shared state handed to every handler.
+#[derive(Clone)]
+pub struct AppState {
+    pub db: SqlitePool,
+}
+
+/// Content Security Policy for everything we serve (ARCHITECTURE.md §6.2).
+/// `wasm-unsafe-eval` is needed for the geometry WASM module; `blob:`/`data:` images
+/// are needed for canvas textures.
+const CSP: &str = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; \
+    style-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; \
+    connect-src 'self'; worker-src 'self' blob:; object-src 'none'; \
+    base-uri 'none'; frame-ancestors 'none'";
+
+/// Builds the full application router.
+pub fn router(state: AppState) -> Router {
+    Router::new()
+        .nest("/api/v1", transport::api::router())
+        .fallback(transport::web::serve)
+        .with_state(state)
+        .layer(security_header(header::CONTENT_SECURITY_POLICY, CSP))
+        .layer(security_header(header::X_CONTENT_TYPE_OPTIONS, "nosniff"))
+        .layer(security_header(header::REFERRER_POLICY, "no-referrer"))
+        .layer(CompressionLayer::new())
+        .layer(TraceLayer::new_for_http())
+}
+
+fn security_header(name: HeaderName, value: &'static str) -> SetResponseHeaderLayer<HeaderValue> {
+    SetResponseHeaderLayer::if_not_present(name, HeaderValue::from_static(value))
+}

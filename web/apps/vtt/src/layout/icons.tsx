@@ -1,0 +1,127 @@
+import type { JSX } from "@solidjs/web";
+
+// Small inline icons (no icon font or external requests, to keep the CSP strict).
+
+export function ChevronIcon(props: { direction: "left" | "right" | "up" | "down" }) {
+  const rotation = { right: 0, down: 90, left: 180, up: 270 };
+  return (
+    <svg
+      class="icon"
+      viewBox="0 0 16 16"
+      aria-hidden="true"
+      style={{ transform: `rotate(${rotation[props.direction]}deg)` }}
+    >
+      <path d="M6 3l5 5-5 5" fill="none" stroke="currentColor" stroke-width="1.8" />
+    </svg>
+  );
+}
+
+export function SelectIcon() {
+  return (
+    <svg class="icon" viewBox="0 0 16 16" aria-hidden="true">
+      <path d="M3 2l9 5.5-4 1 2.5 4.5-1.8 1-2.5-4.5L3 12z" fill="currentColor" />
+    </svg>
+  );
+}
+
+export function RulerIcon() {
+  return (
+    <svg class="icon" viewBox="0 0 16 16" aria-hidden="true">
+      <path
+        d="M1.5 10.5l9-9 4 4-9 9zM4 8l1.5 1.5M6 6l2 2M8 4l1.5 1.5M10 2l2 2"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="1.3"
+      />
+    </svg>
+  );
+}
+
+export function DiceIcon() {
+  return (
+    <svg class="icon" viewBox="0 0 16 16" aria-hidden="true">
+      <path
+        d="M8 1l6 3.5v7L8 15l-6-3.5v-7zM8 1v5M2 4.5L8 6l6-1.5M8 6l-4 6.5h8z"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="1.2"
+        stroke-linejoin="round"
+      />
+    </svg>
+  );
+}
+
+export function GripIcon() {
+  return (
+    <svg class="icon" viewBox="0 0 16 16" aria-hidden="true">
+      <path d="M14 6L6 14M14 10l-4 4" fill="none" stroke="currentColor" stroke-width="1.5" />
+    </svg>
+  );
+}
+
+// Sidebar tab icons from Tabler Icons v3.59.0 (outline), https://tabler.io/icons
+// MIT License, Copyright (c) 2020-2024 Paweł Kuna.
+
+function TablerIcon(props: { children: JSX.Element }) {
+  return (
+    <svg
+      class="icon icon--tabler"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      stroke-width="2"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+      aria-hidden="true"
+    >
+      {props.children}
+    </svg>
+  );
+}
+
+/** Tabler "file-invoice": Documents tab. */
+export function FileInvoiceIcon() {
+  return (
+    <TablerIcon>
+      <path d="M14 3v4a1 1 0 0 0 1 1h4" />
+      <path d="M17 21h-10a2 2 0 0 1 -2 -2v-14a2 2 0 0 1 2 -2h7l5 5v11a2 2 0 0 1 -2 2" />
+      <path d="M9 7l1 0" />
+      <path d="M9 13l6 0" />
+      <path d="M13 17l2 0" />
+    </TablerIcon>
+  );
+}
+
+/** Tabler "books": Compendium tab. */
+export function BooksIcon() {
+  return (
+    <TablerIcon>
+      <path d="M5 5a1 1 0 0 1 1 -1h2a1 1 0 0 1 1 1v14a1 1 0 0 1 -1 1h-2a1 1 0 0 1 -1 -1l0 -14" />
+      <path d="M9 5a1 1 0 0 1 1 -1h2a1 1 0 0 1 1 1v14a1 1 0 0 1 -1 1h-2a1 1 0 0 1 -1 -1l0 -14" />
+      <path d="M5 8h4" />
+      <path d="M9 16h4" />
+      <path d="M13.803 4.56l2.184 -.53c.562 -.135 1.133 .19 1.282 .732l3.695 13.418a1.02 1.02 0 0 1 -.634 1.219l-.133 .041l-2.184 .53c-.562 .135 -1.133 -.19 -1.282 -.732l-3.695 -13.418a1.02 1.02 0 0 1 .634 -1.219l.133 -.041" />
+      <path d="M14 9l4 -1" />
+      <path d="M16 16l3.923 -.98" />
+    </TablerIcon>
+  );
+}
+
+/** Tabler "clef": Jukebox tab. */
+export function ClefIcon() {
+  return (
+    <TablerIcon>
+      <path d="M16 12a4.16 4.16 0 0 1 -5.62 3.89a3.78 3.78 0 0 1 -2.38 -3.39a3.42 3.42 0 0 1 2.34 -3.38l3.79 -1.42a2.89 2.89 0 0 0 1.87 -2.7a2 2 0 1 0 -4 0v14a2 2 0 1 1 -4 0" />
+    </TablerIcon>
+  );
+}
+
+/** Tabler "settings": Settings tab. */
+export function SettingsIcon() {
+  return (
+    <TablerIcon>
+      <path d="M10.325 4.317c.426 -1.756 2.924 -1.756 3.35 0a1.724 1.724 0 0 0 2.573 1.066c1.543 -.94 3.31 .826 2.37 2.37a1.724 1.724 0 0 0 1.065 2.572c1.756 .426 1.756 2.924 0 3.35a1.724 1.724 0 0 0 -1.066 2.573c.94 1.543 -.826 3.31 -2.37 2.37a1.724 1.724 0 0 0 -2.572 1.065c-.426 1.756 -2.924 1.756 -3.35 0a1.724 1.724 0 0 0 -2.573 -1.066c-1.543 .94 -3.31 -.826 -2.37 -2.37a1.724 1.724 0 0 0 -1.065 -2.572c-1.756 -.426 -1.756 -2.924 0 -3.35a1.724 1.724 0 0 0 1.066 -2.573c-.94 -1.543 .826 -3.31 2.37 -2.37c1 .608 2.296 .07 2.572 -1.065" />
+      <path d="M9 12a3 3 0 1 0 6 0a3 3 0 0 0 -6 0" />
+    </TablerIcon>
+  );
+}

@@ -1,0 +1,37 @@
+[package]
+name = "leiqvtt-server"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[[bin]]
+name = "leiqvtt"
+path = "src/main.rs"
+
+[dependencies]
+anyhow = "1.0.105"
+axum = "0.8.9"
+clap = { version = "4.6.10", features = ["derive", "env"] }
+leiqvtt-protocol = { version = "0.1.0", path = "../protocol" }
+mime_guess = { version = "2.0.5", optional = true }
+rust-embed = { version = "8.14.0", optional = true }
+sqlx = { version = "0.9.1", default-features = false, features = ["runtime-tokio", "sqlite", "migrate", "macros"] }
+thiserror = "2.0.21"
+tokio = { version = "1.54.2", features = ["rt-multi-thread", "macros", "net", "signal"] }
+tower-http = { version = "0.7.1", features = ["trace", "compression-gzip", "compression-br", "set-header"] }
+tracing = "0.1.45"
+tracing-subscriber = { version = "0.3.24", features = ["env-filter", "fmt"] }
+
+[features]
+# Embed web/apps/vtt/dist into the binary (release builds). Without it, run the Vite dev server.
+embed-web = ["dep:rust-embed", "dep:mime_guess"]
+
+[dev-dependencies]
+http-body-util = "0.1.5"
+serde_json = "1.0.157"
+tower = { version = "0.5.3", features = ["util"] }
