@@ -17,8 +17,16 @@ from **text-based database files**. The GM imports a file, and its contents
 
 ### Requirements
 
-- [ ] Import compendium files in the **FightClub5eXML** format
-      (reference: <https://github.com/vidalvanbergen/FightClub5eXML>).
+- [ ] Import the **5etools JSON** data format (see "5etools JSON format" below). It is
+      the preferred importer after the viability study of 2026-12-17: much more
+      structured than FightClub XML.
+  - [x] Phase 1 conversion to SQLite (2026-12-17): monsters (with `_copy` and
+        templates), spells (with class lists), conditions, diseases and statuses.
+        `crates/compendium` reads the data, `crates/server/src/compendium/` stores it,
+        and `leiqvtt compendium import <folder|zip>` runs it (see "Status" below).
+- **FightClub5eXML** (reference: <https://github.com/vidalvanbergen/FightClub5eXML>):
+  **documented, not implemented.** Its format notes below are kept so an importer can be
+  added later without re-research; it is not on the roadmap.
 - [ ] Support both official/SRD content and **homebrew** files.
 - [ ] Each import is a **source** that can be enabled or disabled per campaign,
       re-imported (to update it), or deleted.
@@ -29,10 +37,11 @@ from **text-based database files**. The GM imports a file, and its contents
   - [ ] Show **stat blocks**, **spell cards** and **item cards** in the UI.
   - [ ] Make attacks and rolls clickable (`<attack>` and `<roll>` data run through the
         server-side dice roller).
-- [ ] Handle errors well: a file with bad entries imports what it can and reports
-      each skipped entry with a reason and its line number.
+- [x] Handle errors well: a file with bad entries imports what it can and reports
+      each skipped entry with a reason (file and `name|source`; JSON has no useful line
+      numbers once parsed).
 
-### Reference format notes (FightClub5eXML)
+### Reference format notes (FightClub5eXML, kept for the future)
 
 Summarized from the repository's `SOURCES.md` and `Utilities/compendium.xsd`.
 
@@ -62,15 +71,188 @@ Summarized from the repository's `SOURCES.md` and `Utilities/compendium.xsd`.
 - An XSD exists (`Utilities/compendium.xsd`) and is useful as a reference for
   validation and tests.
 
+### 5etools JSON format (viability study, 2026-12-17)
+
+Studied from a local copy of 5etools (v2.42.0). Only `data/` matters; the rest is their
+website. leiqvtt contains only the code that reads this format, never the data.
+
+**Contents of `data/`** (123 MB in total):
+
+| Category | Entries | Size |
+|---|---|---|
+| Monsters (`bestiary/bestiary-<source>.json`) | 4,692 | 12 MB |
+| Spells (`spells/spells-<source>.json`) | 1,038 | 1.7 MB |
+| Items (`items.json`, plus 230 base items and 230 magic variants) | 2,608 | 3 MB |
+| Classes / subclasses (`class/class-<name>.json`) | 43 / 367 | 2.3 MB |
+| Species, feats, backgrounds, conditions | 177 / 317 / 175 / 30 | ~2 MB |
+| Full book and adventure text (`book/`, `adventure/`) | | 76 MB |
+
+**Why it is a better source than FightClub XML:**
+
+- Structured fields instead of free text: `ac` is `{ "ac": 15, "from": [...] }`, `hp`
+  is `{ "average": 7, "formula": "2d6" }`, `speed` is `{ "walk": 30, "fly": 60 }`;
+  spells have structured time, range, components and duration; many entries carry
+  ready-made tags (`damageInflict`, `savingThrow`, `areaTags`, `senseTags`, …).
+- **Stable identity:** every entry is `name|source` (for example `Fireball|XPHB`), so a
+  re-import never breaks tokens linked to entries.
+- Links and rolls are inline tags: `{@spell fireball|XPHB}`, `{@damage 8d6}`,
+  `{@hit 4}`, `{@condition prone}`. They become clickable links and dice rolls.
+- Both 2014 and 2024 rules (`PHB`/`XPHB`, `MM`/`XMM`), with `reprintedAs` links.
+- Feeds other features: senses → token vision (§3.2), size → token size (§3.1), area
+  tags + range → spell templates.
+- Official JSON schemas exist in the `5etools-utils` npm package (MIT): useful for
+  validation and tests.
+- **Homebrew uses the same format**, with a `_meta` block for sources and dependencies.
+  The studied copy already mixes homebrew into `data/` (World of Warcraft classes under
+  source `WoW`), so the importer treats every source alike and the GM picks which to
+  enable.
+
+**Hard parts:**
+
+1. **Inheritance (`_copy` + `_mod`):** 1,146 monsters (24%) are defined as "copy X from
+   source Y, then replace/append/insert/remove these parts". Needs a small engine that
+   resolves them at import time. The biggest piece of work.
+2. **Inline tags:** 117 distinct tags; about 35 cover nearly all uses. Parse them in Rust
+   at import time into our own rich-text structure; unknown tags fall back to plain text.
+3. **Nested text documents:** `entries`, `list`, `table`, `inset`, `section`, `quote`, …
+   About 15 types cover almost everything; clients need one renderer for them.
+4. **Data spread across files:** spell class lists live in
+   `generated/gendata-spell-source-lookup.json`; magic items like "+1 Longsword" are
+   generated from `magicvariants.json` × `items-base.json`; lore and images are in
+   `fluff-*.json`; class features are referenced by text IDs.
+5. **Fields with several shapes** (`type`, `ac`, `cr`, speeds): one serde model per case.
+6. **No images:** `hasToken: true` points to art hosted elsewhere; token art needs
+   another source.
+7. **The format evolves:** pin to a schema version and keep unknown fields as raw JSON.
+
+**Phases:**
+
+1. Monsters (with `_copy`), spells, conditions; tag parser and text renderer. Enough
+   for stat blocks, spell cards and dragging monsters onto the map.
+   **Import and storage done** (2026-12-17); the tags are only stripped to plain text
+   for search so far. Rendering them as links and rolls, and the stat block / spell
+   card UI, are still to do.
+2. Items, including generated magic variants.
+3. Classes, species, feats, backgrounds (for character sheets).
+4. Later: reading full books and adventures in the VTT.
+
+### Import pipeline
+
+**Upload: a ZIP is required.**
+
+- [ ] The GM uploads a **ZIP** of the 5etools `data/` folder (or of the whole 5etools
+      folder; only `data/**/*.json` is read). ZIP is required for reliability: one file
+      instead of ~600, and it is easy to make on any OS ("Compress to ZIP" on Windows).
+      Compressed (deflate) and "store only" ZIPs are both accepted.
+- [ ] Later option: the web app builds the ZIP itself from a folder the GM picks, after
+      the GM chooses which sources to import (from `books.json`, `adventures.json` and
+      each folder's `index.json`), so only those are uploaded.
+- [ ] Worst case (every rule, book and adventure): 123 MB raw, **~26 MB** as a
+      compressed ZIP. Compression only matters for the transfer (≈10 s vs ≈50 s at
+      20 Mbit/s upload); nothing is stored compressed or as files afterwards.
+- [ ] A dedicated import endpoint with its own size limit (not the 50 MB asset limit).
+- [ ] **Chunked, resumable upload**, so a dropped connection doesn't restart from zero.
+- [x] Reading on the server straight from the ZIP (no unpacking to disk), only the JSON
+      files it needs, with caps: 64 MiB per file and 1 GiB in total, counted on the
+      bytes actually read (protection against "zip bombs"). The data folder is found
+      anywhere in the ZIP by its `books.json`.
+- [x] For servers on the GM's own machine: import from a folder instead of uploading.
+      Done as a CLI command for now (`leiqvtt compendium import <folder|zip>`); an
+      environment variable for the web UI can follow.
+
+**Import:**
+
+- [ ] Runs in the background with progress in the UI ("Importing MM… 450 monsters").
+- [x] Each source (MM, PHB, …) is imported in **its own database transaction**: it
+      either fully succeeds or leaves no trace, and errors are reported per entry.
+      Re-importing a source replaces its entries.
+- [x] For every entry the database keeps our converted form (searchable columns; the
+      resolved entry as JSONB) **and the entry's original JSON** when they differ, that
+      is for entries built with `_copy`. For all other entries the stored entry *is* the
+      original. Keeping it lets the server re-process everything when the importer
+      improves, without a new upload. (Parsed rich text and links come with the tag
+      renderer.)
+- [ ] Whatever the importer uses from outside the entries is stored too, so the original
+      folder is never needed again. Done for spell class lists; fluff (lore and images)
+      and legendary groups (lair actions) are not imported yet.
+- [ ] **The uploaded ZIP is deleted after the import**, on success and on failure.
+      Backing up the data directory backs up the whole compendium.
+- [ ] Updating to a newer 5etools version means uploading the new version; stable
+      `name|source` IDs keep linked tokens working.
+- [ ] Expected database size with everything imported: roughly 150–250 MB (text is
+      stored uncompressed, plus the search index). An estimate. **Measured for phase 1**
+      on the 5etools 2.42.0 folder: 5,794 entries from 118 sources (4,692 monsters, all
+      1,146 copies resolved, 1,038 spells, 64 conditions/diseases/statuses) in a
+      **~20 MB** database, imported in about 6 s (release build).
+
+**Storage and transfer formats (decided against alternatives):**
+
+- Binary JSON (MessagePack, CBOR, BSON) was measured: 81% of the bytes are text, so it
+  saves only ~11% before compression and is slightly *larger* after it. Protobuf needs a
+  fixed schema that this polymorphic data doesn't fit, and would mean converting to our
+  own model first anyway. Neither is used.
+- Clients never download the whole compendium: they search and fetch single entries
+  through the API, as JSON with HTTP compression.
+
+**Compendium pack (our own portable format):**
+
+- [ ] The server can export what it imported as a **compendium pack**: our normalized
+      model plus source metadata, compressed with zstd. Used to move a compendium to
+      another server, back it up, or share homebrew. Import formats (5etools JSON, and
+      FightClub XML if it is ever added) are only ways *in*; the pack is leiqvtt's own
+      format.
+
+### Status (phase 1, 2026-12-17)
+
+- **`crates/compendium`** (pure, no I/O): `fivetools::load(&dyn DataFiles)` returns a
+  `Catalog` of sources, entries and warnings. It finds files through the folder's own
+  `index.json` files, so homebrew listed there imports too.
+- **`_copy` resolution** is a port of 5etools' `copyApplier` (their code is MIT): property
+  inheritance with `_preserve`, monster templates (`_templates`, `_root` + `_mod`),
+  `<$variable$>` text (`name`, `short_name`, `to_hit__str`, `damage_avg__…`, …) and the
+  modification modes the data uses: `replaceTxt`, `prependArr`, `appendArr`,
+  `appendIfNotExistsArr`, `replaceArr`, `replaceOrAppendArr`, `insertArr`, `removeArr`,
+  `remove`, `setProp`, `appendStr`, `prefixSuffixStringProp`, `scalarAddProp`,
+  `scalarMultProp`, `scalarAddHit`, `scalarAddDc`, `addSenses`, `addSkills`, `addSaves`,
+  `addSpells`, `replaceSpells`, `removeSpells`, `maxSize`, `scalarMultXp`. An unknown
+  mode skips that entry with a warning. Not ported (unused by the data): `renameArr`,
+  `calculateProp`, `addAllSaves`, `addAllSkills`, `replaceName`. Monster `_versions`
+  (variants generated from one entry) are not expanded yet.
+- **SQLite** (`migrations/0002_compendium.sql`): `compendium_source`, `compendium_entry`
+  (kind, source, name, stable `key`, `data` and `original` as JSONB),
+  `compendium_monster` (CR, size, type, AC, HP, speed, vision ranges, …),
+  `compendium_spell` and `compendium_spell_class`, and a contentless FTS5 index
+  (`compendium_entry_fts`, names ranked above text, accents ignored).
+- **CLI:** `leiqvtt compendium import <folder|zip> [--source CODE]…`, `list`,
+  `search <text>`, `remove <CODE>`.
+- **Upload API** (`/api/v1/compendium`, flow documented in
+  `crates/protocol/src/compendium.rs`):
+  - `POST /uploads` → `PUT /uploads/{id}?offset=N` (raw chunks, at most 8 MiB, offset
+    must match `received_bytes`) → `POST /uploads/{id}/import` (202, background job) →
+    poll `GET /imports/{job_id}`. `GET`/`DELETE /uploads/{id}` resume or cancel.
+  - `GET /sources`, `DELETE /sources/{id}`.
+  - Limits: 1 GiB per upload, 4 unfinished uploads, one import at a time
+    (`import_in_progress`). Error codes: `invalid_file_name`, `upload_too_large`,
+    `too_many_uploads`, `chunk_too_large`, `chunk_past_end`, `upload_offset_mismatch`,
+    `upload_incomplete`, `invalid_zip`, `not_5etools`, `upload_not_found`,
+    `import_not_found`, `source_not_found`.
+  - Uploads live in `<data dir>/uploads` and are deleted when the import ends (success
+    or failure), on cancel, and at startup. Upload and job progress is in memory only.
+  - The web import form uses it (SDK `uploadFile()` retries and resumes chunks).
+    Measured: the whole `data/` ZIP (27 MB) uploads in ~0.2 s on localhost and imports
+    in ~5 s.
+  - **No authentication yet** (M1): anyone who can reach the server can import or
+    remove content.
+
 ### Design notes
 
-- [ ] Parse files in a new pure Rust crate, `crates/compendium`. It reads XML into a
-      **format-independent internal model** (`Monster`, `Spell`, `Item`, …). FightClub
-      XML is the *first importer*, not the storage format. Other formats (JSON or our
-      own format, other apps' exports) can be added later as more importers.
+- [x] Parse files in a new pure Rust crate, `crates/compendium`. Each importer (5etools
+      JSON now; possibly FightClub XML later) reads its format into one
+      **format-independent internal model** (`Monster`, `Spell`, `Item`, …). No input
+      format is the storage format.
 - [ ] Keep the **original raw text** of each entry next to the parsed fields, so
       nothing is lost when our model doesn't cover a field yet.
-- [ ] Store entries in SQLite, tagged with their source, and use FTS5 for search.
+- [x] Store entries in SQLite, tagged with their source, and use FTS5 for search.
 - [ ] Imports run on the server (the GM uploads the file through `/api/v1`). Players
       get entries through the normal API, so hidden-information rules apply
       (for example, players don't see monster stat blocks unless the GM shares them).
@@ -82,15 +264,14 @@ Summarized from the repository's `SOURCES.md` and `Utilities/compendium.xsd`.
 ### Content and licensing
 
 - [ ] **leiqvtt does not ship non-SRD content.** Users import files they have the
-      right to use. The FightClub5eXML repository's MIT license covers its tooling,
-      not the D&D book content in it.
+      right to use. The MIT licenses of the FightClub5eXML repository and of 5etools
+      cover their code and tooling, not the D&D book content in them.
 - [ ] Shipping or offering an SRD-only compendium by default is possible but
       optional; its license terms need checking first.
 
 ### Open questions
 
-- Our own long-term file format: keep FightClub XML as the "native" format, or define
-  a leiqvtt JSON/TOML schema and treat XML purely as an import?
+- ~~Our own long-term file format~~: the compendium pack (see "Import pipeline").
 - How much rules automation do we want from compendium data: just display and rolls,
   or things like applying class levels to a character sheet?
 - Do character sheets use compendium data (race, class, background) from the start?
@@ -158,8 +339,9 @@ Playing music for all players should be easy.
 - [ ] **Distance unit follows the game data, not the GUI language** (ARCHITECTURE.md
       D-15).
       - [ ] Detect the unit from the campaign's compendium data on import (speeds,
-            senses and ranges like `30 ft.`, `darkvision 60 ft.`). FightClub5eXML uses
-            feet, so a pt-BR campaign using it still measures in feet (5 ft per square).
+            senses and ranges: `"walk": 30`, `darkvision 60 ft.`, spell ranges with
+            `"type": "feet"`). 5etools data uses feet, so a pt-BR campaign using it
+            still measures in feet (5 ft per square).
       - [ ] The campaign stores that unit (`ft` or `m`) with a default distance per
             cell (5 ft or 1.5 m). New scenes inherit it, and the GM can override it
             per campaign or per scene.
@@ -368,6 +550,269 @@ First sketch of the in-game screen, from the GM's layout prototype (2026-12-16):
 
 ---
 
+## 5. GUI user flow (prototype)
+
+The pages and how a user moves between them. Built as a **front-end prototype**: sign-in
+and games are mocks saved in the browser (`web/apps/vtt/src/mock/`) until the server
+endpoints exist (M1). Imported content is real: it comes from the compendium API (§1).
+
+| Path | Page | Notes |
+|---|---|---|
+| `/auth` | Sign-in (username + password) | The first screen. Mock: hard-coded `dev` / `dev`, checked in the browser, no hashing. Shows the server status and the language picker. |
+| `/first-steps` | Content import | Shown right after sign-in **only while no content is imported**; otherwise sign-in goes to `/games`. "Skip for now" goes to `/games`. |
+| `/games` | Games (tables): create, edit, delete, open; imported content; import option | Import opens the same import form in a dialog. Sign out in the top bar. |
+| `/vtt/{game_id}` | The in-game screen (§4) for one game | `game_id` is a random UUIDv7 made when the game is created. Unknown ids show "Game not found". The sidebar footer links back to `/games`. |
+| `/vtt-mockup` | The same screen without a game | Kept for layout work; `?role=player` works on both in-game paths. |
+
+**Rules (in `src/router.ts`):**
+
+- [x] Signed out: every path goes to `/auth`. After sign-in, the user returns to the page
+      they originally opened (for example a `/vtt/{id}` link), otherwise to `/` → first page.
+- [x] `/` and `/auth` while signed in go to `/first-steps` (no content) or `/games`.
+- [x] `/first-steps` redirects to `/games` once content exists.
+- [x] Real content import and content list (§1 Import pipeline, upload API).
+- [ ] Replace the mocks with `/api/v1` calls in M1: real sign-in (invite + password,
+      bearer token), games stored on the server.
+- [ ] Who sees what: only the GM should create games and import content; players see the
+      games they were invited to. Not modeled yet (the mock user is always a GM).
+
+---
+
+## 6. Sheets (backend plan, 2026-12-17)
+
+Character sheets (players) and NPC sheets (monsters, GM characters). This section plans
+the **backend**: data model, rules engine, storage, API. The UI will be "videogame-like"
+(click to roll, buttons that spend resources, live bars), not a copy of the paper sheet,
+so the backend must expose **structured, actionable data**, not just text fields.
+
+Minimum content comes from two references (in the GM's downloads, not in the repo):
+the official 2014 WotC character sheet (3 pages) and a 2024 NPC stat block (the Lich,
+XMM p.196), which covers attacks, legendary actions, spellcasting, resistances and
+immunities. Weaknesses (vulnerabilities) are not on the Lich but are in the data
+(`vulnerable`, 146 monsters).
+
+### What a sheet must hold (minimum)
+
+**Character (from the WotC sheet):**
+- Identity: name, player, species ("race" in 2014), class(es) and level(s), subclass,
+  background, alignment, XP.
+- Abilities: the six scores, their modifiers, saving throws (proficient or not).
+- Skills: the 18 skills, each not proficient / proficient / expertise; passive
+  Perception (and, where used, other passives).
+- Combat: AC, initiative, speed(s), proficiency bonus, HP maximum / current / temporary,
+  hit dice (total and spent, per die size), death saves (3 successes, 3 failures),
+  inspiration (2024: Heroic Inspiration).
+- Attacks and spellcasting: name, attack bonus, damage and type.
+- Proficiencies: armor, weapons, tools, languages.
+- Equipment, currency (cp, sp, ep, gp, pp), treasure.
+- Features and traits (from species, class, subclass, background, feats).
+- Personality: traits, ideals, bonds, flaws.
+- Page 2: age, height, weight, eyes, skin, hair, appearance (image), backstory, allies
+  and organizations (with a symbol image), additional features.
+- Spellcasting (page 3), per spellcasting class: ability, save DC, attack bonus;
+  cantrips; spells per level 1–9 with slots total / expended; spells known and which
+  are prepared.
+
+**NPC (from the Lich stat block):**
+- Name, size, creature type (+ tags, e.g. "Wizard"), alignment.
+- AC, initiative (modifier and 2024 passive score, e.g. +17 (27)), HP (average and
+  formula), speeds (walk, fly, swim, climb, burrow, hover).
+- The six scores with modifier and save.
+- Skills, damage resistances, immunities, **vulnerabilities**, condition immunities,
+  gear, senses (with passive Perception), languages.
+- CR, XP (and XP in lair), proficiency bonus.
+- Traits; actions; bonus actions; reactions; legendary actions (uses per round, more in
+  lair); mythic actions; lair actions and regional effects (5etools `legendaryGroup`).
+- Spellcasting blocks: ability, save DC, attack bonus, spells at will / per day /
+  per rest, and how each block is shown (as a trait, action, reaction or legendary
+  action).
+- Limited uses written in names, e.g. "Legendary Resistance (4/Day, or 5/Day in Lair)".
+- Source and page.
+
+### Core idea: one creature model, three layers
+
+PCs and NPCs share **one model** (an *actor*): both have abilities, saves, skills, HP,
+AC, defenses, actions and spells, so the UI, dice, tokens and conditions work the same
+for both. What differs is where the numbers come from:
+
+1. **Definition** (changes rarely, edited out of combat):
+   - **NPC: declared.** The stat block's numbers are taken as given (monster numbers
+     often don't follow player formulas, e.g. the Lich's Arcana +19). It is a copy of
+     the compendium entry, editable by the GM.
+   - **PC: built.** Base ability scores, species, background, class levels, subclass,
+     feats, choices made (skills picked, ability increases), inventory, spells known
+     and prepared. Most numbers are derived from these.
+   - **PC: manual mode.** Every number typed in, like the paper sheet, with the engine
+     only deriving modifiers, saves and skills. Works before the builder exists, and for
+     homebrew the importer doesn't understand.
+2. **Derived** (computed by the rules engine, never the source of truth): modifiers,
+   proficiency bonus, saves, skills, passives, initiative, AC, max HP, spell DC and
+   attack, spell slots (including the multiclass table), attack and damage lines,
+   carrying capacity. **Overrides** (a GM sets AC 22) win over derived values and are
+   stored separately, so the UI can show that a value is overridden.
+3. **State** (changes constantly during play): current and temporary HP, hit dice spent,
+   spell slots spent, death saves, conditions and exhaustion, concentration,
+   inspiration, limited-use counters (Legendary Resistance 4/day, legendary actions
+   3/round, Action Surge…), currency.
+
+### Rules engine (proposed: new pure crate `crates/dnd5e`)
+
+- Pure Rust, compiles to WASM (AGENTS.md rules 6 and 7): `derive(definition, state,
+  modifiers) -> Derived`. The server runs it to answer the API; the web app can run the
+  same code through WASM for instant previews while editing.
+- 5e-specific code stays out of `crates/model`, which keeps the system-neutral parts
+  (actors as containers, commands, events), so another system could be added later.
+- **Modifiers** (like Foundry's "active effects"): small structured effects such as
+  "+1 AC", "+1 to saves", "resistance: fire", "speed +10", "advantage on Perception".
+  They come from items, feats, features and conditions. Where the data is structured,
+  they are created automatically (items: `bonusAc`, `bonusSavingThrow`, `bonusWeapon`,
+  `resist`; armor: `ac`, `strength`, `stealth`); otherwise the user adds them by hand to
+  a feature. This avoids having to parse every feature's text before the sheet is useful.
+- **Rollables extracted from tags**, not from prose: `{@hit 12}` (to hit),
+  `{@damage 4d12 + 5}` + the damage type after it, `{@dc 20}` + `{@actSave con}`,
+  `{@atk mw}` (2014) / `{@atkr m,r}` (2024), `{@dice}`, `{@recharge}`. Measured: 71% of
+  monster actions (6,836 of 9,649) carry a to-hit or DC tag. The text is kept for display;
+  the extracted parts become buttons.
+- **Limited uses** parsed from names and text where possible ("(3/Day)", "(Recharge
+  5–6)", "Once you use this feature, you can't do so again until you finish a Long
+  Rest") and otherwise added by hand as a counter.
+- **Rests:** short and long rest apply the reset rules (HP, hit dice, slots, counters).
+- **Both editions in the data:** 2014 (`PHB`, `MM`) and 2024 (`XPHB`, `XMM`) differ
+  (ability increases from species vs background, exhaustion, weapon mastery, initiative
+  score). Entries carry `edition` (`classic` / `one`).
+- **2014 rules first** (decided). The PC builder (phase 4) follows the 2014 PHB:
+  ability increases from race, the 2014 exhaustion levels, no weapon mastery. 2024
+  content still works where numbers are declared: any monster (including 2024 ones like
+  the XMM Lich) as an NPC sheet, and any character in manual mode. 2024 building comes
+  later as a campaign setting.
+- **Warn, never block** (decided). When a rule says no (no spell slots left, a 0/3
+  counter, casting while unable), the engine returns a warning and the action still
+  happens. The GM can always override. This keeps homebrew and rulings possible.
+
+### Storage (proposed)
+
+- One table `actors`: `id`, `campaign_id`, `kind` (`pc` / `npc`), `name`,
+  `owner_user_id` (null for GM-owned), `compendium_key` (e.g. `monster:lich|xmm`, for
+  "update from compendium"), `definition` (JSONB), `overrides` (JSONB), `state` (JSONB),
+  `version` (for conflicting edits), timestamps. Replaces `characters` in
+  ARCHITECTURE.md §7.1.
+- **Self-contained sheets:** compendium data a sheet uses is **copied in** when added
+  (the monster's stat block, the species, class features, items, spells). Removing or
+  re-importing a source never breaks a sheet, homebrew edits stay local, and a sheet
+  can be exported as one JSON file. Cost: rows of tens of kB, which is fine.
+- Derived values are not stored (or only cached); they are recomputed from the layers.
+
+### Tokens and sheets
+
+- A token points to an actor. Two modes (Roll20 calls these linked and unlinked):
+  - **Linked:** the token shows the actor's state (stored in `actors.state`); damage to
+    the token is damage to the sheet. The same linked actor on another scene shows the
+    same HP (one Strahd, wherever he appears).
+  - **Instance:** tokens share the actor's definition, but each has its own state
+    (`tokens.state`: HP, conditions, counters). A fireball on three of four goblins
+    changes three tokens; fixing the Goblin's definition fixes all four.
+- **Defaults** (decided), adjustable per token within the rule below:
+  - PCs: linked.
+  - Monsters dragged from the compendium: instances.
+  - NPCs the GM creates by hand: linked (usually named characters).
+- **One linked token per actor per scene** (decided). The same linked actor may appear
+  on several scenes at once and share one state (Strahd in the village and in the
+  castle). Within one scene, example: a *clone* spell or a
+  mirror image of a PC.
+  - Duplicating a linked token works, but **the copy is always an instance**.
+  - Trying to link an instance while the actor already has a linked token on that scene
+    is **refused with a warning** (`actor_already_linked`). This is a hard rule, unlike
+    the rules engine's "warn, never block": it keeps the meaning of "linked" unambiguous.
+  - Once the linked token is deleted, an instance may be **promoted** to linked.
+  - **An instance is never the source of truth** (decided). It inherits the sheet's
+    definition and keeps its own state only while it is an instance. Promoting it takes
+    the actor's state; the instance's own state is discarded (the UI says so before
+    confirming). Only once linked does the token show the sheet's truth.
+- State commands target a **token**; the server writes `actors.state` or `tokens.state`
+  depending on the link, so clients don't need to care which.
+- **Promote to a new actor** ("this goblin is now Grax the boss"): creates an actor from
+  the shared definition plus that token's state, and links the token to it.
+- The token's bars and vision come from the sheet: HP bar, size → token size, senses
+  (darkvision, truesight…) → vision for dynamic fog (§3.2).
+
+### API and live updates (proposed)
+
+- **REST** for the definition: create a PC, create an NPC from a compendium entry, read,
+  list, delete, export / import as JSON, edit the definition (validated).
+- **WebSocket commands** for state during play, typed rather than generic patches, so
+  the server can validate them and log them in chat ("Lich takes 31 force damage"):
+  `actor_damage` / `actor_heal` (with type, so resistances apply), `actor_temp_hp`,
+  `actor_condition_add` / `_remove`, `actor_resource_use` / `_restore`,
+  `actor_spell_slot_use`, `actor_death_save`, `actor_rest` (`short` / `long`),
+  `actor_roll` (check, save, skill, attack, damage, initiative; rolled on the server).
+- Payloads include the **derived** values, so simple clients (a future native client,
+  a bot) don't need the rules engine.
+
+### Who sees what (projection, ARCHITECTURE.md §5.5)
+
+- The GM sees everything.
+- A player sees their own PC in full.
+- **NPC sheets: nothing until revealed** (decided). Players see only the token. The GM
+  reveals each piece separately: name, HP as a status (unhurt / bloodied / down),
+  conditions, and later chosen parts of the stat block. Exact HP numbers are never shown
+  to players unless the GM chooses to.
+- **Other players' PCs: everything by default** (decided), to encourage cooperation
+  rather than hidden agendas. A campaign setting can narrow it later if a table wants.
+- The server strips hidden fields; the client never receives them.
+
+### Dependencies
+
+- **Server-side games (campaigns):** actors belong to a campaign, but games are still
+  a browser mock (§5). Sheets need at least a `campaigns` table, or M1 first.
+- **Dice engine (M3):** every roll button needs the server-side dice parser.
+- **Live sync (M2):** state commands need the campaign room (WebSocket).
+- **Compendium phases 2–3:** the PC builder needs items, classes, subclasses, species,
+  backgrounds and feats imported. NPC sheets need only what is imported now, plus
+  `legendaryGroup` (lair actions and regional effects, 191 groups in
+  `bestiary/legendarygroups.json`), which the importer doesn't read yet.
+
+### Phases (proposed)
+
+0. **Server-side games first** (decided): move games (create, edit, delete, list) from
+   the browser mock to the server, before real accounts (M1). Sheets then attach to real
+   games.
+1. **Model and engine:** `crates/dnd5e` with the actor model, derived math (modifiers,
+   PB, saves, skills, passives, initiative, spell DC / attack) and NPCs created from
+   monster entries, with rollables extracted from tags. Unit tests against real stat
+   blocks (the Lich's numbers must come out as printed).
+2. **Storage and REST:** `actors` table, create / read / edit / delete / export,
+   NPC from compendium, PC in manual mode. Integration tests.
+3. **Play state:** the WebSocket commands above, rests, conditions, counters, and rolls
+   through the dice engine.
+4. **PC builder:** species, background, classes and levels, subclass, feats, choices,
+   HP, multiclass spell slots, proficiencies, starting equipment; needs compendium
+   phases 2–3.
+5. **Modifiers and inventory:** items with automatic modifiers, attunement, armor AC,
+   weight and carrying capacity, currency.
+
+### Decided (2026-12-17)
+
+- Edition: **2014 first** for building characters; NPCs and manual mode take any edition.
+- Order: **server-side games first**, then sheets.
+- NPC privacy: **nothing until revealed**, piece by piece.
+- Other players' PCs: **fully visible** by default.
+- Editing PCs: **the owning player edits their own sheet freely** (definition and state,
+  level-ups included, no approval step); **the GM can co-edit any PC freely**, like
+  Roll20. Other players can read a PC but not edit it.
+- Strictness: **warn, never block**; the GM can always override.
+- HP: **average by default** for both NPCs and PCs (the stat block's average for a
+  monster; the fixed per-level value for a PC). Rolling the formula is an option per
+  placement (NPCs) or per level-up (PCs).
+
+- Tokens: **linked / instance**, defaults by kind, **one linked token per actor per
+  scene** (see "Tokens and sheets").
+
+### Open questions
+
+- None right now.
+
+---
+
 ## Notes to sync with ARCHITECTURE.md later
 
 These requirements answer several of its open questions (§16):
@@ -379,3 +824,8 @@ These requirements answer several of its open questions (§16):
 When the architecture is next revised, update §16, §8 (layers, jukebox and compendium
 entities, per-player current scene), §9 (three fog modes: none / manual / dynamic) and §15
 (add compendium and jukebox milestones).
+
+From §6 (sheets), once its open questions are settled: §8 and §7.1 (`Character` becomes
+an `actor` with definition / overrides / state; linked and instance tokens), §3 and
+AGENTS.md (new pure crate `crates/dnd5e`), §5.4 (actor commands), §5.5 (sheet
+visibility), §15 (sheets move from "Later" to a milestone).
