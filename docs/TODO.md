@@ -842,6 +842,60 @@ for both. What differs is where the numbers come from:
 
 ---
 
+## 7. Accounts, invites and chat (alpha, 2026-12-17)
+
+**Decided:**
+- **The server admin is the GM** of every game. Only the admin creates, edits and deletes
+  games, imports content and creates invites. Every new game has the admin as its GM.
+- **Admin bootstrap:** `LEIQVTT_ADMIN_USERNAME` / `LEIQVTT_ADMIN_PASSWORD` (or
+  `--admin-username` / `--admin-password`) create the admin on start **if none exists**.
+  Afterwards they're ignored (changing them does not change the password). Without them
+  and without an admin, the server logs a warning.
+- **Players: one account per game.** A username is unique within a game; the same name may
+  exist in several games. Signing in with credentials that match more than one game
+  answers `choose_game`, and the client asks which game.
+- **Invites** (game card → *Convidar*):
+  - [x] Uses: 1–50. Expiry: 10 minutes, 1 hour, 12 hours, 24 hours.
+  - [x] The expiry is stored as an absolute time, so downtime doesn't extend it.
+  - [x] Registering (username, optional display name, password) uses one use, in the same
+        transaction that creates the account, the PC sheet and the session. A refused
+        registration (taken username, short password) uses nothing.
+  - [x] At 0 uses or past the expiry, the link answers `invite_invalid` and the invite
+        page says so.
+  - [x] The link is shown once; the server stores only its SHA-256 hash. Active invites
+        are listed with uses left and can be revoked.
+- **Chat:** every member sends messages as themselves. Rolls in a game go to the chat as
+  "Jane Doe rolou 3d6 +2 cada" plus the dice breakdown, with the roll's visibility:
+  public (everyone), GM (roller + admin), hidden (roller only). History and live delivery
+  apply the same rule, on the server.
+- **Profile** (Settings tab): display name, password change (needs the current one),
+  sign out.
+
+**API** (all under `/api/v1`, bearer token unless marked public):
+
+| Endpoint | Who |
+|---|---|
+| `POST /auth/login` (public), `POST /auth/logout`, `GET`/`PATCH /me` | anyone signed in |
+| `GET`/`POST /campaigns/{id}/invites`, `DELETE …/invites/{invite_id}` | admin |
+| `GET /invites/{token}`, `POST /invites/{token}/register` | public |
+| `GET`/`POST /campaigns/{id}/chat`, `GET /campaigns/{id}/actors` | members |
+| `GET /ws` (WebSocket: `hello` → `welcome`, then `chat` events) | members |
+| `POST /campaigns`, `PATCH`/`DELETE /campaigns/{id}`, `/compendium/*` | admin |
+
+Error codes: `unauthenticated` (401), `forbidden` (403), `invalid_credentials`,
+`username_invalid`, `username_taken`, `display_name_invalid`, `password_too_short`,
+`password_too_long`, `current_password_wrong`, `invite_invalid`, `invite_uses_invalid`,
+`chat_text_invalid`.
+
+**Not done yet:**
+- Login rate limiting; listing and revoking sessions per device.
+- Removing a player from a game, or resetting their password (the admin can delete and
+  re-invite for now: there's no endpoint yet).
+- Opening a sheet from the Documents tab (sheets phase 2).
+- Chat commands (`/r 1d20+5`), Markdown, whispers.
+
+---
+
 ## Notes to sync with ARCHITECTURE.md later
 
 These requirements answer several of its open questions (§16):

@@ -15,7 +15,9 @@ path = "src/main.rs"
 
 [dependencies]
 anyhow = "1.0.105"
-axum = "0.8.9"
+argon2 = "0.6.0"
+axum = { version = "0.8.9", features = ["ws"] }
+base64 = "0.23.1"
 clap = { version = "4.6.10", features = ["derive", "env"] }
 leiqvtt-compendium = { version = "0.1.0", path = "../compendium" }
 leiqvtt-model = { version = "0.1.0", path = "../model" }
@@ -25,6 +27,7 @@ rand = "0.10"
 rust-embed = { version = "8.14.0", optional = true }
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
+sha2 = "0.11.3"
 sqlx = { version = "0.9.1", default-features = false, features = ["runtime-tokio", "sqlite", "migrate", "macros"] }
 thiserror = "2.0.21"
 tokio = { version = "1.54.2", features = ["rt-multi-thread", "macros", "net", "signal", "fs", "io-util"] }
@@ -39,6 +42,8 @@ zip = { version = "9.9.0", default-features = false, features = ["deflate"] }
 embed-web = ["dep:rust-embed", "dep:mime_guess"]
 
 [dev-dependencies]
+futures-util = "0.3.34"
 http-body-util = "0.1.5"
 tempfile = "3.27.0"
+tokio-tungstenite = "0.30.0"
 tower = { version = "0.5.3", features = ["util"] }

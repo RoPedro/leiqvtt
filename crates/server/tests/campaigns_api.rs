@@ -1,10 +1,11 @@
 //! `/api/v1/campaigns` end to end through the router.
 
+mod common;
+
 use axum::Router;
 use axum::body::Body;
 use axum::http::{Method, Request, StatusCode};
 use http_body_util::BodyExt;
-use leiqvtt_server::{AppState, router, storage};
 use serde_json::{Value, json};
 use tower::ServiceExt;
 
@@ -12,8 +13,8 @@ type TestResult = Result<(), Box<dyn std::error::Error>>;
 
 async fn app() -> Result<(Router, tempfile::TempDir), Box<dyn std::error::Error>> {
     let dir = tempfile::tempdir()?;
-    let app = router(AppState::new(storage::open_in_memory().await?, dir.path())?);
-    Ok((app, dir))
+    let (app, _db, token) = common::app_with_admin(dir.path()).await?;
+    Ok((common::as_admin(app, &token), dir))
 }
 
 async fn call(

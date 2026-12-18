@@ -3,15 +3,28 @@
 //! This crate is the single source of truth for the protocol (AGENTS.md rule 1).
 //! TypeScript bindings are generated from it with ts-rs: run `just gen`.
 
+mod actor;
+mod auth;
 mod campaign;
+mod chat;
 mod compendium;
 mod error;
 mod health;
+mod invite;
 mod roll;
 
+pub use actor::{ActorKind, ActorList, ActorSummary};
+pub use auth::{
+    DISPLAY_NAME_MAX, GameChoice, LoginRequest, LoginResponse, PASSWORD_MAX, PASSWORD_MIN, Session,
+    USERNAME_MAX, USERNAME_MIN, UpdateProfileRequest, User, UserRole,
+};
 pub use campaign::{
     CAMPAIGN_DESCRIPTION_MAX, CAMPAIGN_NAME_MAX, Campaign, CampaignList, CreateCampaignRequest,
     DistanceUnit, RulesEdition, UpdateCampaignRequest,
+};
+pub use chat::{
+    CHAT_HISTORY_LIMIT, CHAT_TEXT_MAX, ChatAuthor, ChatBody, ChatEntry, ChatHistory, ClientFrame,
+    SendChatRequest, ServerFrame,
 };
 pub use compendium::{
     CompendiumSource, CompendiumSourceList, CreateUploadRequest, ImportJob, ImportState,
@@ -19,6 +32,10 @@ pub use compendium::{
 };
 pub use error::{ApiError, ErrorBody};
 pub use health::{HealthResponse, HealthStatus};
+pub use invite::{
+    CreateInviteRequest, INVITE_USES_MAX, Invite, InviteExpiry, InviteInfo, InviteList,
+    RegisterRequest,
+};
 pub use roll::{
     ROLL_COUNT_MAX, ROLL_MODIFIER_MAX, ROLL_SIDES_MAX, RollRequest, RollResult, RollVisibility,
 };

@@ -13,6 +13,9 @@ pub fn router() -> Router<AppState> {
     Router::new()
         .route("/health", get(health))
         .route("/rolls", post(roll))
+        .route("/ws", get(super::ws::upgrade))
+        .merge(super::auth::router())
+        .merge(super::invites::router())
         .nest("/campaigns", super::campaigns::router())
         .nest("/compendium", super::compendium::router())
         .fallback(not_found)
@@ -20,6 +23,7 @@ pub fn router() -> Router<AppState> {
 
 /// Rolls outside a game (`POST /api/v1/rolls`).
 async fn roll(
+    _auth: super::auth::Auth,
     body: Result<Json<RollRequest>, JsonRejection>,
 ) -> Result<Json<RollResult>, ApiFailure> {
     let Json(request) = body.map_err(ApiFailure::bad_request)?;

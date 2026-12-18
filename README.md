@@ -76,6 +76,14 @@ The binary is self-contained. Copy it to your server and run it:
 | `--bind`     | `LEIQVTT_BIND`       | `0.0.0.0:7354` | Address and port to listen on        |
 | `--data-dir` | `LEIQVTT_DATA_DIR`   | `./data`       | Where the database and assets live   |
 | —            | `LEIQVTT_LOG`        | `info,leiqvtt_server=debug` | Log filter (`tracing` syntax) |
+| `--admin-username` | `LEIQVTT_ADMIN_USERNAME` | — | Admin (GM) account to create on start if none exists |
+| `--admin-password` | `LEIQVTT_ADMIN_PASSWORD` | — | Its password (at least 8 characters) |
+
+**The admin account.** The admin runs the server and is the GM of every game: only the
+admin creates games, imports content and invites players. Set the two `ADMIN` variables
+for the first start; once the admin exists they're ignored. `just dev` creates `dev` /
+`dev-password` in the dev database. Players join through invite links (game card →
+*Convidar*), with one account per game.
 
 `just dev` and `just run` also accept `LEIQVTT_PORT` to change the port, for example
 `LEIQVTT_PORT=8000 just run`.

@@ -1,11 +1,11 @@
 //! Dice rolls (`POST /api/v1/campaigns/{id}/rolls`, protocol `roll` module).
 //!
 //! The dice come from `model::dice` with the operating system's random source injected
-//! (ARCHITECTURE.md §6). Nothing is stored yet; chat and broadcasting come in M3.
+//! (ARCHITECTURE.md §6). Rolls in a game are stored as chat entries.
 
 use leiqvtt_model::dice::{Dice, DiceRng, Expr};
 use leiqvtt_protocol::{
-    ROLL_COUNT_MAX, ROLL_MODIFIER_MAX, ROLL_SIDES_MAX, RollRequest, RollResult,
+    ChatBody, ROLL_COUNT_MAX, ROLL_MODIFIER_MAX, ROLL_SIDES_MAX, RollRequest, RollResult, User,
 };
 use rand::RngExt;
 use sqlx::SqlitePool;
@@ -23,6 +23,8 @@ pub enum RollError {
     ModifierInvalid,
     #[error(transparent)]
     Campaign(#[from] CampaignError),
+    #[error(transparent)]
+    Chat(#[from] crate::chat::ChatError),
 }
 
 impl RollError {
@@ -32,6 +34,7 @@ impl RollError {
             RollError::SidesInvalid => "roll_sides_invalid",
             RollError::ModifierInvalid => "roll_modifier_invalid",
             RollError::Campaign(e) => e.code(),
+            RollError::Chat(e) => e.code(),
         }
     }
 }
@@ -84,14 +87,39 @@ pub fn roll_with(
     })
 }
 
-/// Rolls for a campaign that must exist.
+/// Rolls in a game: the roll is also added to the game's chat, for whoever its
+/// visibility allows.
 pub async fn roll(
     pool: &SqlitePool,
+    hub: &crate::chat::Hub,
     campaign_id: &str,
+    roller: &User,
     request: &RollRequest,
 ) -> Result<RollResult, RollError> {
     campaigns::get(pool, campaign_id).await?;
-    roll_with(Some(campaign_id), request, &mut OsDice)
+    let result = roll_with(Some(campaign_id), request, &mut OsDice)?;
+    crate::chat::post(
+        pool,
+        hub,
+        campaign_id,
+        roller,
+        ChatBody::Roll {
+            roll: result.clone(),
+        },
+        result.visibility,
+    )
+    .await?;
+    tracing::debug!(
+        "{:?} rolled {}d{} ({:+} each, {:?}) in game {campaign_id}: {:?} = {}",
+        roller.username,
+        result.count,
+        result.sides,
+        result.modifier,
+        result.visibility,
+        result.dice,
+        result.total
+    );
+    Ok(result)
 }
 
 /// Rolls outside any game.

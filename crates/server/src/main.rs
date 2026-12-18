@@ -22,6 +22,20 @@ struct Cli {
     )]
     data_dir: PathBuf,
 
+    /// Admin account to create on start if there is none yet (the admin is the GM of every
+    /// game). Ignored once an admin exists.
+    #[arg(long, env = "LEIQVTT_ADMIN_USERNAME", global = true)]
+    admin_username: Option<String>,
+
+    /// Password for that admin account (at least 8 characters).
+    #[arg(
+        long,
+        env = "LEIQVTT_ADMIN_PASSWORD",
+        hide_env_values = true,
+        global = true
+    )]
+    admin_password: Option<String>,
+
     /// Without a command, the server runs.
     #[command(subcommand)]
     command: Option<Command>,
@@ -81,6 +95,13 @@ async fn main() -> anyhow::Result<()> {
         return compendium(&db, command).await;
     }
 
+    ensure_admin(
+        &db,
+        cli.admin_username.as_deref(),
+        cli.admin_password.as_deref(),
+    )
+    .await?;
+
     let state =
         leiqvtt_server::AppState::new(db, &cli.data_dir).context("preparing the uploads folder")?;
     let app = leiqvtt_server::router(state);
@@ -99,6 +120,38 @@ async fn main() -> anyhow::Result<()> {
         .await
         .context("server error")?;
     tracing::info!("shut down");
+    Ok(())
+}
+
+/// Creates the admin from the environment on first start.
+async fn ensure_admin(
+    db: &sqlx::SqlitePool,
+    username: Option<&str>,
+    password: Option<&str>,
+) -> anyhow::Result<()> {
+    use leiqvtt_server::accounts;
+    match (username, password) {
+        (Some(username), Some(password)) => {
+            let created = accounts::ensure_admin(db, username, password)
+                .await
+                .context("creating the admin account from LEIQVTT_ADMIN_USERNAME/PASSWORD")?;
+            if created {
+                tracing::info!("created the admin account {username:?}");
+            } else {
+                tracing::info!(
+                    "an admin account already exists: LEIQVTT_ADMIN_USERNAME/PASSWORD ignored"
+                );
+            }
+        }
+        _ => {
+            if !accounts::admin_exists(db).await? {
+                tracing::warn!(
+                    "no admin account: set LEIQVTT_ADMIN_USERNAME and LEIQVTT_ADMIN_PASSWORD \
+                     and restart to create one"
+                );
+            }
+        }
+    }
     Ok(())
 }
 

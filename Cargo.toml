@@ -22,3 +22,11 @@ unsafe_code = "forbid"
 [workspace.lints.clippy]
 unwrap_used = "warn"
 expect_used = "warn"
+
+# Password hashing is deliberately expensive; unoptimized it takes seconds per sign-in
+# in debug builds (dev server, tests).
+[profile.dev.package.argon2]
+opt-level = 3
+
+[profile.dev.package.blake2]
+opt-level = 3

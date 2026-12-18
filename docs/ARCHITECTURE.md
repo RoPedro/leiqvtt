@@ -253,13 +253,18 @@ fails if they are stale. Hand-written TypeScript never redefines a wire type.
 
 ### 6.1 Accounts
 
-- **Bootstrap:** on first start with an empty database, the server prints a one-time
-  setup URL to the log. Alternatively, `leiqvtt admin create <username>` creates the
-  admin (GM) account.
-- **Invites:** the GM creates an invite link (`/invite/{code}`) that is single-use, has
-  an expiry, and is bound to a campaign and role. The player opens it, picks a username
-  and password, and joins the campaign.
-- **Passwords** are hashed with Argon2id. Login is rate limited per IP and per username.
+*Alpha model (D-19); details in docs/TODO.md §7.*
+
+- **The admin is the GM.** One server-wide `admin` account manages content and games and
+  is the GM of every game. It is created on start from `LEIQVTT_ADMIN_USERNAME` /
+  `LEIQVTT_ADMIN_PASSWORD` when no admin exists yet; afterwards those are ignored.
+- **Players have one account per game.** The admin creates an invite link
+  (`/invite/{token}`) with a number of uses (1–50) and an expiry (10 min, 1 h, 12 h,
+  24 h), stored as a fixed time so server downtime doesn't extend it. Opening it, a player
+  picks a username and password **for that game**; that uses one use and creates their PC
+  sheet. At 0 uses or past the expiry the link does nothing. The same username may exist
+  in several games; signing in then asks which game.
+- **Passwords** are hashed with Argon2id. *Not done yet:* login rate limiting.
 
 ### 6.2 Sessions
 
@@ -270,12 +275,13 @@ fails if they are stale. Hand-written TypeScript never redefines a wire type.
 - The web app stores the token in `localStorage`. The XSS risk is mitigated by a strict
   CSP: no inline scripts, no third-party origins, and user content rendered as text or
   sanitized Markdown only.
-- Users can list and revoke their sessions. The GM can revoke anyone's sessions.
+- Sessions last 30 days. Logging out revokes the session. *Not done yet:* listing and
+  revoking sessions per device.
 
 ### 6.3 Roles
 
-- **Server-level:** `admin` (manages users and server settings) and `user`.
-- **Campaign-level:** `gm` (full control of the campaign) and `player`.
+- **Alpha (D-19):** `admin` (the GM of every game; manages content and games) and
+  `player` (belongs to exactly one game). Separate per-campaign GM roles can come later.
 - **Entity-level:** ownership. A player may control tokens and characters they own.
   The GM controls everything.
 
@@ -621,6 +627,7 @@ also accepts direct TLS through `rustls`, optionally, for setups without a proxy
 | D-15 | Distance units come from the compendium data the campaign uses (feet for 5etools data), never from the GUI language. Values are not converted | Accepted |
 | D-16 | Compendium: 5etools JSON is the importer (FightClub XML documented only). Parsing and `_copy` resolution live in the pure `crates/compendium`; the server stores entries in SQLite as JSONB plus per-kind columns and a contentless FTS5 index (docs/TODO.md §1). Compendium queries use runtime-checked `sqlx::query` like the rest of the server so far; compile-time checking needs `sqlx-cli` offline data (`.sqlx/`), not set up yet | Accepted |
 | D-18 | D&D 5e sheet rules live in the pure `crates/dnd5e` (not in `crates/model`, which stays system-neutral; dice are in `model::dice`). A sheet is a declared `Creature` + `Overrides` → `Derived`; roll buttons are read from 5etools tags only. When sheets go on the wire (phase 2), `crates/protocol` depends on `crates/dnd5e` and exports these types through ts-rs, so the protocol stays the single source of wire types | Accepted |
+| D-19 | Accounts for the alpha: the server admin is the GM of every game and is created from `LEIQVTT_ADMIN_USERNAME` / `LEIQVTT_ADMIN_PASSWORD` on first start. Players have **one account per game**, created through an invite (uses + fixed-time expiry); registering also creates their PC sheet. Commands go over REST (`POST …/chat`, `POST …/rolls`); the WebSocket (`/api/v1/ws`, `hello` frame with the bearer token) only delivers events, each filtered per recipient | Accepted |
 | D-17 | A **campaign** in the API and database is a **game** in the GUI (`/api/v1/campaigns`, table `campaigns`). Each has a rules edition (`2014` default, `2024`) and a distance unit (`feet` default, `meters`) | Accepted |
 
 ---

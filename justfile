@@ -18,6 +18,9 @@ dev:
     #!/usr/bin/env bash
     set -euo pipefail
     trap 'kill 0' EXIT
+    # Dev admin (created only if the dev database has none): dev / dev-password
+    LEIQVTT_ADMIN_USERNAME="${LEIQVTT_ADMIN_USERNAME:-dev}" \
+    LEIQVTT_ADMIN_PASSWORD="${LEIQVTT_ADMIN_PASSWORD:-dev-password}" \
     LEIQVTT_BIND="127.0.0.1:{{port}}" cargo run -p leiqvtt-server &
     LEIQVTT_API_URL="http://127.0.0.1:{{port}}" pnpm -C web dev
 

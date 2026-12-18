@@ -18,3 +18,6 @@ web/packages/geometry-wasm/pkg/
 
 # Paraglide output (compiled from web/apps/vtt/messages by the Vite plugin / `pnpm paraglide`)
 web/apps/vtt/src/paraglide/
+
+# Local secrets (admin password for docker compose)
+.env

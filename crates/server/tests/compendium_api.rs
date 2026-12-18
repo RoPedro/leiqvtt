@@ -1,5 +1,7 @@
 //! The compendium upload and import API, end to end through the router.
 
+mod common;
+
 use std::io::Write;
 use std::time::Duration;
 
@@ -7,7 +9,6 @@ use axum::Router;
 use axum::body::Body;
 use axum::http::{Method, Request, StatusCode};
 use http_body_util::BodyExt;
-use leiqvtt_server::{AppState, router, storage};
 use serde_json::{Value, json};
 use tower::ServiceExt;
 
@@ -21,8 +22,11 @@ struct Api {
 impl Api {
     async fn new() -> Result<Self, Box<dyn std::error::Error>> {
         let dir = tempfile::tempdir()?;
-        let app = router(AppState::new(storage::open_in_memory().await?, dir.path())?);
-        Ok(Self { app, _dir: dir })
+        let (app, _db, token) = common::app_with_admin(dir.path()).await?;
+        Ok(Self {
+            app: common::as_admin(app, &token),
+            _dir: dir,
+        })
     }
 
     async fn call(

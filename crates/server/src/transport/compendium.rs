@@ -1,8 +1,7 @@
 //! `/api/v1/compendium` routes: chunked ZIP upload, background import, imported sources.
 //! The flow is documented on `leiqvtt_protocol::compendium`.
 //!
-//! No authentication yet: like the rest of the API until M1 (sign-in), anyone who can
-//! reach the server can call these.
+//! Admin only: the admin manages the server's rules content.
 
 use axum::body::Bytes;
 use axum::extract::rejection::{BytesRejection, JsonRejection, QueryRejection};
@@ -16,6 +15,8 @@ use leiqvtt_protocol::{
 };
 use serde::Deserialize;
 
+use super::auth::Admin;
+use super::auth::who;
 use super::error::ApiFailure;
 use crate::AppState;
 use crate::compendium::imports::{CHUNK_SIZE_MAX, ImportError};
@@ -60,6 +61,7 @@ impl From<ImportError> for ApiFailure {
 
 async fn create_upload(
     State(state): State<AppState>,
+    _admin: Admin,
     body: Result<Json<CreateUploadRequest>, JsonRejection>,
 ) -> Result<(StatusCode, Json<UploadStatus>), ApiFailure> {
     let Json(request) = body.map_err(ApiFailure::bad_request)?;
@@ -71,6 +73,7 @@ async fn create_upload(
 
 async fn upload_status(
     State(state): State<AppState>,
+    _admin: Admin,
     Path(upload_id): Path<String>,
 ) -> Result<Json<UploadStatus>, ApiFailure> {
     Ok(Json(state.imports.upload_status(&upload_id).await?))
@@ -83,6 +86,7 @@ struct ChunkQuery {
 
 async fn write_chunk(
     State(state): State<AppState>,
+    _admin: Admin,
     Path(upload_id): Path<String>,
     query: Result<Query<ChunkQuery>, QueryRejection>,
     body: Result<Bytes, BytesRejection>,
@@ -106,14 +110,17 @@ async fn write_chunk(
 
 async fn cancel_upload(
     State(state): State<AppState>,
+    Admin(admin): Admin,
     Path(upload_id): Path<String>,
 ) -> Result<StatusCode, ApiFailure> {
     state.imports.cancel_upload(&upload_id).await?;
+    tracing::info!("{} cancelled upload {upload_id}", who(&admin.user));
     Ok(StatusCode::NO_CONTENT)
 }
 
 async fn start_import(
     State(state): State<AppState>,
+    Admin(admin): Admin,
     Path(upload_id): Path<String>,
     body: Result<Json<StartImportRequest>, JsonRejection>,
 ) -> Result<(StatusCode, Json<ImportJob>), ApiFailure> {
@@ -127,11 +134,17 @@ async fn start_import(
         .imports
         .start_import(&upload_id, request.sources, state.db.clone())
         .await?;
+    tracing::info!(
+        "{} started compendium import {}",
+        who(&admin.user),
+        job.job_id
+    );
     Ok((StatusCode::ACCEPTED, Json(job)))
 }
 
 async fn import_job(
     State(state): State<AppState>,
+    _admin: Admin,
     Path(job_id): Path<String>,
 ) -> Result<Json<ImportJob>, ApiFailure> {
     Ok(Json(state.imports.job(&job_id)?))
@@ -139,6 +152,7 @@ async fn import_job(
 
 async fn list_sources(
     State(state): State<AppState>,
+    _admin: Admin,
 ) -> Result<Json<CompendiumSourceList>, ApiFailure> {
     let rows = store::list_sources(&state.db)
         .await
@@ -159,12 +173,14 @@ async fn list_sources(
 
 async fn remove_source(
     State(state): State<AppState>,
+    Admin(admin): Admin,
     Path(source_id): Path<String>,
 ) -> Result<StatusCode, ApiFailure> {
     if store::remove_source(&state.db, &source_id)
         .await
         .map_err(ApiFailure::internal)?
     {
+        tracing::info!("{} removed compendium source {source_id}", who(&admin.user));
         Ok(StatusCode::NO_CONTENT)
     } else {
         Err(ApiFailure::new(

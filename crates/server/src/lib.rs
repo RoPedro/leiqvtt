@@ -2,8 +2,12 @@
 //!
 //! Layers (ARCHITECTURE.md §4.2): `transport` → services → `leiqvtt-model` → `storage`.
 
+pub mod accounts;
+pub mod actors;
 pub mod campaigns;
+pub mod chat;
 pub mod compendium;
+pub mod invites;
 pub mod rolls;
 pub mod storage;
 pub mod transport;
@@ -24,6 +28,8 @@ pub const DEFAULT_BIND: &str = "0.0.0.0:7354";
 pub struct AppState {
     pub db: SqlitePool,
     pub imports: std::sync::Arc<compendium::imports::Imports>,
+    /// Live chat delivery to WebSocket clients.
+    pub hub: std::sync::Arc<chat::Hub>,
 }
 
 impl AppState {
@@ -32,6 +38,7 @@ impl AppState {
         Ok(Self {
             db,
             imports: std::sync::Arc::new(compendium::imports::Imports::new(data_dir)?),
+            hub: std::sync::Arc::new(chat::Hub::default()),
         })
     }
 }
