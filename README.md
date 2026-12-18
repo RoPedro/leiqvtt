@@ -101,6 +101,31 @@ vtt.example.com {
 
 Back up the data directory to back up everything.
 
+## Run with Docker
+
+Docker with the Compose plugin is all the host needs: no Rust or Node. From the
+repository root:
+
+```bash
+printf 'LEIQVTT_ADMIN_USERNAME=mestre\nLEIQVTT_ADMIN_PASSWORD=choose-a-password\n' > .env
+docker compose up -d --build
+```
+
+Then open **http://localhost:7354** and sign in as the admin. The `.env` file is only
+needed for the first start, which creates the admin account. The first build takes several minutes (it compiles
+the web app and the server); later builds reuse the cache.
+
+- **Data** lives in the `leiqvtt-data` volume (database, assets, imports). It survives
+  `docker compose down` and rebuilds; back it up to back up everything.
+- **Port:** set `LEIQVTT_PORT` (e.g. in a `.env` file next to `compose.yml`) to publish
+  another port: `LEIQVTT_PORT=8000 docker compose up -d`.
+- **Logs:** `docker compose logs -f`. Set `LEIQVTT_LOG=debug` for more detail.
+- **Update:** `git pull`, then `docker compose up -d --build`.
+- **Compendium command line** inside the container:
+  `docker compose exec leiqvtt leiqvtt compendium list`.
+- The web build downloads the Paraglide message-format plugin from jsDelivr, so building
+  the image needs internet access.
+
 ## Other commands
 
 ```bash

@@ -1,0 +1,28 @@
+# leiqvtt with Docker Compose:
+#
+#   docker compose up -d --build
+#
+# Then open http://localhost:7354 (or the port set in LEIQVTT_PORT). Put a reverse
+# proxy with TLS in front of it to reach it from the internet (README.md, "Hosting").
+
+services:
+  leiqvtt:
+    build: .
+    image: leiqvtt:latest
+    restart: unless-stopped
+    ports:
+      - "${LEIQVTT_PORT:-7354}:7354"
+    environment:
+      # Log filter, e.g. "info" or "debug".
+      LEIQVTT_LOG: ${LEIQVTT_LOG:-info}
+      # The admin (GM) account, created on the first start if none exists. Set them in a
+      # .env file next to this one; once the admin exists they are ignored.
+      LEIQVTT_ADMIN_USERNAME: ${LEIQVTT_ADMIN_USERNAME:-}
+      LEIQVTT_ADMIN_PASSWORD: ${LEIQVTT_ADMIN_PASSWORD:-}
+    volumes:
+      # Everything the server keeps: the SQLite database, assets and imports.
+      # Back up this volume to back up the whole server.
+      - leiqvtt-data:/data
+
+volumes:
+  leiqvtt-data:

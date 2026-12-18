@@ -1,0 +1,15 @@
+# Only sources go into the build context.
+target/
+data/
+**/node_modules/
+web/**/dist/
+web/**/.vite/
+web/apps/vtt/src/paraglide/
+web/apps/vtt/project.inlang/cache/
+.git/
+.idea/
+.vscode/
+docs/
+*.md
+*:Zone.Identifier
+.env
