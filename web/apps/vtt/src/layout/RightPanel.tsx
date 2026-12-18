@@ -4,6 +4,7 @@ import { Link } from "../components/Link";
 import { m } from "../paraglide/messages.js";
 import type { Role } from "../session";
 import { ariaBool } from "./aria";
+import { DocumentsTab } from "./DocumentsTab";
 import { BooksIcon, ChevronIcon, ClefIcon, FileInvoiceIcon, SettingsIcon } from "./icons";
 import { JukeboxTab } from "./JukeboxTab";
 import { clamp, loadBoolean, loadChoice, loadNumber, save } from "./persist";
@@ -56,7 +57,7 @@ function maxWidth(): number {
  * Fixed right sidebar: tab bar + tab content. Resizable horizontally from its left edge and
  * collapsible to a thin rail; not movable (docs/TODO.md §4).
  */
-export function RightPanel(props: { role: Role }) {
+export function RightPanel(props: { role: Role; gameId?: string | undefined }) {
   const [width, setWidth] = createSignal(
     loadNumber("sidebar.width", DEFAULT_WIDTH, MIN_WIDTH, MAX_WIDTH),
   );
@@ -199,7 +200,10 @@ export function RightPanel(props: { role: Role }) {
             <Match when={tab() === "jukebox"}>
               <JukeboxTab role={props.role} />
             </Match>
-            <Match when={tab() === "documents" || tab() === "compendium"}>
+            <Match when={tab() === "documents"}>
+              <DocumentsTab gameId={props.gameId} />
+            </Match>
+            <Match when={tab() === "compendium"}>
               <h2 class="sidebar__heading">{TABS[tab()].label()}</h2>
               <p class="muted">{TABS[tab()].description?.()}</p>
               <p class="placeholder">{m.panel_coming_soon()}</p>
@@ -208,9 +212,11 @@ export function RightPanel(props: { role: Role }) {
         </div>
 
         <footer class="sidebar__footer">
-          <Link href="/games" class="link-button">
-            {m.back_to_games()}
-          </Link>
+          <Show when={props.role === "gm"}>
+            <Link href="/games" class="link-button">
+              {m.back_to_games()}
+            </Link>
+          </Show>
           <ServerStatus />
         </footer>
       </div>

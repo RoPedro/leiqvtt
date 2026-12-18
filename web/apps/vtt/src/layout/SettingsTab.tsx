@@ -2,8 +2,9 @@ import { For } from "solid-js";
 import { changeLocale, type Locale, locale, localeNames, locales } from "../i18n";
 import { animationsDisabled, setAnimationsDisabled } from "../motion";
 import { m } from "../paraglide/messages.js";
+import { ProfileSection } from "./ProfileSection";
 
-/** Settings tab of the right sidebar. Both settings are saved in this browser. */
+/** Settings tab of the right sidebar. Animations and language are saved in this browser. */
 export function SettingsTab() {
   return (
     <div class="settings">
@@ -31,6 +32,8 @@ export function SettingsTab() {
           <For each={locales}>{(code) => <option value={code}>{localeNames[code]}</option>}</For>
         </select>
       </label>
+
+      <ProfileSection />
     </div>
   );
 }

@@ -1570,3 +1570,184 @@ textarea {
   margin: 0;
   color: var(--bad);
 }
+
+/* ── Accounts, invites and chat (docs/TODO.md §7) ── */
+
+.form-success {
+  margin: 0;
+  color: var(--ok);
+  font-size: 0.9rem;
+}
+
+.choice-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.invite-link {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: var(--gap);
+  padding: 12px;
+  border: 1px solid var(--accent);
+  border-radius: var(--radius);
+  background: var(--accent-soft);
+}
+
+.invite-link__row {
+  display: flex;
+  gap: 8px;
+}
+
+.invite-link__input {
+  flex: 1;
+  min-width: 0;
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg-input);
+  font-family: ui-monospace, monospace;
+  font-size: 0.85rem;
+}
+
+.invite-list {
+  margin-top: var(--gap);
+}
+
+.invite-list__title,
+.settings__group-title {
+  margin: 0 0 8px;
+  font-size: 0.95rem;
+}
+
+.settings__group {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: var(--gap);
+  padding-top: var(--gap);
+  border-top: 1px solid var(--border);
+}
+
+.chat__log {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-right: 2px;
+}
+
+.chat__status {
+  margin: 0;
+  font-size: 0.8rem;
+  color: var(--text-muted);
+}
+
+.chat__status--error {
+  color: var(--bad);
+}
+
+.chat-line {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px 8px;
+  border-radius: 6px;
+  background: rgb(255 255 255 / 0.03);
+}
+
+.chat-line--gm {
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+
+.chat-line__meta {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.chat-line__author {
+  font-weight: 700;
+  font-size: 0.85rem;
+}
+
+.chat-line__time {
+  font-size: 0.75rem;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.chat-line__text {
+  margin: 0;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.chat-line__roll {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.chat-line__rolled {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  font-size: 0.85rem;
+  color: var(--text-muted);
+}
+
+.chat-line__badge {
+  padding: 0 6px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  font-size: 0.75rem;
+}
+
+.dice-result__line--compact {
+  justify-content: flex-start;
+  gap: 4px;
+  max-height: none;
+}
+
+.dice-result__line--compact .dice-result__die {
+  padding: 1px 6px;
+  font-size: 0.85rem;
+}
+
+.dice-result__line--compact .dice-result__total {
+  font-size: 1.15rem;
+}
+
+.sheet-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.sheet-list__item {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+
+.sheet-list__item--mine {
+  border-color: var(--accent);
+}
+
+.sheet-list__name {
+  font-weight: 700;
+}

@@ -5,6 +5,7 @@ import { AuthPage } from "./pages/AuthPage";
 import { FirstStepsPage } from "./pages/FirstStepsPage";
 import { GamePage, NotFound } from "./pages/GamePage";
 import { GamesPage } from "./pages/GamesPage";
+import { InvitePage } from "./pages/InvitePage";
 import { m } from "./paraglide/messages.js";
 import { route } from "./router";
 
@@ -28,6 +29,9 @@ export function App() {
           <Match when={gameId()} keyed>
             {(id) => <GamePage gameId={id} />}
           </Match>
+          <Match when={inviteToken()} keyed>
+            {(token) => <InvitePage token={token} />}
+          </Match>
           <Match when={route().name === "vtt-mockup"}>
             <Shell />
           </Match>
@@ -43,4 +47,9 @@ export function App() {
 function gameId(): string | undefined {
   const current = route();
   return current.name === "vtt" ? current.gameId : undefined;
+}
+
+function inviteToken(): string | undefined {
+  const current = route();
+  return current.name === "invite" ? current.token : undefined;
 }

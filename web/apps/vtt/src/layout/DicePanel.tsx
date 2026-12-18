@@ -7,9 +7,9 @@ import {
 import { createSignal, For, Show } from "solid-js";
 import { api } from "../api";
 import { m } from "../paraglide/messages.js";
-import { getLocale } from "../paraglide/runtime.js";
 import { ariaBool } from "./aria";
 import { clamp, loadChoice, loadNumber, save } from "./persist";
+import { formatSigned, RollBreakdown, rollFormula, visibilityLabel } from "./RollBreakdown";
 import { createSlidingIndicator } from "./slidingIndicator";
 
 /** The 5e dice. */
@@ -19,27 +19,6 @@ const VISIBILITIES: readonly RollVisibility[] = ["public", "gm", "self"];
 // server checks them again.
 const COUNT_MAX = 100;
 const MODIFIER_MAX = 100;
-
-function formatSigned(value: number): string {
-  return new Intl.NumberFormat(getLocale(), { signDisplay: "exceptZero" }).format(value);
-}
-
-/** "3d6", or "3d6 +2 each" (the modifier is added to every die). */
-function formula(count: number, sides: number, modifier: number): string {
-  const dice = `${count}d${sides}`;
-  return modifier === 0 ? dice : m.dice_formula_each({ dice, modifier: formatSigned(modifier) });
-}
-
-function visibilityLabel(visibility: RollVisibility): string {
-  switch (visibility) {
-    case "gm":
-      return m.dice_visibility_gm();
-    case "self":
-      return m.dice_visibility_self();
-    default:
-      return m.dice_visibility_public();
-  }
-}
 
 function visibilityHint(visibility: RollVisibility): string {
   switch (visibility) {
@@ -207,7 +186,7 @@ export function DicePanel(props: {
           disabled={disabled()}
           onClick={rollCustom}
         >
-          {m.dice_roll_button({ formula: formula(count(), sides(), modifier()) })}
+          {m.dice_roll_button({ formula: rollFormula(count(), sides(), modifier()) })}
         </button>
       </div>
 
@@ -252,51 +231,18 @@ export function DicePanel(props: {
           {(r) => (
             <>
               <p class="dice-result__formula">
-                {formula(r().count, r().sides, r().modifier)} · {visibilityLabel(r().visibility)}
+                {rollFormula(r().count, r().sides, r().modifier)} ·{" "}
+                {visibilityLabel(r().visibility)}
               </p>
-              <div class="dice-result__line">
-                <For each={r().dice}>
-                  {(die, index) => (
-                    <>
-                      <Show when={index() > 0}>
-                        <span class="dice-result__op" aria-hidden="true">
-                          +
-                        </span>
-                      </Show>
-                      <span
-                        class={[
-                          "dice-result__die",
-                          {
-                            "dice-result__die--max": die === r().sides,
-                            "dice-result__die--min": die === 1,
-                          },
-                        ]}
-                      >
-                        {die}
-                        <Show when={r().modifier !== 0}>
-                          <span class="dice-result__mod">
-                            {" "}
-                            {r().modifier > 0 ? "+" : "−"} {Math.abs(r().modifier)}
-                          </span>
-                        </Show>
-                      </span>
-                    </>
-                  )}
-                </For>
-                <span class="dice-result__op" aria-hidden="true">
-                  =
-                </span>
-                <span class="visually-hidden">{m.dice_results_total({ total: r().total })}</span>
-                <span class="dice-result__total" aria-hidden="true">
-                  {r().total}
-                </span>
-              </div>
+              <RollBreakdown roll={r()} />
             </>
           )}
         </Show>
       </div>
 
-      <p class="dice-panel__note dice-panel__note--muted">{m.dice_not_shared_note()}</p>
+      <Show when={!props.gameId}>
+        <p class="dice-panel__note dice-panel__note--muted">{m.dice_not_shared_note()}</p>
+      </Show>
     </section>
   );
 }

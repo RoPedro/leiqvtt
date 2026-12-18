@@ -18,3 +18,13 @@ export function formatFileSize(bytes: number): string {
         maximumFractionDigits: 0,
       }).format(bytes / 1000);
 }
+
+export function formatDateTime(iso: string): string {
+  return new Intl.DateTimeFormat(locale(), { dateStyle: "short", timeStyle: "short" }).format(
+    new Date(iso),
+  );
+}
+
+export function formatTime(iso: string): string {
+  return new Intl.DateTimeFormat(locale(), { timeStyle: "short" }).format(new Date(iso));
+}

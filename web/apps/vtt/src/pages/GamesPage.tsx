@@ -1,17 +1,22 @@
 import { ApiRequestError, type DistanceUnit, type RulesEdition } from "@leiqvtt/client-sdk";
 import { createSignal, For, Match, Show, Switch } from "solid-js";
+import { signOut, user } from "../auth";
 import { loadFailed, removeSource, sources } from "../compendium";
 import { ContentImport } from "../components/ContentImport";
 import { formatDate } from "../components/format";
+import { InviteDialog } from "../components/InviteDialog";
 import { Link } from "../components/Link";
 import { Modal } from "../components/Modal";
 import { createGame, deleteGame, type Game, games, gamesLoadFailed, updateGame } from "../games";
 import { locale } from "../i18n";
-import { signOut, user } from "../mock/auth";
 import { m } from "../paraglide/messages.js";
 import { navigate } from "../router";
 
-type Dialog = { kind: "create" } | { kind: "edit"; game: Game } | { kind: "import" };
+type Dialog =
+  | { kind: "create" }
+  | { kind: "edit"; game: Game }
+  | { kind: "invite"; game: Game }
+  | { kind: "import" };
 
 /** `/games`: the GM's games (create, edit, open) and the imported content. */
 export function GamesPage() {
@@ -25,13 +30,14 @@ export function GamesPage() {
           <img src="/favicon.svg" alt="" width="28" height="28" />
           LeiqVTT
         </span>
-        <span class="top-bar__user muted">{m.top_signed_in_as({ name: user() ?? "" })}</span>
+        <span class="top-bar__user muted">
+          {m.top_signed_in_as({ name: user()?.display_name ?? "" })}
+        </span>
         <button
           type="button"
           class="btn btn--ghost"
           onClick={() => {
-            signOut();
-            navigate("/auth");
+            void signOut().then(() => navigate("/auth"));
           }}
         >
           {m.top_sign_out()}
@@ -81,6 +87,13 @@ export function GamesPage() {
                         onClick={() => setDialog({ kind: "edit", game: game() })}
                       >
                         {m.games_edit()}
+                      </button>
+                      <button
+                        type="button"
+                        class="btn btn--ghost"
+                        onClick={() => setDialog({ kind: "invite", game: game() })}
+                      >
+                        {m.games_invite()}
                       </button>
                     </div>
                   </li>
@@ -149,7 +162,10 @@ export function GamesPage() {
                 <ContentImport onImported={close} />
               </Modal>
             </Match>
-            <Match when={open.kind !== "import"}>
+            <Match when={open.kind === "invite" ? open.game : undefined} keyed>
+              {(game) => <InviteDialog game={game} onClose={close} />}
+            </Match>
+            <Match when={open.kind === "create" || open.kind === "edit"}>
               <GameForm game={open.kind === "edit" ? open.game : null} onClose={close} />
             </Match>
           </Switch>

@@ -1,5 +1,7 @@
+import { Show } from "solid-js";
 import { m } from "../paraglide/messages.js";
-import { mockupRole } from "../session";
+import { currentRole } from "../session";
+import { ChatPanel } from "./ChatPanel";
 import { FloatingPanel } from "./FloatingPanel";
 import { RightPanel } from "./RightPanel";
 import { ToolsBar } from "./ToolsBar";
@@ -9,7 +11,7 @@ import { ToolsBar } from "./ToolsBar";
  * tools bar sit on top of it, and the right sidebar is a fixed column. `gameId` is missing in the layout mockup.
  */
 export function Shell(props: { gameId?: string | undefined }) {
-  const role = mockupRole();
+  const role = currentRole();
   return (
     <div class="vtt">
       <main class="stage">
@@ -36,23 +38,13 @@ export function Shell(props: { gameId?: string | undefined }) {
               baseHeight={340}
               grip="top-right"
             >
-              <div class="chat">
-                <div class="chat__log">
-                  <p class="placeholder">{m.chat_empty()}</p>
-                </div>
-                <form class="chat__form" onSubmit={(event) => event.preventDefault()}>
-                  <input
-                    class="chat__input"
-                    type="text"
-                    placeholder={m.chat_input_placeholder()}
-                    aria-label={m.chat_input_placeholder()}
-                    disabled
-                  />
-                  <button type="submit" class="chat__send" disabled>
-                    {m.chat_send()}
-                  </button>
-                </form>
-              </div>
+              <Show
+                when={props.gameId}
+                keyed
+                fallback={<p class="placeholder">{m.chat_mockup_note()}</p>}
+              >
+                {(gameId) => <ChatPanel gameId={gameId} />}
+              </Show>
             </FloatingPanel>
           </div>
 
@@ -60,7 +52,7 @@ export function Shell(props: { gameId?: string | undefined }) {
         </div>
       </main>
 
-      <RightPanel role={role} />
+      <RightPanel role={role} gameId={props.gameId} />
     </div>
   );
 }
