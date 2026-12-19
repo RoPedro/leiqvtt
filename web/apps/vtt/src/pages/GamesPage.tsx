@@ -5,6 +5,7 @@ import { loadFailed, removeSource, sources } from "../compendium";
 import { ContentImport } from "../components/ContentImport";
 import { formatDate } from "../components/format";
 import { InviteDialog } from "../components/InviteDialog";
+import { initialValue } from "../components/initialValue";
 import { Link } from "../components/Link";
 import { Modal } from "../components/Modal";
 import { createGame, deleteGame, type Game, games, gamesLoadFailed, updateGame } from "../games";
@@ -240,7 +241,7 @@ function GameForm(props: { game: Game | null; onClose: () => void }) {
             required
             maxlength={80}
             autofocus
-            value={existing?.name ?? ""}
+            ref={initialValue(existing?.name ?? "")}
             placeholder={m.games_name_placeholder()}
           />
         </label>
@@ -250,7 +251,7 @@ function GameForm(props: { game: Game | null; onClose: () => void }) {
             name="description"
             rows={3}
             maxlength={500}
-            value={existing?.description ?? ""}
+            ref={initialValue(existing?.description ?? "")}
           />
         </label>
         <div class="form-row">
