@@ -4,10 +4,13 @@
 
 pub mod accounts;
 pub mod actors;
+pub mod assets;
 pub mod campaigns;
 pub mod chat;
 pub mod compendium;
+pub mod documents;
 pub mod invites;
+pub mod live;
 pub mod rolls;
 pub mod storage;
 pub mod transport;
@@ -29,16 +32,22 @@ pub struct AppState {
     pub db: SqlitePool,
     pub imports: std::sync::Arc<compendium::imports::Imports>,
     /// Live chat delivery to WebSocket clients.
-    pub hub: std::sync::Arc<chat::Hub>,
+    pub hub: std::sync::Arc<live::Hub>,
+    /// Where uploaded images live (`<data_dir>/assets`).
+    pub assets_dir: std::path::PathBuf,
+    /// Temporary-reveal access to images.
+    pub grants: std::sync::Arc<assets::Grants>,
 }
 
 impl AppState {
-    /// `data_dir` holds temporary uploads (`<data_dir>/uploads`).
+    /// `data_dir` holds temporary uploads (`<data_dir>/uploads`) and images (`assets/`).
     pub fn new(db: SqlitePool, data_dir: &std::path::Path) -> std::io::Result<Self> {
         Ok(Self {
             db,
             imports: std::sync::Arc::new(compendium::imports::Imports::new(data_dir)?),
-            hub: std::sync::Arc::new(chat::Hub::default()),
+            hub: std::sync::Arc::new(live::Hub::default()),
+            assets_dir: assets::dir(data_dir),
+            grants: std::sync::Arc::new(assets::Grants::default()),
         })
     }
 }

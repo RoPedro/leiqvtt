@@ -163,7 +163,9 @@ pub async fn register(
 
     let user =
         accounts::insert_user(&mut tx, Some(&campaign_id), &username, &display_name, &hash).await?;
-    crate::actors::create_pc(&mut tx, &campaign_id, &user.id, &display_name).await?;
+    let actor_id = crate::actors::create_pc(&mut tx, &campaign_id, &user.id, &display_name).await?;
+    crate::documents::create_for_pc(&mut tx, &campaign_id, &actor_id, &user.id, &display_name)
+        .await?;
     let session = accounts::create_session(&mut tx, user).await?;
     tx.commit().await?;
     Ok(session)

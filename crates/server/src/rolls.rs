@@ -91,7 +91,7 @@ pub fn roll_with(
 /// visibility allows.
 pub async fn roll(
     pool: &SqlitePool,
-    hub: &crate::chat::Hub,
+    hub: &crate::live::Hub,
     campaign_id: &str,
     roller: &User,
     request: &RollRequest,

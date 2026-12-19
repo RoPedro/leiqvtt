@@ -16,7 +16,11 @@ pub fn router() -> Router<AppState> {
         .route("/ws", get(super::ws::upgrade))
         .merge(super::auth::router())
         .merge(super::invites::router())
-        .nest("/campaigns", super::campaigns::router())
+        .merge(super::documents::assets_router())
+        .nest(
+            "/campaigns",
+            super::campaigns::router().merge(super::documents::campaign_router()),
+        )
         .nest("/compendium", super::compendium::router())
         .fallback(not_found)
 }

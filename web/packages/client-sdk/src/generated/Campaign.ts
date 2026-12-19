@@ -4,6 +4,20 @@ import type { RulesEdition } from "./RulesEdition";
 
 export type Campaign = { id: string, name: string, description: string, rules_edition: RulesEdition, distance_unit: DistanceUnit, 
 /**
+ * GM setting (Players section): players may create documents. Default `false`.
+ */
+players_can_create_documents: boolean, 
+/**
+ * GM setting (Players section): players may delete the sheet documents they hold
+ * (their PC). Default `false`. Handouts they created are always theirs to delete.
+ */
+players_can_delete_sheets: boolean, 
+/**
+ * GM setting: how long a temporary reveal stays open, one of
+ * [`TEMPORARY_REVEAL_SECONDS`]. Default 30.
+ */
+temporary_reveal_seconds: number, 
+/**
  * RFC 3339 UTC.
  */
 created_at: string, 

@@ -11,14 +11,29 @@ pub async fn create_pc(
     owner_id: &str,
     name: &str,
 ) -> Result<String, sqlx::Error> {
+    create(conn, campaign_id, ActorKind::Pc, owner_id, name).await
+}
+
+/// An empty sheet of either kind (contents arrive with sheets phase 2).
+pub async fn create(
+    conn: &mut SqliteConnection,
+    campaign_id: &str,
+    kind: ActorKind,
+    owner_id: &str,
+    name: &str,
+) -> Result<String, sqlx::Error> {
     let id = uuid::Uuid::now_v7().to_string();
     sqlx::query(
         "INSERT INTO actors (id, campaign_id, kind, owner_id, name, created_at, updated_at)
-         VALUES (?, ?, 'pc', ?, ?, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'),
+         VALUES (?, ?, ?, ?, ?, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'),
                  strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))",
     )
     .bind(&id)
     .bind(campaign_id)
+    .bind(match kind {
+        ActorKind::Pc => "pc",
+        ActorKind::Npc => "npc",
+    })
     .bind(owner_id)
     .bind(name)
     .execute(conn)

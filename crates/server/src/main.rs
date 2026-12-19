@@ -104,6 +104,12 @@ async fn main() -> anyhow::Result<()> {
 
     let state =
         leiqvtt_server::AppState::new(db, &cli.data_dir).context("preparing the uploads folder")?;
+    // Images of deleted games, or of interrupted writes.
+    match leiqvtt_server::assets::sweep_orphans(&state.db, &state.assets_dir).await {
+        Ok(0) => {}
+        Ok(n) => tracing::info!("deleted {n} image files no longer used by any game"),
+        Err(error) => tracing::warn!("could not clean up image files: {error}"),
+    }
     let app = leiqvtt_server::router(state);
 
     let listener = tokio::net::TcpListener::bind(cli.bind)
