@@ -53,7 +53,7 @@ just dev          # server on :7354 + Vite on :7355 with hot reload; open http:/
 just gen          # regenerate TS types from crates/protocol, recompile Paraglide messages
 just fmt          # cargo fmt + biome --write
 just check        # cargo fmt --check, clippy -D warnings, biome, tsc
-just test         # cargo test --workspace (vitest comes with the first TS tests)
+just test         # cargo test --workspace, then vitest (web component tests, jsdom)
 just build        # web build, then target/release/leiqvtt with the web app embedded
 just run          # build, then run the release binary on :7354
 just db           # sqlite3 shell on data/leiqvtt.db
@@ -68,6 +68,10 @@ Notes:
 - SolidJS is **2.x**: imports and APIs differ from 1.x (`@solidjs/web`, `Loading`,
   `Errored`, two-argument `createEffect`, ...). Read
   `web/apps/vtt/node_modules/solid-js/CHEATSHEET.md` before writing Solid code.
+  Two traps that already caused bugs here: signal writes apply on the next tick (after
+  `setX(v)`, `x()` still returns the old value, so keep `v`), and a field's `value={…}`
+  is re-applied whenever its template updates, so editable form fields get their
+  starting text with `ref={initialValue(...)}` instead.
 
 ## Architectural rules (do not break these)
 
@@ -133,6 +137,11 @@ Notes:
 - **Tests:** domain logic gets unit tests in its crate; protocol changes get a
   serialization round-trip test; server endpoints get integration tests against
   an in-memory SQLite database.
+  Web components that hold form state get vitest tests (`*.test.tsx` next to the
+  component, rendered in jsdom with the API mocked).
+- **Every bug fix and every new feature comes with relevant tests,** unless the
+  behavior is highly impractical to test in code (say why in the commit or PR). A bug
+  fix's test must fail without the fix: check that before relying on it.
 - **Commits:** small and focused, imperative subject line. Do not commit
   generated `dist/`, `pkg/`, `target/`, or `data/`.
 
