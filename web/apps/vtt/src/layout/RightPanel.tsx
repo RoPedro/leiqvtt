@@ -195,13 +195,13 @@ export function RightPanel(props: { role: Role; gameId?: string | undefined }) {
         >
           <Switch>
             <Match when={tab() === "settings"}>
-              <SettingsTab />
+              <SettingsTab gameId={props.gameId} role={props.role} />
             </Match>
             <Match when={tab() === "jukebox"}>
               <JukeboxTab role={props.role} />
             </Match>
             <Match when={tab() === "documents"}>
-              <DocumentsTab gameId={props.gameId} />
+              <DocumentsTab gameId={props.gameId} role={props.role} />
             </Match>
             <Match when={tab() === "compendium"}>
               <h2 class="sidebar__heading">{TABS[tab()].label()}</h2>

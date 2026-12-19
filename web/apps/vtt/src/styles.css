@@ -1751,3 +1751,484 @@ textarea {
 .sheet-list__name {
   font-weight: 700;
 }
+
+/* ── Documents (docs/TODO.md §8) ── */
+
+.btn--small {
+  padding: 0.25rem 0.6rem;
+  font-size: 0.85rem;
+}
+
+.documents__toolbar {
+  display: flex;
+  gap: 8px;
+  margin-bottom: var(--gap);
+}
+
+.documents__search {
+  flex: 1;
+  min-width: 0;
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg-input);
+}
+
+.documents__group {
+  margin-bottom: var(--gap);
+}
+
+/* Items are buttons now (they open the document). */
+button.sheet-list__item {
+  width: 100%;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    border-color var(--transition),
+    background-color var(--transition);
+}
+
+button.sheet-list__item:hover {
+  background: var(--accent-soft);
+}
+
+/* Windows float over the whole game screen; only the windows take clicks. */
+.doc-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  pointer-events: none;
+}
+
+.doc-window {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg-sidebar);
+  box-shadow: var(--shadow);
+  pointer-events: auto;
+  overflow: hidden;
+}
+
+.doc-window--temporary {
+  border-color: var(--accent);
+}
+
+.doc-window__bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg-panel);
+  cursor: grab;
+  user-select: none;
+  touch-action: none;
+}
+
+.doc-window__bar:active {
+  cursor: grabbing;
+}
+
+.doc-window__title {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  font-size: 1rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.doc-window__actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.doc-window__countdown,
+.doc-window__notice {
+  margin: 0;
+  padding: 4px 12px;
+  font-size: 0.85rem;
+  color: var(--text-muted);
+}
+
+.doc-window__countdown {
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+}
+
+.doc-window__tabs {
+  display: flex;
+  gap: 4px;
+  padding: 6px 10px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.doc-window__tab {
+  padding: 6px 12px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--text-muted);
+  font: inherit;
+  cursor: pointer;
+  transition:
+    color var(--transition),
+    border-color var(--transition);
+}
+
+.doc-window__tab[aria-selected="true"] {
+  border-bottom-color: var(--accent);
+  color: var(--text);
+}
+
+.doc-window__body {
+  flex: 1;
+  min-height: 0;
+  padding: 12px 14px 24px;
+  overflow: auto;
+}
+
+.doc-window__grip {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: nwse-resize;
+  touch-action: none;
+}
+
+.doc-window__grip:hover {
+  color: var(--accent);
+}
+
+.doc-overview {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.doc-overview__image {
+  display: block;
+  max-width: 100%;
+  max-height: 320px;
+  margin: 0 auto;
+  border-radius: 8px;
+  object-fit: contain;
+}
+
+.doc-overview__meta {
+  margin: 0;
+  font-size: 0.85rem;
+}
+
+.doc-overview__gm-notes {
+  padding: 10px 12px;
+  border: 1px dashed var(--accent);
+  border-radius: 8px;
+}
+
+.doc-editor__image {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.doc-editor__preview {
+  max-width: 96px;
+  max-height: 96px;
+  border-radius: 6px;
+  object-fit: cover;
+}
+
+.doc-editor__text {
+  font-family: ui-monospace, monospace;
+  font-size: 0.9rem;
+}
+
+.doc-editor__buttons {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.doc-editor__delete {
+  margin-right: auto;
+  color: var(--bad);
+}
+
+/* Rendered Markdown. */
+.markdown {
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+
+.markdown > :first-child {
+  margin-top: 0;
+}
+
+.markdown h1,
+.markdown h2,
+.markdown h3 {
+  margin: 1em 0 0.4em;
+  line-height: 1.25;
+}
+
+.markdown h1 {
+  font-size: 1.35rem;
+}
+
+.markdown h2 {
+  font-size: 1.15rem;
+}
+
+.markdown h3 {
+  font-size: 1rem;
+}
+
+.markdown a {
+  color: var(--accent);
+}
+
+.markdown blockquote {
+  margin: 0.6em 0;
+  padding-left: 10px;
+  border-left: 3px solid var(--border);
+  color: var(--text-muted);
+}
+
+.markdown code {
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: var(--bg-input);
+  font-size: 0.9em;
+}
+
+.markdown pre {
+  padding: 8px 10px;
+  border-radius: 6px;
+  background: var(--bg-input);
+  overflow-x: auto;
+}
+
+.markdown table {
+  border-collapse: collapse;
+  margin: 0.6em 0;
+}
+
+.markdown th,
+.markdown td {
+  padding: 4px 8px;
+  border: 1px solid var(--border);
+  text-align: left;
+}
+
+/* Document rows: open button plus a delete button on the right. */
+.doc-row {
+  position: relative;
+}
+
+.doc-row__open {
+  padding-right: 76px;
+}
+
+.doc-row__actions {
+  position: absolute;
+  top: 50%;
+  right: 8px;
+  display: flex;
+  gap: 2px;
+  translate: 0 -50%;
+}
+
+.doc-row__archive:hover {
+  color: var(--accent);
+}
+
+.doc-row__delete:hover {
+  color: var(--bad);
+}
+
+/* The trash lid opens to 45° on hover, hinged at its right end. */
+.trash-icon__lid {
+  transform-box: view-box;
+  transform-origin: 20px 7px;
+  transition: rotate var(--transition);
+}
+
+.doc-row__delete:hover .trash-icon__lid,
+.doc-row__delete:focus-visible .trash-icon__lid {
+  rotate: 45deg;
+}
+
+/* "New ▾" menu: opens on hover; locked (greyed) for players when the GM says so. */
+.new-doc {
+  position: relative;
+}
+
+.btn--locked {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.new-doc__menu {
+  position: absolute;
+  top: 100%;
+  right: 0;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  min-width: 190px;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg-panel);
+  box-shadow: var(--shadow);
+}
+
+.new-doc__item {
+  padding: 7px 10px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.new-doc__item:hover,
+.new-doc__item:focus-visible {
+  background: var(--accent-soft);
+}
+
+.new-doc__item[aria-disabled="true"] {
+  color: var(--text-muted);
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.new-doc__item[aria-disabled="true"]:hover {
+  background: transparent;
+}
+
+/* Collapsible groups: the body's row shrinks to 0 (animated with --transition). */
+.doc-group {
+  margin-bottom: var(--gap);
+}
+
+.doc-group__heading {
+  margin: 0 0 6px;
+}
+
+.doc-group__toggle {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  padding: 2px 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.doc-group__title {
+  font-size: 0.95rem;
+  font-weight: 700;
+}
+
+.doc-group__chevron {
+  display: inline-flex;
+  transition: rotate var(--transition);
+}
+
+.doc-group--collapsed .doc-group__chevron {
+  rotate: -90deg;
+}
+
+.doc-group__body {
+  display: grid;
+  grid-template-rows: 1fr;
+  transition: grid-template-rows var(--transition);
+}
+
+.doc-group--collapsed .doc-group__body {
+  grid-template-rows: 0fr;
+}
+
+.doc-group__inner {
+  min-height: 0;
+  overflow: hidden;
+}
+
+/* The Archived count pumps for whoever just archived something. */
+@keyframes doc-count-pump {
+  0% {
+    scale: 1;
+  }
+  35% {
+    scale: 1.5;
+    color: var(--accent);
+  }
+  100% {
+    scale: 1;
+  }
+}
+
+.doc-group__count--pump {
+  display: inline-block;
+  animation: doc-count-pump 600ms ease-out;
+}
+
+:root[data-motion="off"] .doc-group__count--pump,
+:root[data-motion="reduced"] .doc-group__count--pump {
+  animation: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root:not([data-motion="full"]) .doc-group__count--pump {
+    animation: none;
+  }
+}
+
+/* Archive icon: the paper sinks in (archive) or is pulled out and vanishes (unarchive). */
+.archive-icon__paper {
+  transition:
+    translate var(--transition),
+    opacity var(--transition);
+}
+
+.archive-icon__paper--out {
+  translate: 0 3px;
+}
+
+.doc-row__archive:hover .archive-icon__paper--in,
+.doc-row__archive:focus-visible .archive-icon__paper--in {
+  translate: 0 6px;
+}
+
+.doc-row__archive:hover .archive-icon__paper--out,
+.doc-row__archive:focus-visible .archive-icon__paper--out {
+  translate: 0 -5px;
+  opacity: 0;
+  transition-delay: 0s, calc(var(--transition) * 0.6);
+}

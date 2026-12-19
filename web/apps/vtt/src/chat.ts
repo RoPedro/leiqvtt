@@ -1,10 +1,10 @@
 // A game's chat (docs/TODO.md §7): the history from REST, then new entries live over the
-// WebSocket. The server already filtered both to what this user may see.
+// shared game connection (live.ts). The server already filtered both to what this user may see.
 
-import { type ChatEntry, RealtimeClient, type RealtimeStatus } from "@leiqvtt/client-sdk";
+import type { ChatEntry, RealtimeStatus } from "@leiqvtt/client-sdk";
 import { createSignal, onSettled } from "solid-js";
 import { api } from "./api";
-import { sessionToken } from "./auth";
+import { liveStatus, subscribeGame } from "./live";
 
 /** How many entries the panel keeps; older ones scroll away (the server has them all). */
 const KEEP = 300;
@@ -19,7 +19,6 @@ export interface GameChat {
 /** Opens the chat of a game for as long as the calling component lives. */
 export function useGameChat(gameId: string): GameChat {
   const [entries, setEntries] = createSignal<ChatEntry[]>([]);
-  const [status, setStatus] = createSignal<RealtimeStatus>("connecting");
   const [loadFailed, setLoadFailed] = createSignal(false);
 
   // Entries can arrive twice (history and socket around a reconnect): keep one of each.
@@ -40,28 +39,17 @@ export function useGameChat(gameId: string): GameChat {
     }
   };
 
-  // Connect once mounted: the client reports its status right away, and Solid 2 forbids
-  // signal writes from a component body (they throw in development).
-  onSettled(() => {
-    const token = sessionToken();
-    if (!token) return;
-    const realtime = new RealtimeClient({
-      url: api.realtimeUrl(),
-      token,
-      campaignId: gameId,
-      onFrame: (frame) => {
-        if (frame.type === "chat") add([frame.data.entry]);
-        // After (re)connecting, fetch what may have been missed while away.
-        if (frame.type === "welcome") void loadHistory();
-      },
-      onStatus: setStatus,
-    });
-    return () => realtime.close();
-  });
+  onSettled(() =>
+    subscribeGame(gameId, (frame) => {
+      if (frame.type === "chat") add([frame.data.entry]);
+      // After (re)connecting, fetch what may have been missed while away.
+      if (frame.type === "welcome") void loadHistory();
+    }),
+  );
 
   return {
     entries,
-    status,
+    status: liveStatus,
     loadFailed,
     send: async (text) => {
       add([await api.sendChat(gameId, { text })]);
