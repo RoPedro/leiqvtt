@@ -126,6 +126,26 @@ the web app and the server); later builds reuse the cache.
 - The web build downloads the Paraglide message-format plugin from jsDelivr, so building
   the image needs internet access.
 
+## Continuous integration
+
+GitHub Actions ([.github/workflows/ci.yml](.github/workflows/ci.yml)) runs on every push
+and on pull requests to `master`:
+
+| Event | Lint + tests (Rust and web) | Docker image |
+|---|---|---|
+| Pull request to `master` | yes | built, not pushed |
+| Push to `master` (a merged PR) | yes | pushed as `latest` and `sha-<commit>` |
+| Push to any other branch | yes | pushed as `dev-<branch>` and `dev-<commit>` |
+
+The image is built only after both lint-and-test jobs pass. To push to Docker Hub, set in
+the repository's **Settings → Secrets and variables → Actions**:
+
+- secret `DOCKERHUB_USERNAME`: your Docker Hub user name
+- secret `DOCKERHUB_TOKEN`: a Docker Hub access token with *Read & Write* access
+- variable `DOCKERHUB_REPOSITORY`: the image name, for example `yourname/leiqvtt`
+
+Without them, pushes to branches fail at the Docker login step; pull requests still build.
+
 ## Other commands
 
 ```bash
