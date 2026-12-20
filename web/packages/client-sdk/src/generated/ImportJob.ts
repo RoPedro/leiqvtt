@@ -29,6 +29,11 @@ skipped_files: number,
  */
 unrecognized_files: number, 
 /**
+ * Sources (counted in `sources_done`) left untouched because they were already stored
+ * with the same content: re-importing the same data writes nothing.
+ */
+sources_unchanged: number, 
+/**
  * Set when `state` is `failed`. Codes: `not_5etools`, `invalid_zip`, `internal`.
  */
 error: ErrorBody | null, };

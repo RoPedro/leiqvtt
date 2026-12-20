@@ -339,6 +339,7 @@ fn apply_mods(entity: &mut Value, infos: &[Value], prop: Option<&str>) -> Result
                 array.splice(at..at, items);
             }
             "removeArr" => remove_arr(entity, &path, info, where_)?,
+            "renameArr" => rename_arr(entity, &path, info, where_)?,
             "setProp" => {
                 let mut full: Vec<&str> = if path == ["*"] {
                     Vec::new()
@@ -545,6 +546,31 @@ fn name_of(item: &Value) -> Option<&str> {
     item.get("name")
         .and_then(Value::as_str)
         .filter(|n| !n.is_empty())
+}
+
+/// `renameArr`: renames list items, `{"renames": [{"rename": "Old", "with": "New"}]}`.
+fn rename_arr(
+    entity: &mut Value,
+    path: &[&str],
+    info: &Value,
+    where_: &str,
+) -> Result<(), Failure> {
+    let array = get_mut(entity, path)
+        .and_then(Value::as_array_mut)
+        .ok_or_else(|| format!("renameArr: no \"{where_}\" array"))?;
+    for rename in as_array(info.get("renames")) {
+        let (Some(old), Some(new)) = (rename.get("rename"), rename.get("with")) else {
+            return Err(format!("renameArr: bad rename {rename} in {where_}"));
+        };
+        let item = array
+            .iter_mut()
+            .find(|it| it.get("name") == Some(old))
+            .ok_or_else(|| format!("renameArr: \"{old}\" not found in {where_}"))?;
+        if let Some(object) = item.as_object_mut() {
+            object.insert("name".into(), new.clone());
+        }
+    }
+    Ok(())
 }
 
 fn remove_arr(
@@ -1041,6 +1067,28 @@ mod tests {
 
     fn copy(of: Value) -> Result<Value, Failure> {
         apply_copy(base(), of, &[], PRESERVE_MONSTER)
+    }
+
+    #[test]
+    fn renames_list_items() {
+        let mut monster = json!({"trait": [{"name": "Old Trait", "entries": ["x"]}]});
+        rename_arr(
+            &mut monster,
+            &["trait"],
+            &json!({"renames": {"rename": "Old Trait", "with": "New Trait"}}),
+            "trait",
+        )
+        .unwrap();
+        assert_eq!(monster["trait"][0]["name"], "New Trait");
+        assert!(
+            rename_arr(
+                &mut monster,
+                &["trait"],
+                &json!({"renames": [{"rename": "Missing", "with": "X"}]}),
+                "trait"
+            )
+            .is_err()
+        );
     }
 
     #[test]

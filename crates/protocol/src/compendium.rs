@@ -78,6 +78,10 @@ pub struct ImportJob {
     /// upload may hold content this server version can't read yet.
     #[serde(default)]
     pub unrecognized_files: u32,
+    /// Sources (counted in `sources_done`) left untouched because they were already stored
+    /// with the same content: re-importing the same data writes nothing.
+    #[serde(default)]
+    pub sources_unchanged: u32,
     /// Set when `state` is `failed`. Codes: `not_5etools`, `invalid_zip`, `internal`.
     pub error: Option<ErrorBody>,
 }
@@ -133,6 +137,7 @@ mod tests {
             warnings: 0,
             skipped_files: 12,
             unrecognized_files: 0,
+            sources_unchanged: 0,
             error: None,
         };
         let value = serde_json::to_value(&job)?;

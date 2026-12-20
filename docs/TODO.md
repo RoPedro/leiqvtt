@@ -233,8 +233,26 @@ website. leiqvtt contains only the code that reads this format, never the data.
 - **Measured on 5etools v2.42.0** (whole `data/` folder): 19,534 entries from 144 sources,
   0 warnings, 0 unrecognized files; 354 files skipped (149 lore, 11 automation, 173 book
   text, 21 site tools). All 690 class features and 1,564 subclass features import.
-- **Not yet:** `_versions` (variants generated from one entry, for monsters and races),
-  `itemEntry` text templates, lore (fluff), book text, and any **automation** of features
+- **Built at import time (2026-12-19):** what 5etools builds while showing a page is built
+  once, when importing, so search, links and sheets find it like any other entry:
+  - **Variants (`_versions`)** become entries of their own, for every kind: "Magic
+    Initiate; Cleric", the Aasimar options, monster forms (including variant blocks marked
+    `_version`, and legendary group versions from `legendaryGroupTemplate`). The parent
+    lists them in `versionNames` and links back through `versionOf`.
+  - **Book tables** (`generated/gendata-tables.json`) and **book variant rules**
+    (`generated/gendata-variantrules.json`) are imported as `table` and `variant_rule`.
+  - **Shared item text** (`itemEntry` in `items-base.json`) replaces each
+    `{#itemEntry …}` line, with `{{item.…}}` filled from the item (Ring of Resistance).
+  - After this, every `{@…}` link in the imported text resolves except one escaped-quote
+    creature name and two book-only variant rule names.
+- **Incremental re-import:** each source stores a SHA-256 of its converted content
+  (`compendium_source.content_hash`, migration 0009). A re-import still reads the upload
+  (~25 s for everything) but writes only sources whose content changed; the job reports
+  `sources_unchanged`. A server update that changes how content converts changes the hash,
+  so those sources are rewritten on the next import.
+- **Measured on 5etools v2.42.0:** 22,536 entries from 153 sources (19,534 before), 0 warnings; 516 of them are versions (368 monster, 118 race, 21 legendary group, 9 feat). A second
+  import of the same folder writes 0 entries (153 sources unchanged, 2 s of storing).
+- **Not yet:** lore (fluff), full book text, and any **automation** of features
   (only data; rules in code come with sheets).
 
 ### Status (phase 1, 2026-12-17)
@@ -250,9 +268,9 @@ website. leiqvtt contains only the code that reads this format, never the data.
   `remove`, `setProp`, `appendStr`, `prefixSuffixStringProp`, `scalarAddProp`,
   `scalarMultProp`, `scalarAddHit`, `scalarAddDc`, `addSenses`, `addSkills`, `addSaves`,
   `addSpells`, `replaceSpells`, `removeSpells`, `maxSize`, `scalarMultXp`. An unknown
-  mode skips that entry with a warning. Not ported (unused by the data): `renameArr`,
-  `calculateProp`, `addAllSaves`, `addAllSkills`, `replaceName`. Monster `_versions`
-  (variants generated from one entry) are not expanded yet.
+  mode skips that entry with a warning. `renameArr` was added for versions (2026-12-19).
+  Not ported (unused by the data): `calculateProp`, `addAllSaves`, `addAllSkills`,
+  `replaceName`.
 - **SQLite** (`migrations/0002_compendium.sql`): `compendium_source`, `compendium_entry`
   (kind, source, name, stable `key`, `data` and `original` as JSONB),
   `compendium_monster` (CR, size, type, AC, HP, speed, vision ranges, …),

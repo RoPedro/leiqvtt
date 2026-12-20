@@ -213,18 +213,21 @@ async fn compendium(db: &sqlx::SqlitePool, command: CompendiumCommand) -> anyhow
                 .await
                 .context("storing the compendium")?;
             for wanted in &sources {
-                if !summary
+                let found = summary
                     .sources
                     .iter()
-                    .any(|(id, _)| id.eq_ignore_ascii_case(wanted))
-                {
+                    .map(|(id, _)| id)
+                    .chain(&summary.unchanged)
+                    .any(|id| id.eq_ignore_ascii_case(wanted));
+                if !found {
                     println!("warning: no entries for source {wanted}");
                 }
             }
             println!(
-                "imported {} entries from {} sources (read {:.1?}, stored {:.1?})",
+                "imported {} entries from {} sources, {} sources unchanged (read {:.1?}, stored {:.1?})",
                 summary.entries(),
                 summary.sources.len(),
+                summary.unchanged.len(),
                 read_in,
                 started.elapsed() - read_in
             );

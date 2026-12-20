@@ -3,6 +3,8 @@
 //! them ("+1 Weapon" × "Longsword" = "+1 Longsword"). The generation is a port of
 //! 5etools' `Renderer.item._createSpecificVariants` (MIT, 5etools contributors).
 
+use std::collections::HashMap;
+
 use serde_json::{Map, Value};
 
 use super::json::walk_strings;
@@ -452,6 +454,99 @@ fn title_case(text: &str) -> String {
         .join(" ")
 }
 
+/// Replaces each `{#itemEntry Name|Source}` line in an item's text with that shared text,
+/// its `{{item.path}}` placeholders filled from the item (`Renderer.utils.applyTemplate`).
+/// A missing template leaves the line as it is.
+pub(crate) fn apply_item_templates(item: &mut Value, templates: &HashMap<String, Value>) {
+    let Some(Value::Array(entries)) = item.get("entries").cloned() else {
+        return;
+    };
+    if !entries
+        .iter()
+        .any(|e| e.as_str().is_some_and(|s| s.starts_with("{#itemEntry ")))
+    {
+        return;
+    }
+    let mut out = Vec::with_capacity(entries.len());
+    for entry in entries {
+        let template = entry
+            .as_str()
+            .and_then(|s| s.strip_prefix("{#itemEntry ")?.strip_suffix('}'))
+            .and_then(|reference| {
+                let mut parts = reference.split('|');
+                let name = parts.next()?;
+                let source = parts.next().unwrap_or("DMG");
+                templates.get(&entry_key(name, source))
+            })
+            .and_then(|t| t.get("entriesTemplate"))
+            .and_then(Value::as_array);
+        match template {
+            Some(lines) => {
+                for line in lines {
+                    let mut line = line.clone();
+                    fill_item_placeholders(&mut line, item);
+                    out.push(line);
+                }
+            }
+            None => out.push(entry),
+        }
+    }
+    if let Some(object) = item.as_object_mut() {
+        object.insert("entries".into(), Value::Array(out));
+    }
+}
+
+fn fill_item_placeholders(line: &mut Value, item: &Value) {
+    walk_strings(line, &mut |s| {
+        let mut out = String::with_capacity(s.len());
+        let mut rest = s;
+        while let Some(start) = rest.find("{{") {
+            let Some(len) = rest[start..].find("}}") else {
+                break;
+            };
+            out.push_str(&rest[..start]);
+            let inner = rest[start + 2..start + len].trim();
+            // `{{item.resist}}` or `{{getFullImmRes item.resist}}`: both list the values.
+            let path = inner.rsplit(' ').next().unwrap_or(inner);
+            let value = path
+                .strip_prefix("item.")
+                .and_then(|p| p.split('.').try_fold(item, |v, k| v.get(k)));
+            out.push_str(&value.map(placeholder_text).unwrap_or_default());
+            rest = &rest[start + len + 2..];
+        }
+        out.push_str(rest);
+        out
+    });
+}
+
+/// Text for a filled placeholder: strings as they are, lists joined ("fire and cold").
+fn placeholder_text(value: &Value) -> String {
+    match value {
+        Value::String(s) => s.clone(),
+        Value::Array(list) => {
+            let parts: Vec<String> = list
+                .iter()
+                .map(|v| match v {
+                    Value::String(s) => s.clone(),
+                    Value::Object(o) => o
+                        .get("special")
+                        .and_then(Value::as_str)
+                        .map(str::to_owned)
+                        .unwrap_or_else(|| v.to_string()),
+                    other => other.to_string(),
+                })
+                .collect();
+            match parts.as_slice() {
+                [] => String::new(),
+                [one] => one.clone(),
+                [rest @ .., last] => format!("{} and {last}", rest.join(", ")),
+            }
+        }
+        Value::Null => String::new(),
+        other => other.to_string(),
+    }
+}
+
 /// Searchable item fields.
 pub(crate) fn details(data: &Value) -> ItemDetails {
     let str_of = |key: &str| data.get(key).and_then(Value::as_str).map(str::to_owned);
@@ -556,6 +651,29 @@ mod tests {
         assert!(specific_variants(&[net], &[plus_one_weapon()]).is_empty());
         let rope = json!({"name": "Rope", "source": "PHB", "edition": "classic"});
         assert!(specific_variants(&[rope], &[plus_one_weapon()]).is_empty());
+    }
+
+    #[test]
+    fn fills_shared_item_text() {
+        let mut templates = HashMap::new();
+        templates.insert(
+            "ring of resistance|dmg".to_owned(),
+            json!({"name": "Ring of Resistance", "source": "DMG",
+                "entriesTemplate": ["You have resistance to {{item.resist}} damage while wearing this ring."]}),
+        );
+        let mut ring = json!({"name": "Ring of Fire Resistance", "source": "DMG", "resist": ["fire"],
+            "entries": ["{#itemEntry Ring of Resistance|DMG}", "It glows."]});
+        apply_item_templates(&mut ring, &templates);
+        assert_eq!(
+            ring["entries"],
+            json!([
+                "You have resistance to fire damage while wearing this ring.",
+                "It glows."
+            ])
+        );
+        let mut unknown = json!({"entries": ["{#itemEntry Missing|DMG}"]});
+        apply_item_templates(&mut unknown, &templates);
+        assert_eq!(unknown["entries"][0], "{#itemEntry Missing|DMG}");
     }
 
     #[test]

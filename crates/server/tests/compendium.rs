@@ -113,6 +113,34 @@ async fn stores_item_and_class_details() {
     assert_eq!(base, "test sword|tst");
 }
 
+/// Re-importing the same data writes nothing; a changed source is stored again.
+#[tokio::test]
+async fn reimport_skips_unchanged_sources() {
+    let pool = storage::open_in_memory().await.unwrap();
+    let first = fivetools::load(&folder("Test Bolt")).unwrap();
+    let summary = store::store(&pool, &first, &[], |_| {}).await.unwrap();
+    assert!(summary.unchanged.is_empty());
+
+    let again = store::store(&pool, &first, &[], |_| {}).await.unwrap();
+    assert_eq!(again.entries(), 0, "nothing written");
+    let mut unchanged = again.unchanged.clone();
+    unchanged.sort();
+    assert_eq!(unchanged, ["HB", "TST"]);
+
+    // The spell in TST changed: TST is stored again, HB is still unchanged.
+    let changed = fivetools::load(&folder("Renamed Bolt")).unwrap();
+    let third = store::store(&pool, &changed, &[], |_| {}).await.unwrap();
+    assert_eq!(third.unchanged, ["HB"]);
+    assert_eq!(
+        count(
+            &pool,
+            "SELECT count(*) FROM compendium_entry WHERE name = 'Renamed Bolt'"
+        )
+        .await,
+        1
+    );
+}
+
 #[tokio::test]
 async fn stores_searches_reimports_and_removes() {
     let pool = storage::open_in_memory().await.unwrap();

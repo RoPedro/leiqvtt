@@ -260,6 +260,7 @@ impl Imports {
             warnings: 0,
             skipped_files: 0,
             unrecognized_files: 0,
+            sources_unchanged: 0,
             error: None,
         };
         {
@@ -364,9 +365,13 @@ async fn run_import(
         job.skipped_files = u32::try_from(catalog.skipped.len()).unwrap_or(u32::MAX);
         job.unrecognized_files = u32::try_from(unrecognized).unwrap_or(u32::MAX);
     });
-    store::store(db, &catalog, sources, |progress| {
+    let summary = store::store(db, &catalog, sources, |progress| {
         update(jobs, job_id, |job| match progress {
             StoreProgress::Started { source } => job.current_source = Some(source.to_owned()),
+            StoreProgress::Unchanged { .. } => {
+                job.sources_done += 1;
+                job.sources_unchanged += 1;
+            }
             StoreProgress::Finished { entries, .. } => {
                 job.sources_done += 1;
                 job.entries_stored += entries as u64;
@@ -375,6 +380,11 @@ async fn run_import(
     })
     .await
     .map_err(|e| ImportError::Io(std::io::Error::other(e)))?;
-    tracing::info!("compendium import {job_id}: stored {total} sources");
+    tracing::info!(
+        "compendium import {job_id}: stored {} sources ({} entries), {} unchanged",
+        summary.sources.len(),
+        summary.entries(),
+        summary.unchanged.len()
+    );
     Ok(())
 }
