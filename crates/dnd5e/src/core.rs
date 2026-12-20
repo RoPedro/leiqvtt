@@ -58,9 +58,35 @@ impl Ability {
     }
 }
 
-/// The ability modifier: (score − 10) / 2, rounded down.
+/// The lowest ability score a sheet accepts.
+pub const ABILITY_SCORE_MIN: i32 = 0;
+/// The highest ability score a sheet accepts.
+pub const ABILITY_SCORE_MAX: i32 = 30;
+
+/// Keeps a score within [`ABILITY_SCORE_MIN`]..=[`ABILITY_SCORE_MAX`].
+pub fn clamp_ability_score(score: i32) -> i32 {
+    score.clamp(ABILITY_SCORE_MIN, ABILITY_SCORE_MAX)
+}
+
+/// The ability modifier: (score − 10) / 2, rounded down. Every two points are one more
+/// (or one less): 0 → −5, 10 → +0, 20 → +5, 30 → +10.
 pub fn ability_modifier(score: i32) -> i32 {
     (score - 10).div_euclid(2)
+}
+
+/// The highest proficiency bonus a sheet accepts (room for homebrew past level 20).
+pub const PROFICIENCY_BONUS_MAX: i32 = 20;
+
+/// Keeps a proficiency bonus within 0..=[`PROFICIENCY_BONUS_MAX`].
+pub fn clamp_proficiency_bonus(bonus: i32) -> i32 {
+    bonus.clamp(0, PROFICIENCY_BONUS_MAX)
+}
+
+/// The proficiency bonus for a character level: +2 at level 1, one more at levels 5, 9,
+/// 13 and 17. Past level 20 (homebrew) it keeps rising every four levels, up to
+/// [`PROFICIENCY_BONUS_MAX`]. Levels below 1 count as level 1.
+pub fn proficiency_bonus_for_level(level: i32) -> i32 {
+    clamp_proficiency_bonus(2 + (level.max(1) - 1) / 4)
 }
 
 /// The six ability scores.
@@ -88,18 +114,21 @@ impl Default for AbilityScores {
 }
 
 impl AbilityScores {
+    /// The score, kept within 0–30 even if a stored sheet holds something else.
     pub fn get(&self, ability: Ability) -> i32 {
-        match ability {
+        clamp_ability_score(match ability {
             Ability::Str => self.str,
             Ability::Dex => self.dex,
             Ability::Con => self.con,
             Ability::Int => self.int,
             Ability::Wis => self.wis,
             Ability::Cha => self.cha,
-        }
+        })
     }
 
+    /// Sets a score, kept within 0–30.
     pub fn set(&mut self, ability: Ability, score: i32) {
+        let score = clamp_ability_score(score);
         match ability {
             Ability::Str => self.str = score,
             Ability::Dex => self.dex = score,
@@ -454,6 +483,7 @@ mod tests {
     #[test]
     fn modifiers_round_down() {
         let cases = [
+            (0, -5),
             (1, -5),
             (8, -1),
             (9, -1),
@@ -465,6 +495,45 @@ mod tests {
         ];
         for (score, modifier) in cases {
             assert_eq!(ability_modifier(score), modifier, "{score}");
+        }
+    }
+
+    #[test]
+    fn ability_scores_stay_within_0_to_30() {
+        let mut scores = AbilityScores::default();
+        scores.set(Ability::Str, 35);
+        scores.set(Ability::Dex, -3);
+        assert_eq!(scores.get(Ability::Str), 30);
+        assert_eq!(scores.get(Ability::Dex), 0);
+        assert_eq!(scores.modifier(Ability::Str), 10);
+        assert_eq!(scores.modifier(Ability::Dex), -5);
+        // A stored sheet with an out-of-range score reads as the nearest limit.
+        let stored = AbilityScores {
+            con: 99,
+            ..AbilityScores::default()
+        };
+        assert_eq!(stored.modifier(Ability::Con), 10);
+    }
+
+    #[test]
+    fn proficiency_bonus_by_level() {
+        let cases = [
+            (0, 2),
+            (1, 2),
+            (4, 2),
+            (5, 3),
+            (8, 3),
+            (9, 4),
+            (13, 5),
+            (16, 5),
+            (17, 6),
+            (20, 6),
+            (21, 7),
+            (73, 20),
+            (500, 20),
+        ];
+        for (level, bonus) in cases {
+            assert_eq!(proficiency_bonus_for_level(level), bonus, "level {level}");
         }
     }
 

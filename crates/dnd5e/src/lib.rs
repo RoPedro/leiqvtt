@@ -4,21 +4,26 @@
 //!   manual mode later).
 //! - [`derive`]: the **derived** layer, computed from the definition plus hand-set
 //!   overrides.
+//! - [`checks`]: saving throws, skill checks and the one proficiency check every sheet
+//!   uses.
 //! - [`rollable`]: roll buttons and limited uses, read from 5etools text tags.
 //! - [`fivetools`]: converts compendium monster entries into creatures.
 //!
 //! Pure: no I/O, clock or RNG (AGENTS.md rule 6). Compiles to `wasm32-unknown-unknown`
 //! so the web app can run the same rules.
 
+pub mod checks;
 pub mod core;
 pub mod creature;
 pub mod derive;
 pub mod fivetools;
 pub mod rollable;
 
+pub use crate::checks::{ProficiencyTarget, check_bonus, check_proficiency, proficiency_bonus};
 pub use crate::core::{
-    Ability, AbilityScores, ChallengeRating, Condition, DamageType, Proficiency, Size, Skill,
-    ability_modifier,
+    ABILITY_SCORE_MAX, ABILITY_SCORE_MIN, Ability, AbilityScores, ChallengeRating, Condition,
+    DamageType, PROFICIENCY_BONUS_MAX, Proficiency, Size, Skill, ability_modifier,
+    proficiency_bonus_for_level,
 };
 pub use creature::Creature;
 pub use derive::{Derived, Overrides, Stat, derive};

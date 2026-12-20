@@ -12,7 +12,9 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::core::{Ability, AbilityScores, ChallengeRating, Condition, DamageType, Size, Skill};
+use crate::core::{
+    Ability, AbilityScores, ChallengeRating, Condition, DamageType, Proficiency, Size, Skill,
+};
 use crate::rollable::{Rollable, Uses};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -66,9 +68,19 @@ pub struct Creature {
     pub gear: Vec<Gear>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub challenge: Option<Challenge>,
-    /// Declared proficiency bonus; otherwise it comes from the CR.
+    /// Declared proficiency bonus; otherwise it comes from the level (PCs) or the CR.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub proficiency_bonus: Option<i32>,
+    /// Character level (PCs). The proficiency bonus follows it unless declared.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub level: Option<i32>,
+    /// Saving throw proficiencies chosen on a sheet (PCs). A declared save bonus (NPC
+    /// stat blocks) is used as given instead.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub save_proficiencies: BTreeMap<Ability, Proficiency>,
+    /// Skill proficiencies chosen on a sheet (PCs), including expertise.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub skill_proficiencies: BTreeMap<Skill, Proficiency>,
     /// Traits, actions, bonus actions, reactions, legendary and mythic actions, in order.
     #[serde(default)]
     pub features: Vec<Feature>,
@@ -79,6 +91,50 @@ pub struct Creature {
     pub mythic_header: Option<Value>,
     #[serde(default)]
     pub spellcasting: Vec<Spellcasting>,
+}
+
+impl Creature {
+    /// A new player character: level 1, every score 10, no proficiencies. The sheet
+    /// fills the rest in.
+    pub fn character(name: &str) -> Creature {
+        Creature {
+            name: name.to_owned(),
+            origin: None,
+            size: vec![Size::Medium],
+            creature_type: CreatureType {
+                kinds: vec!["humanoid".to_owned()],
+                tags: Vec::new(),
+                swarm_of: None,
+            },
+            alignment: Vec::new(),
+            alignment_note: None,
+            armor_class: Vec::new(),
+            hit_points: HitPoints::default(),
+            speed: Speed::default(),
+            initiative: Initiative::default(),
+            abilities: AbilityScores::default(),
+            saves: BTreeMap::new(),
+            skills: BTreeMap::new(),
+            skill_notes: Vec::new(),
+            senses: Vec::new(),
+            passive_perception: None,
+            resistances: Vec::new(),
+            immunities: Vec::new(),
+            vulnerabilities: Vec::new(),
+            condition_immunities: Vec::new(),
+            languages: Vec::new(),
+            gear: Vec::new(),
+            challenge: None,
+            proficiency_bonus: None,
+            level: Some(1),
+            save_proficiencies: BTreeMap::new(),
+            skill_proficiencies: BTreeMap::new(),
+            features: Vec::new(),
+            legendary: None,
+            mythic_header: None,
+            spellcasting: Vec::new(),
+        }
+    }
 }
 
 /// A piece of equipment.

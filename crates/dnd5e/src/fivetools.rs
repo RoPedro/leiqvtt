@@ -86,6 +86,9 @@ pub fn monster(entry: &Value) -> Result<Conversion, ConvertError> {
         gear: gear(m.get("gear")),
         challenge: challenge(m.get("cr")),
         proficiency_bonus: None,
+        level: None,
+        save_proficiencies: BTreeMap::new(),
+        skill_proficiencies: BTreeMap::new(),
         features: features(m),
         legendary: m.get("legendary").map(|_| LegendaryActions {
             uses: m.get("legendaryActions").and_then(as_i32).unwrap_or(3),
