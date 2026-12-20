@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "../api";
 import { setAllEditionsChoice } from "../compendium";
 import type { Role } from "../session";
-import { CompendiumTab } from "./CompendiumTab";
+import { CompendiumTab, gainedAt } from "./CompendiumTab";
 
 vi.mock("../api", () => ({
   api: { compendiumSearch: vi.fn(), compendiumEntry: vi.fn(), compendiumSources: vi.fn() },
@@ -126,5 +126,25 @@ describe("CompendiumTab", () => {
     expect(host.querySelector('[role="alert"]')?.textContent).toBe(
       "Esse item não está disponível neste jogo.",
     );
+  });
+});
+
+describe("gainedAt", () => {
+  it("names each class once, linked, without levels; the book only when needed", () => {
+    expect(
+      gainedAt([
+        { class_name: "Fighter", class_source: "PHB", level: 8 },
+        { class_name: "Bard", class_source: "PHB", level: 8 },
+        { class_name: "Ranger", class_source: "PHB", level: 8 },
+        { class_name: "Ranger", class_source: "XPHB", level: 8 },
+        { class_name: "Cleric", class_source: "PHB", subclass: "Forge", level: 8 },
+      ]),
+    ).toEqual([
+      { label: "Fighter", link: { kind: "class", key: "fighter|phb" } },
+      { label: "Bard", link: { kind: "class", key: "bard|phb" } },
+      { label: "Ranger (PHB)", link: { kind: "class", key: "ranger|phb" } },
+      { label: "Ranger (XPHB)", link: { kind: "class", key: "ranger|xphb" } },
+      { label: "Cleric: Forge", link: { kind: "class", key: "cleric|phb" } },
+    ]);
   });
 });

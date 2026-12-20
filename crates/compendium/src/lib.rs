@@ -8,6 +8,7 @@
 //! through the [`DataFiles`] trait, which the server implements for a folder or a ZIP.
 
 pub mod fivetools;
+pub mod references;
 mod tags;
 pub mod visibility;
 
@@ -214,6 +215,9 @@ pub struct Entry {
     /// Plain text (tags stripped) for full-text search.
     pub search_text: String,
     pub details: Details,
+    /// Other keys this entry answers to: for a shared class feature, the per-class,
+    /// per-level keys of the features it replaced (see `fivetools::shared`).
+    pub aliases: Vec<String>,
 }
 
 pub fn entry_key(name: &str, source: &str) -> String {
@@ -231,8 +235,8 @@ pub enum Details {
     Spell(SpellDetails),
     Item(ItemDetails),
     /// Subclasses, class features and subclass features: which class (and subclass, and
-    /// level) they belong to.
-    ClassRef(ClassRef),
+    /// level) they belong to. A shared feature belongs to several.
+    ClassRefs(Vec<ClassRef>),
     None,
 }
 

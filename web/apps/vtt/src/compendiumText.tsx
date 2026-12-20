@@ -1,8 +1,19 @@
 // Shows compendium text, which is in 5etools' format: nested entries (headings, lists,
 // tables) and inline `{@tag …}` markup. Presentation only: no rules are computed here.
 
+import type { CompendiumEntry } from "@leiqvtt/client-sdk";
 import type { JSX } from "@solidjs/web";
-import { For, Match, Show, Switch } from "solid-js";
+import { createContext, For, Match, Show, Switch, useContext } from "solid-js";
+
+/**
+ * Finds an entry the server sent along with the one being shown (`included`): a feature
+ * a class or another feature points at. Those are shown in place, not as a bare link.
+ */
+export type FindIncluded = (link: EntryLink) => CompendiumEntry | undefined;
+export const IncludedContext = createContext<FindIncluded>(() => undefined);
+
+/** Deepest nesting of features shown inside features, against reference loops. */
+const INLINE_DEPTH_MAX = 8;
 
 /** A link to another compendium entry, as `{@spell Fireball}` names it. */
 export interface EntryLink {
@@ -203,7 +214,7 @@ function InlineList(props: { items: Inline[]; onLink: (link: EntryLink) => void 
   );
 }
 
-type Json = unknown;
+export type Json = unknown;
 
 const ABILITY_NAMES: Record<string, string> = {
   str: "Strength",
@@ -360,11 +371,11 @@ function SpellcastingBlock(props: {
   );
 }
 
-function isRecord(value: Json): value is Record<string, Json> {
+export function isRecord(value: Json): value is Record<string, Json> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-function asArray(value: Json): Json[] {
+export function asArray(value: Json): Json[] {
   return Array.isArray(value) ? value : value === undefined ? [] : [value];
 }
 
@@ -375,6 +386,8 @@ export function EntryBlock(props: {
   depth?: number;
 }) {
   const depth = () => props.depth ?? 0;
+  const find = useContext(IncludedContext);
+  const included = (ref: { link: EntryLink } | undefined) => (ref ? find(ref.link) : undefined);
   const record = () => (isRecord(props.entry) ? props.entry : null);
   const type = () => (record()?.type as string | undefined) ?? "entries";
   return (
@@ -397,6 +410,17 @@ export function EntryBlock(props: {
               )}
             </For>
           </ul>
+        )}
+      </Match>
+      <Match
+        when={
+          depth() < INLINE_DEPTH_MAX &&
+          record() &&
+          included(refLink(record() as Record<string, Json>))
+        }
+      >
+        {(feature) => (
+          <IncludedFeature entry={feature()} onLink={props.onLink} depth={depth() + 1} />
         )}
       </Match>
       <Match when={record() && refLink(record() as Record<string, Json>)}>
@@ -464,6 +488,24 @@ export function EntryBlock(props: {
         )}
       </Match>
     </Switch>
+  );
+}
+
+/** A feature shown where another entry points at it: its name, then its text. */
+export function IncludedFeature(props: {
+  entry: CompendiumEntry;
+  onLink: (link: EntryLink) => void;
+  depth: number;
+}) {
+  return (
+    <div class="entry-text__block entry-text__feature">
+      <p class="entry-text__heading" data-depth={Math.min(props.depth, 2)}>
+        {props.entry.name}
+      </p>
+      <For each={asArray(props.entry.data.entries)}>
+        {(child) => <EntryBlock entry={child} onLink={props.onLink} depth={props.depth + 1} />}
+      </For>
+    </div>
   );
 }
 

@@ -71,6 +71,53 @@ fn data() -> Files {
             "spells/spells-ua.json",
             r#"{"spell": [{"name": "Mind Bolt", "source": "UATest", "level": 1, "school": "E", "entries": ["Psionic."]}]}"#,
         ),
+        (
+            "class/index.json",
+            r#"{"fighter": "class-fighter.json", "tinker": "class-tinker.json"}"#,
+        ),
+        (
+            "class/class-tinker.json",
+            r#"{
+                "class": [{"name": "Tinker", "source": "XGE", "hd": {"number": 1, "faces": 8},
+                    "classFeatures": ["Ability Score Improvement|Tinker|XGE|4|XGE"]}],
+                "classFeature": [
+                    {"name": "Ability Score Improvement", "source": "XGE", "className": "Tinker", "classSource": "XGE", "level": 4,
+                     "entries": ["{@i 4th-level tinker feature}", "When you reach 4th level, increase a score."]}
+                ]
+            }"#,
+        ),
+        (
+            "class/class-fighter.json",
+            r#"{
+                "class": [{"name": "Fighter", "source": "PHB", "hd": {"number": 1, "faces": 10},
+                    "classFeatures": ["Second Wind|Fighter||1",
+                        {"classFeature": "Martial Archetype|Fighter||3", "gainSubclassFeature": true},
+                        "Ability Score Improvement|Fighter||4", "Ability Score Improvement|Fighter||6"]}],
+                "subclass": [
+                    {"name": "Cavalier", "shortName": "Cavalier", "source": "XGE", "className": "Fighter", "classSource": "PHB",
+                     "subclassFeatures": ["Cavalier|Fighter||Cavalier|XGE|3", "Hold the Line|Fighter||Cavalier|XGE|10"]},
+                    {"name": "Psi Test", "shortName": "Psi", "source": "UATest", "className": "Fighter", "classSource": "PHB",
+                     "subclassFeatures": []}
+                ],
+                "classFeature": [
+                    {"name": "Second Wind", "source": "PHB", "className": "Fighter", "classSource": "PHB", "level": 1, "entries": ["Heal."]},
+                    {"name": "Martial Archetype", "source": "PHB", "className": "Fighter", "classSource": "PHB", "level": 3, "entries": ["Pick one."]},
+                    {"name": "Ability Score Improvement", "source": "PHB", "className": "Fighter", "classSource": "PHB", "level": 4,
+                     "entries": ["When you reach 4th level, increase a score."]},
+                    {"name": "Ability Score Improvement", "source": "PHB", "className": "Fighter", "classSource": "PHB", "level": 6,
+                     "entries": ["When you reach 6th level, increase a score."]}
+                ],
+                "subclassFeature": [
+                    {"name": "Cavalier", "source": "XGE", "className": "Fighter", "classSource": "PHB", "subclassShortName": "Cavalier",
+                     "subclassSource": "XGE", "level": 3, "entries": ["Mounted.", {"type": "refSubclassFeature",
+                     "subclassFeature": "Born to the Saddle|Fighter||Cavalier|XGE|3"}]},
+                    {"name": "Born to the Saddle", "source": "XGE", "className": "Fighter", "classSource": "PHB", "subclassShortName": "Cavalier",
+                     "subclassSource": "XGE", "level": 3, "entries": ["Ride."]},
+                    {"name": "Hold the Line", "source": "XGE", "className": "Fighter", "classSource": "PHB", "subclassShortName": "Cavalier",
+                     "subclassSource": "XGE", "level": 10, "entries": ["Stop."]}
+                ]
+            }"#,
+        ),
         ("bestiary/index.json", r#"{"MM": "bestiary-mm.json"}"#),
         (
             "bestiary/bestiary-mm.json",
@@ -345,5 +392,157 @@ async fn only_the_games_members_browse_it() -> Res<()> {
     )
     .await?;
     assert_eq!(status, StatusCode::UNAUTHORIZED);
+    Ok(())
+}
+
+#[tokio::test]
+async fn classes_and_subclasses_come_with_their_features() -> Res<()> {
+    let t = table().await?;
+    let base = format!("/api/v1/campaigns/{}/compendium", t.game);
+
+    let (status, class) = send(
+        &t.app,
+        Method::GET,
+        &format!("{base}/class/fighter|phb"),
+        &t.player,
+        None,
+    )
+    .await?;
+    assert_eq!(status, StatusCode::OK);
+    let names = |entry: &Value, field: &str| -> Vec<String> {
+        entry[field]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|e| e["name"].as_str().map(str::to_owned))
+            .collect()
+    };
+    // The shared ASI comes once per level the class lists, under that level's key.
+    assert_eq!(
+        names(&class, "included"),
+        [
+            "Second Wind",
+            "Martial Archetype",
+            "Ability Score Improvement",
+            "Ability Score Improvement"
+        ]
+    );
+    let included_keys: Vec<&str> = class["included"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|e| e["key"].as_str())
+        .collect();
+    assert!(included_keys.contains(&"ability score improvement|fighter|phb|6|phb"));
+    // The playtest subclass is hidden: the GM hasn't switched Unearthed Arcana on.
+    assert_eq!(names(&class, "subclasses"), ["Cavalier"]);
+
+    // Every level, plus the feature the level 3 one points at.
+    let (_, subclass) = send(
+        &t.app,
+        Method::GET,
+        &format!("{base}/subclass/cavalier|fighter|phb|xge"),
+        &t.player,
+        None,
+    )
+    .await?;
+    assert_eq!(
+        names(&subclass, "included"),
+        ["Cavalier", "Hold the Line", "Born to the Saddle"]
+    );
+
+    // Other entries carry neither field.
+    let (_, spell) = send(
+        &t.app,
+        Method::GET,
+        &format!("{base}/spell/bolt|phb"),
+        &t.player,
+        None,
+    )
+    .await?;
+    assert!(spell.get("included").is_none() && spell.get("subclasses").is_none());
+    Ok(())
+}
+
+#[tokio::test]
+async fn repeated_features_are_one_shared_entry() -> Res<()> {
+    let t = table().await?;
+    let base = format!("/api/v1/campaigns/{}/compendium", t.game);
+
+    let (_, found) = send(
+        &t.app,
+        Method::GET,
+        &format!("{base}?kinds=class_feature&q=ability"),
+        &t.player,
+        None,
+    )
+    .await?;
+    let keys: Vec<&str> = found["entries"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|e| e["key"].as_str())
+        .collect();
+    // One per level: the level 4 one the Fighter and the Tinker share (from the book
+    // most of its members are in), and the Fighter's own level 6 one.
+    assert_eq!(
+        keys,
+        [
+            "ability score improvement|4|phb",
+            "ability score improvement|fighter|phb|6|phb"
+        ]
+    );
+    // Lists say which level each one is.
+    let levels: Vec<i64> = found["entries"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|e| e["level"].as_i64())
+        .collect();
+    assert_eq!(levels, [4, 6]);
+
+    // A per-level key still opens it, and it says who gains it when.
+    let (status, asi) = send(
+        &t.app,
+        Method::GET,
+        &format!("{base}/class_feature/ability%20score%20improvement|tinker|xge|4|xge"),
+        &t.player,
+        None,
+    )
+    .await?;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(asi["key"], "ability score improvement|tinker|xge|4|xge");
+    assert_eq!(
+        asi["data"]["entries"],
+        json!(["When you reach 4th level, increase a score."])
+    );
+    assert_eq!(
+        asi["class_levels"],
+        json!([
+            {"class_name": "Fighter", "class_source": "PHB", "level": 4},
+            {"class_name": "Tinker", "class_source": "XGE", "level": 4}
+        ])
+    );
+
+    // In a 2024 game the PHB is hidden, but the Tinker (Xanathar's fits both editions)
+    // still comes with its shared ASI.
+    let (status, _) = send(
+        &t.app,
+        Method::PATCH,
+        &format!("/api/v1/campaigns/{}", t.game),
+        &t.gm,
+        Some(json!({"rules_edition": "2024"})),
+    )
+    .await?;
+    assert_eq!(status, StatusCode::OK);
+    let (_, tinker) = send(
+        &t.app,
+        Method::GET,
+        &format!("{base}/class/tinker|xge"),
+        &t.player,
+        None,
+    )
+    .await?;
+    assert_eq!(tinker["included"][0]["name"], "Ability Score Improvement");
     Ok(())
 }

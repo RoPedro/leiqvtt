@@ -2395,3 +2395,51 @@ button.sheet-list__item:hover {
 .entry-text__formula {
   text-align: center;
 }
+
+.compendium__basics {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 2px 12px;
+  margin: 0 0 12px;
+}
+
+.compendium__basics dt {
+  font-weight: 700;
+}
+
+.compendium__basics dd {
+  margin: 0;
+}
+
+.compendium__class-table td,
+.compendium__class-table th {
+  text-align: center;
+  white-space: nowrap;
+}
+
+.compendium__class-table td:nth-child(3) {
+  text-align: left;
+  white-space: normal;
+}
+
+.compendium__feature {
+  margin-top: 12px;
+}
+
+.compendium__feature-level {
+  margin: 0;
+  font-size: 0.8em;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-muted);
+}
+
+.compendium__subclasses {
+  margin: 0;
+  padding-left: 1.2em;
+}
+
+.compendium__gained-at {
+  margin: 4px 0 8px;
+  font-size: 0.9em;
+}

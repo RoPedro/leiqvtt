@@ -1,9 +1,10 @@
-import type { CompendiumEntry, CompendiumEntrySummary } from "@leiqvtt/client-sdk";
+import type { ClassLevel, CompendiumEntry, CompendiumEntrySummary } from "@leiqvtt/client-sdk";
 import { ApiRequestError } from "@leiqvtt/client-sdk";
-import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
+import { createEffect, createMemo, createSignal, For, Match, Show, Switch } from "solid-js";
 import { api } from "../api";
 import { allEditionsChoice } from "../compendium";
-import { EntryBlock, type EntryLink } from "../compendiumText";
+import { ClassView, SubclassView } from "../compendiumClass";
+import { EntryBlock, type EntryLink, IncludedContext } from "../compendiumText";
 import { findGame } from "../games";
 import { m } from "../paraglide/messages.js";
 import type { Role } from "../session";
@@ -202,6 +203,9 @@ export function CompendiumTab(props: { gameId?: string | undefined; role: Role }
                       <span class="compendium__result-name">{entry().name}</span>
                       <span class="compendium__result-meta">
                         {kindLabel(entry().kind)} · {entry().source}
+                        <Show when={entry().level}>
+                          {(level) => <> · {m.compendium_class_level_n({ level: level() })}</>}
+                        </Show>
                       </span>
                     </button>
                   </li>
@@ -242,6 +246,7 @@ export function CompendiumTab(props: { gameId?: string | undefined; role: Role }
                 {(page) => <> · {m.compendium_page({ page: page() })}</>}
               </Show>
             </p>
+
             <Show when={openFailed()}>
               {(message) => (
                 <p class="form-error" role="alert">
@@ -249,14 +254,91 @@ export function CompendiumTab(props: { gameId?: string | undefined; role: Role }
                 </p>
               )}
             </Show>
-            <div class="entry-text">
-              <EntrySections data={entry().data} onLink={(link) => void open(link)} />
-            </div>
+            <IncludedContext value={findIncluded(entry())}>
+              <div class="entry-text">
+                <Switch
+                  fallback={
+                    <EntrySections data={entry().data} onLink={(link) => void open(link)} />
+                  }
+                >
+                  <Match when={entry().kind === "class"}>
+                    <ClassView
+                      entry={entry()}
+                      find={findIncluded(entry())}
+                      onLink={(link) => void open(link)}
+                    />
+                  </Match>
+                  <Match when={entry().kind === "subclass"}>
+                    <SubclassView
+                      entry={entry()}
+                      find={findIncluded(entry())}
+                      onLink={(link) => void open(link)}
+                    />
+                  </Match>
+                </Switch>
+              </div>
+            </IncludedContext>
+            <Show when={entry().class_levels}>
+              {(levels) => (
+                <p class="compendium__gained-at">
+                  <strong>{m.compendium_gained_at()}</strong>{" "}
+                  <For each={gainedAt(levels())}>
+                    {(by, index) => (
+                      <>
+                        {index() > 0 ? ", " : ""}
+                        <button
+                          type="button"
+                          class="entry-text__link"
+                          onClick={() => void open(by.link)}
+                        >
+                          {by.label}
+                        </button>
+                      </>
+                    )}
+                  </For>
+                </p>
+              )}
+            </Show>
           </article>
         )}
       </Show>
     </div>
   );
+}
+
+/**
+ * The classes that gain a shared feature, each linking to its class: "Bard, Fighter, …".
+ * A subclass feature names its subclass; a class's book shows only when two books have
+ * a class of that name.
+ */
+export function gainedAt(levels: ClassLevel[]): { label: string; link: EntryLink }[] {
+  const books = new Map<string, Set<string>>();
+  for (const l of levels) {
+    const set = books.get(l.class_name) ?? new Set<string>();
+    set.add(l.class_source);
+    books.set(l.class_name, set);
+  }
+  const seen = new Set<string>();
+  const out: { label: string; link: EntryLink }[] = [];
+  for (const l of levels) {
+    const id = `${l.class_name}|${l.class_source}|${l.subclass ?? ""}`.toLowerCase();
+    if (seen.has(id)) continue;
+    seen.add(id);
+    const book = (books.get(l.class_name)?.size ?? 0) > 1 ? ` (${l.class_source})` : "";
+    out.push({
+      label: `${l.class_name}${book}${l.subclass ? `: ${l.subclass}` : ""}`,
+      link: { kind: "class", key: `${l.class_name}|${l.class_source}`.toLowerCase() },
+    });
+  }
+  return out;
+}
+
+/** Looks up the entries the server sent along with `entry` (its features). */
+function findIncluded(entry: CompendiumEntry): (link: EntryLink) => CompendiumEntry | undefined {
+  const byKey = new Map(
+    (entry.included ?? []).map((e) => [`${e.kind}\u0000${e.key.toLowerCase()}`, e] as const),
+  );
+  return (link) => byKey.get(`${link.kind}\u0000${link.key.toLowerCase()}`);
 }
 
 /** The parts of an entry that hold text, in reading order. */

@@ -284,6 +284,33 @@ admin and the game's players; four new game settings (migration 0010); the Compe
 **Not yet:** sheets reading the compendium (adding an entry to a sheet), item and spell
 detail headers (level, school, rarity…) above the text, images.
 
+### Shared class features (decided and built, 2026-12-20)
+
+5etools stores a class feature once per class and level, so the PHB alone had 63 "Ability
+Score Improvement" entries. The importer now stores one **shared entry per level** for
+features that are the same rule for several classes: the level 4 ASI, the level 8 ASI, …,
+each with its own wording ("When you reach 8th level…"), and the level 6 ASI only the
+Fighter has stays the Fighter's. Sheets can then assign exactly the right one on level-up.
+- Members must have the same kind, name, level and rules edition (2014 or 2024), and the
+  same text once class-only parts are set aside: the 2024 books' "You gain this feature
+  again at Barbarian levels …" sentence, a "4th-level artificer feature" label line, links
+  to 5etools pages, free-rules flags and `otherSources`.
+- Books can share within an edition: Tasha's Artificer gains the PHB's ASIs and Eberron's
+  2024 Artificer the XPHB's (the entry lives in the book most members are from). The PHB
+  and XPHB ASIs are different rules and stay apart; so do the TCE sidekicks' own ASIs,
+  which are worded for sidekicks.
+- The shared entry belongs to every (class, level) pair (`compendium_class_ref` has several
+  rows) and answers to the members' old per-class, per-level keys
+  (`compendium_entry_alias`; the latest import wins), so class pages, `{@classFeature}`
+  links and future sheets that name a feature by class and level keep working. A class's
+  features always come with its page, whatever book they're stored in.
+- The reader shows "Obtida em: Bard, Fighter, …" (each class linked) below the text; lists
+  show each feature's level.
+- Result on the full 5etools data: class features 690 → 570; each PHB ASI level is one
+  entry shared by 13 classes.
+- [ ] Phase 3: subclasses stored once per class edition (Aberrant Mind for the 2014 and the
+      2024 Sorcerer, each with its intro feature) show as duplicate lines.
+
 ### Automation decisions (2026-12-20)
 
 Answers to the open questions about automating sheets; the rest kept their proposed

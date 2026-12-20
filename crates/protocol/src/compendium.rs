@@ -137,10 +137,28 @@ pub struct CompendiumSearch {
     pub more: bool,
 }
 
+/// A class (or subclass) and the level it gains a feature at.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct ClassLevel {
+    pub class_name: String,
+    pub class_source: String,
+    /// The subclass's short name, for a subclass feature.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub subclass: Option<String>,
+    pub level: i32,
+}
+
 /// One line of a compendium list.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct CompendiumEntrySummary {
+    /// For a class or subclass feature: the level it's gained at, which tells apart the
+    /// features of one name ("Ability Score Improvement" at 4, 8, …).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub level: Option<i32>,
     /// Kind code: `spell`, `monster`, `item`, `class_feature`, …
     pub kind: String,
     /// Stable id within its kind, for example `fireball|phb`. Read the entry with
@@ -165,6 +183,20 @@ pub struct CompendiumEntry {
     /// The entry in 5etools' own format: text with `{@tag …}` links, and its fields.
     #[ts(type = "Record<string, unknown>")]
     pub data: serde_json::Value,
+    /// The entries this one is made of, so it can be shown whole: a class's features, a
+    /// subclass's features, and the features those point at. Hidden ones are left out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub included: Option<Vec<CompendiumEntry>>,
+    /// For a feature several classes share ("Ability Score Improvement"): who gains it,
+    /// and at which levels. Absent when only one class (at one level) does.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub class_levels: Option<Vec<ClassLevel>>,
+    /// For a class: its subclasses this viewer may see, by name.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub subclasses: Option<Vec<CompendiumEntrySummary>>,
 }
 
 #[cfg(test)]
@@ -182,6 +214,9 @@ mod tests {
             source_name: "Test Book".into(),
             page: Some(12),
             data: json!({"name": "Test Bolt", "level": 1}),
+            included: None,
+            class_levels: None,
+            subclasses: None,
         };
         let value = serde_json::to_value(&entry)?;
         assert_eq!(value["data"]["level"], 1);
@@ -192,6 +227,7 @@ mod tests {
                 key: "test bolt|tst".into(),
                 name: "Test Bolt".into(),
                 source: "TST".into(),
+                level: None,
             }],
             more: false,
         };

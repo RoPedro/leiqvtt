@@ -5,6 +5,11 @@
  */
 export type CompendiumEntrySummary = { 
 /**
+ * For a class or subclass feature: the level it's gained at, which tells apart the
+ * features of one name ("Ability Score Improvement" at 4, 8, …).
+ */
+level?: number, 
+/**
  * Kind code: `spell`, `monster`, `item`, `class_feature`, …
  */
 kind: string, 

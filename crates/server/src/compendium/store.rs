@@ -109,6 +109,7 @@ fn content_hash(source: &SourceMeta, entries: &[&Entry]) -> String {
         );
         field(&entry.search_text);
         field(&format!("{:?}", entry.details));
+        field(&entry.aliases.join("\n"));
     }
     hasher
         .finalize()
@@ -226,22 +227,38 @@ async fn store_source(
                 .execute(&mut *tx)
                 .await?;
             }
-            Details::ClassRef(r) => {
-                sqlx::query(
-                    "INSERT INTO compendium_class_ref (entry_id, class_name, class_source,
-                         subclass_short_name, subclass_source, level)
-                     VALUES (?, ?, ?, ?, ?, ?)",
-                )
-                .bind(id)
-                .bind(&r.class_name)
-                .bind(&r.class_source)
-                .bind(&r.subclass_short_name)
-                .bind(&r.subclass_source)
-                .bind(r.level)
-                .execute(&mut *tx)
-                .await?;
+            Details::ClassRefs(refs) => {
+                for r in refs {
+                    sqlx::query(
+                        "INSERT INTO compendium_class_ref (entry_id, class_name, class_source,
+                             subclass_short_name, subclass_source, level)
+                         VALUES (?, ?, ?, ?, ?, ?)",
+                    )
+                    .bind(id)
+                    .bind(&r.class_name)
+                    .bind(&r.class_source)
+                    .bind(&r.subclass_short_name)
+                    .bind(&r.subclass_source)
+                    .bind(r.level)
+                    .execute(&mut *tx)
+                    .await?;
+                }
             }
             Details::None => {}
+        }
+
+        for alias in &entry.aliases {
+            // OR REPLACE: the import being stored wins. A shared feature can move to
+            // another source's entry between imports (Tasha's Artificer joining the PHB's
+            // ASIs), and that source may be written before the old one is cleared.
+            sqlx::query(
+                "INSERT OR REPLACE INTO compendium_entry_alias (kind, key, entry_id) VALUES (?, ?, ?)",
+            )
+            .bind(entry.kind.as_str())
+            .bind(alias)
+            .bind(id)
+            .execute(&mut *tx)
+            .await?;
         }
 
         sqlx::query("INSERT INTO compendium_entry_fts (rowid, name, body) VALUES (?, ?, ?)")

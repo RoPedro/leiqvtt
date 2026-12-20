@@ -16,6 +16,7 @@ mod details;
 mod items;
 mod json;
 mod races;
+mod shared;
 mod variables;
 mod versions;
 
@@ -481,6 +482,19 @@ pub fn load(files: &dyn DataFiles) -> Result<Catalog, LoadError> {
             );
         }
     }
+    // Shared class features never mix rules editions (see `shared`).
+    let published: HashMap<String, Option<String>> = sources
+        .iter()
+        .map(|(id, meta)| (id.clone(), meta.published.clone()))
+        .collect();
+    shared::merge_repeated_features(&mut unique, |entry| {
+        let published = published
+            .get(&entry.source.to_lowercase())
+            .and_then(Option::as_deref);
+        crate::visibility::entry_edition(&entry.data)
+            .or_else(|| crate::visibility::source_edition(&entry.source, published))
+            == Some(crate::visibility::Edition::Dnd2024)
+    });
     for entry in &unique {
         sources
             .entry(entry.source.to_lowercase())
@@ -746,7 +760,7 @@ fn load_classes(loader: &mut Loader<'_>, entries: &mut Vec<Entry>) -> Result<(),
         &subclasses,
         &[],
         classes::subclass_key,
-        |d| Details::ClassRef(classes::class_ref(d, true)),
+        |d| Details::ClassRefs(vec![classes::class_ref(d, true)]),
     );
     push_list(
         loader,
@@ -755,7 +769,7 @@ fn load_classes(loader: &mut Loader<'_>, entries: &mut Vec<Entry>) -> Result<(),
         &features,
         &[],
         classes::class_feature_key,
-        |d| Details::ClassRef(classes::class_ref(d, false)),
+        |d| Details::ClassRefs(vec![classes::class_ref(d, false)]),
     );
     push_list(
         loader,
@@ -764,7 +778,7 @@ fn load_classes(loader: &mut Loader<'_>, entries: &mut Vec<Entry>) -> Result<(),
         &subclass_features,
         &[],
         classes::subclass_feature_key,
-        |d| Details::ClassRef(classes::class_ref(d, false)),
+        |d| Details::ClassRefs(vec![classes::class_ref(d, false)]),
     );
     Ok(())
 }
@@ -1044,6 +1058,7 @@ fn push_entry(
         details: details(&data),
         search_text,
         data,
+        aliases: Vec::new(),
     });
     for version in versions {
         match version {
@@ -1158,7 +1173,7 @@ mod tests {
     fn loads_classes_items_races_and_feats() {
         let catalog = load(&full_sample()).unwrap();
 
-        // Feature names repeat across levels; both survive with their own keys.
+        // One class's feature at two levels: nothing to share, both keep their keys.
         let asi = find(
             &catalog,
             EntryKind::ClassFeature,
@@ -1168,7 +1183,9 @@ mod tests {
         let jack = find(&catalog, EntryKind::ClassFeature, "Jack of All Trades");
         assert_eq!(jack[0].key, "jack of all trades|bard|tst|2|tst");
         match &jack[0].details {
-            Details::ClassRef(r) => assert_eq!((r.class_name.as_str(), r.level), ("Bard", Some(2))),
+            Details::ClassRefs(r) => {
+                assert_eq!((r[0].class_name.as_str(), r[0].level), ("Bard", Some(2)))
+            }
             other => panic!("{other:?}"),
         }
         assert_eq!(

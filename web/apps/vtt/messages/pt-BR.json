@@ -306,5 +306,19 @@
   "compendium_section_legendary": "Ações lendárias",
   "import_done_up_to_date": "Importação concluída. Todo o conteúdo já estava atualizado, então nada precisou mudar.",
   "import_done_partly": "Importação concluída. Itens importados: {entries}. Fontes que já estavam atualizadas: {unchanged}.",
-  "compendium_section_spellcasting": "Conjuração"
+  "compendium_section_spellcasting": "Conjuração",
+  "compendium_class_hit_die": "Dado de vida",
+  "compendium_class_saves": "Testes de resistência",
+  "compendium_class_armor": "Armaduras",
+  "compendium_class_weapons": "Armas",
+  "compendium_class_tools": "Ferramentas",
+  "compendium_class_skills": "Perícias",
+  "compendium_class_choose": "Escolha {count} entre: {options}",
+  "compendium_class_any_skills": "Quaisquer {count}",
+  "compendium_class_level": "Nível",
+  "compendium_class_level_n": "Nível {level}",
+  "compendium_class_proficiency_bonus": "Bônus de proficiência",
+  "compendium_class_features": "Características",
+  "compendium_class_subclasses": "Subclasses",
+  "compendium_gained_at": "Obtida em:"
 }

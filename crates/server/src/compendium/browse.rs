@@ -5,8 +5,13 @@
 //! other-franchise content, and whether players may see monsters. Hidden entries are
 //! neither listed nor readable.
 
+use std::collections::{HashSet, VecDeque};
+
+use leiqvtt_compendium::references::{self, Reference};
 use leiqvtt_compendium::visibility::{Edition, Filter, SourceCategory, source_category};
-use leiqvtt_protocol::{Campaign, CompendiumEntry, CompendiumEntrySummary, RulesEdition};
+use leiqvtt_protocol::{
+    Campaign, ClassLevel, CompendiumEntry, CompendiumEntrySummary, RulesEdition,
+};
 use serde_json::Value;
 use sqlx::{Row, SqlitePool};
 
@@ -36,6 +41,21 @@ struct Rules {
     hidden_kinds: String,
     /// Optional sources the GM switched on, shown in every edition, as JSON.
     any_edition_sources: String,
+}
+
+impl Rules {
+    /// Hides nothing. For the features of an entry the viewer may already see: a class's
+    /// own features belong to it even when they're stored in another book (Tasha's
+    /// Artificer gains the PHB's shared ASI, also in a 2024 game).
+    fn none() -> Rules {
+        Rules {
+            hidden_sources: "[]".into(),
+            edition: None,
+            other_edition_sources: "[]".into(),
+            hidden_kinds: "[]".into(),
+            any_edition_sources: "[]".into(),
+        }
+    }
 }
 
 fn filter_for(campaign: &Campaign, viewer: Viewer) -> Filter {
@@ -95,6 +115,20 @@ async fn rules(
 /// other edition's sources, ?4 hidden kinds, ?5 sources shown in every edition (playtest
 /// and other franchises the GM switched on) — all JSON arrays. An entry's own `edition`
 /// wins over its source's.
+/// A feature's level, for lists; `NULL` for other kinds.
+macro_rules! level_column {
+    () => {
+        "CASE WHEN e.kind IN ('class_feature', 'subclass_feature')
+              THEN json_extract(e.data, '$.level') END AS level"
+    };
+}
+
+fn summary_level(row: &sqlx::sqlite::SqliteRow) -> Result<Option<i32>, sqlx::Error> {
+    Ok(row
+        .try_get::<Option<i64>, _>("level")?
+        .and_then(|l| i32::try_from(l).ok()))
+}
+
 macro_rules! visible {
     () => {
         "e.source_id NOT IN (SELECT value FROM json_each(?1))
@@ -110,7 +144,9 @@ macro_rules! visible {
 
 /// ?6 kinds wanted (JSON, `[]` for all), ?7 limit, ?8 offset.
 const LIST_SQL: &str = concat!(
-    "SELECT e.kind, e.key, e.name, e.source_id FROM compendium_entry e WHERE ",
+    "SELECT e.kind, e.key, e.name, e.source_id, ",
+    level_column!(),
+    " FROM compendium_entry e WHERE ",
     visible!(),
     " AND (?6 = '[]' OR e.kind IN (SELECT value FROM json_each(?6)))
      ORDER BY e.name COLLATE NOCASE, e.source_id LIMIT ?7 OFFSET ?8"
@@ -119,7 +155,7 @@ const LIST_SQL: &str = concat!(
 /// As [`LIST_SQL`], plus ?9 the full-text query and ?10 the text as typed: exact name
 /// matches come first, then names starting with it, then by relevance.
 const SEARCH_SQL: &str = concat!(
-    "SELECT e.kind, e.key, e.name, e.source_id
+    "SELECT e.kind, e.key, e.name, e.source_id, ", level_column!(), "
      FROM compendium_entry_fts f JOIN compendium_entry e ON e.id = f.rowid
      WHERE compendium_entry_fts MATCH ?9 AND ",
     visible!(),
@@ -132,12 +168,36 @@ const SEARCH_SQL: &str = concat!(
 
 /// ?6 kind, ?7 key.
 const READ_SQL: &str = concat!(
-    "SELECT e.kind, e.key, e.name, e.source_id, s.name AS source_name, e.page,
+    "SELECT e.id, e.kind, e.key, e.name, e.source_id, s.name AS source_name, e.page,
             json(e.data) AS data
      FROM compendium_entry e JOIN compendium_source s ON s.id = e.source_id
-     WHERE e.kind = ?6 AND e.key = ?7 AND ",
+     WHERE e.kind = ?6
+       AND (e.key = ?7 OR e.id IN
+            (SELECT entry_id FROM compendium_entry_alias WHERE kind = ?6 AND key = ?7))
+       AND ",
     visible!()
 );
+
+/// A class's subclasses (matched on the class's name and source), by name.
+const SUBCLASSES_SQL: &str = concat!(
+    "SELECT e.kind, e.key, e.name, e.source_id, ",
+    level_column!(),
+    "
+     FROM compendium_entry e JOIN compendium_source s ON s.id = e.source_id
+     JOIN compendium_class_ref r ON r.entry_id = e.id
+     WHERE e.kind = 'subclass' AND lower(r.class_name) = lower(?6)
+       AND lower(r.class_source) = lower(?7) AND ",
+    visible!(),
+    " ORDER BY e.name COLLATE NOCASE, e.source_id"
+);
+
+/// Who gains a feature, and at which levels.
+const CLASS_LEVELS_SQL: &str = "SELECT class_name, class_source, subclass_short_name, level
+     FROM compendium_class_ref WHERE entry_id = ? AND level IS NOT NULL
+     ORDER BY class_name COLLATE NOCASE, class_source, subclass_short_name, level";
+
+/// The most entries one read pulls in (a class has about 30 features, a subclass 5–15).
+const INCLUDED_MAX: usize = 300;
 
 pub struct Page {
     pub entries: Vec<CompendiumEntrySummary>,
@@ -180,21 +240,19 @@ pub async fn search(
                 key: row.try_get("key")?,
                 name: row.try_get("name")?,
                 source: row.try_get("source_id")?,
+                level: summary_level(row)?,
             })
         })
         .collect::<Result<_, sqlx::Error>>()?;
     Ok(Page { entries, more })
 }
 
-/// One entry, or `None` if it doesn't exist or this viewer may not see it.
-pub async fn read(
+async fn read_one(
     pool: &SqlitePool,
-    campaign: &Campaign,
-    viewer: Viewer,
+    rules: &Rules,
     kind: &str,
     key: &str,
 ) -> Result<Option<CompendiumEntry>, sqlx::Error> {
-    let rules = rules(pool, campaign, viewer).await?;
     let row = sqlx::query(READ_SQL)
         .bind(&rules.hidden_sources)
         .bind(rules.edition)
@@ -209,9 +267,11 @@ pub async fn read(
         return Ok(None);
     };
     let data: String = row.try_get("data")?;
+    // Read through an alias (a shared feature under one class's per-level key), it keeps
+    // that key, so whoever asked for it finds it under the name they used.
     Ok(Some(CompendiumEntry {
         kind: row.try_get("kind")?,
-        key: row.try_get("key")?,
+        key: key.to_lowercase(),
         name: row.try_get("name")?,
         source: row.try_get("source_id")?,
         source_name: row.try_get("source_name")?,
@@ -219,5 +279,122 @@ pub async fn read(
             .try_get::<Option<i64>, _>("page")?
             .and_then(|p| i32::try_from(p).ok()),
         data: serde_json::from_str(&data).unwrap_or(Value::Null),
+        included: None,
+        class_levels: None,
+        subclasses: None,
     }))
+}
+
+async fn entry_id(pool: &SqlitePool, kind: &str, key: &str) -> Result<Option<i64>, sqlx::Error> {
+    sqlx::query_scalar(
+        "SELECT id FROM compendium_entry WHERE kind = ?1 AND key = ?2
+         UNION ALL SELECT entry_id FROM compendium_entry_alias WHERE kind = ?1 AND key = ?2
+         LIMIT 1",
+    )
+    .bind(kind)
+    .bind(key.to_lowercase())
+    .fetch_optional(pool)
+    .await
+}
+
+/// One entry, or `None` if it doesn't exist or this viewer may not see it. A class or
+/// subclass comes with the features it lists, and any entry with the features its text
+/// points at (`refClassFeature`, `refSubclassFeature`), recursively, so it can be shown
+/// whole. A class also lists its subclasses.
+pub async fn read(
+    pool: &SqlitePool,
+    campaign: &Campaign,
+    viewer: Viewer,
+    kind: &str,
+    key: &str,
+) -> Result<Option<CompendiumEntry>, sqlx::Error> {
+    let rules = rules(pool, campaign, viewer).await?;
+    let Some(mut entry) = read_one(pool, &rules, kind, key).await? else {
+        return Ok(None);
+    };
+
+    let mut queue: VecDeque<Reference> = references::referenced(&entry.kind, &entry.data).into();
+    let mut seen: HashSet<Reference> = queue.iter().cloned().collect();
+    seen.insert((kind_code(&entry.kind), entry.key.clone()));
+    let mut included = Vec::new();
+    let all = Rules::none();
+    while let Some((ref_kind, ref_key)) = queue.pop_front() {
+        if included.len() >= INCLUDED_MAX {
+            break;
+        }
+        let Some(found) = read_one(pool, &all, ref_kind, &ref_key).await? else {
+            continue;
+        };
+        for next in references::referenced(&found.kind, &found.data) {
+            if seen.insert(next.clone()) {
+                queue.push_back(next);
+            }
+        }
+        included.push(found);
+    }
+    if !included.is_empty() {
+        entry.included = Some(included);
+    }
+
+    if matches!(entry.kind.as_str(), "class_feature" | "subclass_feature")
+        && let Some(id) = entry_id(pool, &entry.kind, &entry.key).await?
+    {
+        let levels = sqlx::query(CLASS_LEVELS_SQL)
+            .bind(id)
+            .fetch_all(pool)
+            .await?
+            .iter()
+            .map(|row| {
+                Ok(ClassLevel {
+                    class_name: row.try_get("class_name")?,
+                    class_source: row.try_get("class_source")?,
+                    subclass: row.try_get("subclass_short_name")?,
+                    level: row
+                        .try_get::<i64, _>("level")
+                        .map(|l| i32::try_from(l).unwrap_or(i32::MAX))?,
+                })
+            })
+            .collect::<Result<Vec<_>, sqlx::Error>>()?;
+        if levels.len() > 1 {
+            entry.class_levels = Some(levels);
+        }
+    }
+
+    if entry.kind == "class" {
+        let rows = sqlx::query(SUBCLASSES_SQL)
+            .bind(&rules.hidden_sources)
+            .bind(rules.edition)
+            .bind(&rules.other_edition_sources)
+            .bind(&rules.hidden_kinds)
+            .bind(&rules.any_edition_sources)
+            .bind(&entry.name)
+            .bind(&entry.source)
+            .fetch_all(pool)
+            .await?;
+        let subclasses = rows
+            .iter()
+            .map(|row| {
+                Ok(CompendiumEntrySummary {
+                    kind: row.try_get("kind")?,
+                    key: row.try_get("key")?,
+                    name: row.try_get("name")?,
+                    source: row.try_get("source_id")?,
+                    level: summary_level(row)?,
+                })
+            })
+            .collect::<Result<Vec<_>, sqlx::Error>>()?;
+        entry.subclasses = Some(subclasses);
+    }
+    Ok(Some(entry))
+}
+
+/// The `&'static str` form of a kind code that references use, for the seen-set.
+fn kind_code(kind: &str) -> &'static str {
+    match kind {
+        "class" => "class",
+        "subclass" => "subclass",
+        "class_feature" => "class_feature",
+        "subclass_feature" => "subclass_feature",
+        _ => "other",
+    }
 }

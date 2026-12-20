@@ -306,5 +306,19 @@
   "compendium_section_legendary": "Legendary actions",
   "import_done_up_to_date": "Import finished. All the content was already up to date, so nothing needed to change.",
   "import_done_partly": "Import finished. Entries imported: {entries}. Sources already up to date: {unchanged}.",
-  "compendium_section_spellcasting": "Spellcasting"
+  "compendium_section_spellcasting": "Spellcasting",
+  "compendium_class_hit_die": "Hit die",
+  "compendium_class_saves": "Saving throws",
+  "compendium_class_armor": "Armor",
+  "compendium_class_weapons": "Weapons",
+  "compendium_class_tools": "Tools",
+  "compendium_class_skills": "Skills",
+  "compendium_class_choose": "Choose {count} from: {options}",
+  "compendium_class_any_skills": "Any {count}",
+  "compendium_class_level": "Level",
+  "compendium_class_level_n": "Level {level}",
+  "compendium_class_proficiency_bonus": "Proficiency bonus",
+  "compendium_class_features": "Features",
+  "compendium_class_subclasses": "Subclasses",
+  "compendium_gained_at": "Gained at:"
 }

@@ -12,6 +12,7 @@ export type { ChatAuthor } from "./generated/ChatAuthor";
 export type { ChatBody } from "./generated/ChatBody";
 export type { ChatEntry } from "./generated/ChatEntry";
 export type { ChatHistory } from "./generated/ChatHistory";
+export type { ClassLevel } from "./generated/ClassLevel";
 export type { ClientFrame } from "./generated/ClientFrame";
 export type { CompendiumEntry } from "./generated/CompendiumEntry";
 export type { CompendiumEntrySummary } from "./generated/CompendiumEntrySummary";
