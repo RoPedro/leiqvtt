@@ -4,15 +4,13 @@
 //! [`visible_to`] is the one rule that decides who receives an entry, used both for the
 //! history endpoint and for the WebSocket (AGENTS.md rule 4).
 
-use std::collections::HashMap;
-use std::sync::{Arc, Mutex};
-
 use leiqvtt_protocol::{
     CHAT_HISTORY_LIMIT, CHAT_TEXT_MAX, ChatAuthor, ChatBody, ChatEntry, RollVisibility, User,
     UserRole,
 };
 use sqlx::{Row, SqlitePool};
-use tokio::sync::broadcast;
+
+use crate::live::{Hub, LiveEvent};
 
 #[derive(Debug, thiserror::Error)]
 pub enum ChatError {
@@ -47,33 +45,6 @@ pub fn visible_to(delivery: &Delivery, viewer: &User) -> bool {
         RollVisibility::Public => true,
         RollVisibility::Gm => own || viewer.role == UserRole::Admin,
         RollVisibility::SelfOnly => own,
-    }
-}
-
-/// Live delivery: one broadcast channel per game with connected clients.
-#[derive(Default)]
-pub struct Hub {
-    channels: Mutex<HashMap<String, broadcast::Sender<Arc<Delivery>>>>,
-}
-
-impl Hub {
-    pub fn subscribe(&self, campaign_id: &str) -> broadcast::Receiver<Arc<Delivery>> {
-        let mut channels = self.channels.lock().unwrap_or_else(|e| e.into_inner());
-        channels
-            .entry(campaign_id.to_owned())
-            .or_insert_with(|| broadcast::channel(256).0)
-            .subscribe()
-    }
-
-    fn publish(&self, delivery: Delivery) {
-        let mut channels = self.channels.lock().unwrap_or_else(|e| e.into_inner());
-        let campaign_id = delivery.entry.campaign_id.clone();
-        if let Some(sender) = channels.get(&campaign_id)
-            && sender.send(Arc::new(delivery)).is_err()
-        {
-            // Nobody listening any more.
-            channels.remove(&campaign_id);
-        }
     }
 }
 
@@ -128,10 +99,13 @@ pub async fn post(
         created_at,
         body,
     };
-    hub.publish(Delivery {
-        entry: entry.clone(),
-        visibility,
-    });
+    hub.publish(
+        campaign_id,
+        LiveEvent::Chat(Delivery {
+            entry: entry.clone(),
+            visibility,
+        }),
+    );
     Ok(entry)
 }
 

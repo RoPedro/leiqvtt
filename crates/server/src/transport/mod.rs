@@ -5,6 +5,7 @@ pub mod api;
 pub mod auth;
 pub mod campaigns;
 pub mod compendium;
+pub mod documents;
 pub mod error;
 pub mod invites;
 pub mod web;

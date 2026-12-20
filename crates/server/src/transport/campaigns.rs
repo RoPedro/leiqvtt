@@ -35,7 +35,8 @@ impl From<CampaignError> for ApiFailure {
             CampaignError::NotFound => StatusCode::NOT_FOUND,
             CampaignError::NameRequired
             | CampaignError::NameTooLong
-            | CampaignError::DescriptionTooLong => StatusCode::UNPROCESSABLE_ENTITY,
+            | CampaignError::DescriptionTooLong
+            | CampaignError::RevealSecondsInvalid => StatusCode::UNPROCESSABLE_ENTITY,
             CampaignError::Database(e) => return ApiFailure::internal(e),
         };
         ApiFailure::new(status, error.code(), error.to_string())
@@ -109,6 +110,9 @@ async fn update(
 ) -> Result<Json<Campaign>, ApiFailure> {
     let Json(request) = body.map_err(ApiFailure::bad_request)?;
     let game = campaigns::update(&state.db, &id, request).await?;
+    state
+        .hub
+        .publish(&id, crate::live::LiveEvent::CampaignChanged);
     tracing::info!("{} edited game {:?} ({id})", who(&admin.user), game.name);
     Ok(Json(game))
 }

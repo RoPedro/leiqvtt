@@ -5,6 +5,7 @@ export type { ActorKind } from "./generated/ActorKind";
 export type { ActorList } from "./generated/ActorList";
 export type { ActorSummary } from "./generated/ActorSummary";
 export type { ApiError } from "./generated/ApiError";
+export type { Asset } from "./generated/Asset";
 export type { Campaign } from "./generated/Campaign";
 export type { CampaignList } from "./generated/CampaignList";
 export type { ChatAuthor } from "./generated/ChatAuthor";
@@ -15,9 +16,14 @@ export type { ClientFrame } from "./generated/ClientFrame";
 export type { CompendiumSource } from "./generated/CompendiumSource";
 export type { CompendiumSourceList } from "./generated/CompendiumSourceList";
 export type { CreateCampaignRequest } from "./generated/CreateCampaignRequest";
+export type { CreateDocumentRequest } from "./generated/CreateDocumentRequest";
 export type { CreateInviteRequest } from "./generated/CreateInviteRequest";
 export type { CreateUploadRequest } from "./generated/CreateUploadRequest";
 export type { DistanceUnit } from "./generated/DistanceUnit";
+export type { Document } from "./generated/Document";
+export type { DocumentList } from "./generated/DocumentList";
+export type { DocumentSummary } from "./generated/DocumentSummary";
+export type { DocumentVisibility } from "./generated/DocumentVisibility";
 export type { ErrorBody } from "./generated/ErrorBody";
 export type { GameChoice } from "./generated/GameChoice";
 export type { HealthResponse } from "./generated/HealthResponse";
@@ -31,6 +37,8 @@ export type { InviteList } from "./generated/InviteList";
 export type { LoginRequest } from "./generated/LoginRequest";
 export type { LoginResponse } from "./generated/LoginResponse";
 export type { RegisterRequest } from "./generated/RegisterRequest";
+export type { RevealMode } from "./generated/RevealMode";
+export type { RevealRequest } from "./generated/RevealRequest";
 export type { RollRequest } from "./generated/RollRequest";
 export type { RollResult } from "./generated/RollResult";
 export type { RollVisibility } from "./generated/RollVisibility";
@@ -40,6 +48,7 @@ export type { ServerFrame } from "./generated/ServerFrame";
 export type { Session } from "./generated/Session";
 export type { StartImportRequest } from "./generated/StartImportRequest";
 export type { UpdateCampaignRequest } from "./generated/UpdateCampaignRequest";
+export type { UpdateDocumentRequest } from "./generated/UpdateDocumentRequest";
 export type { UpdateProfileRequest } from "./generated/UpdateProfileRequest";
 export type { UploadStatus } from "./generated/UploadStatus";
 export type { User } from "./generated/User";
@@ -48,14 +57,18 @@ export { RealtimeClient, type RealtimeOptions, type RealtimeStatus } from "./rea
 
 import type { ActorList } from "./generated/ActorList";
 import type { ApiError } from "./generated/ApiError";
+import type { Asset } from "./generated/Asset";
 import type { Campaign } from "./generated/Campaign";
 import type { CampaignList } from "./generated/CampaignList";
 import type { ChatEntry } from "./generated/ChatEntry";
 import type { ChatHistory } from "./generated/ChatHistory";
 import type { CompendiumSourceList } from "./generated/CompendiumSourceList";
 import type { CreateCampaignRequest } from "./generated/CreateCampaignRequest";
+import type { CreateDocumentRequest } from "./generated/CreateDocumentRequest";
 import type { CreateInviteRequest } from "./generated/CreateInviteRequest";
 import type { CreateUploadRequest } from "./generated/CreateUploadRequest";
+import type { Document } from "./generated/Document";
+import type { DocumentList } from "./generated/DocumentList";
 import type { HealthResponse } from "./generated/HealthResponse";
 import type { ImportJob } from "./generated/ImportJob";
 import type { Invite } from "./generated/Invite";
@@ -64,12 +77,14 @@ import type { InviteList } from "./generated/InviteList";
 import type { LoginRequest } from "./generated/LoginRequest";
 import type { LoginResponse } from "./generated/LoginResponse";
 import type { RegisterRequest } from "./generated/RegisterRequest";
+import type { RevealRequest } from "./generated/RevealRequest";
 import type { RollRequest } from "./generated/RollRequest";
 import type { RollResult } from "./generated/RollResult";
 import type { SendChatRequest } from "./generated/SendChatRequest";
 import type { Session } from "./generated/Session";
 import type { StartImportRequest } from "./generated/StartImportRequest";
 import type { UpdateCampaignRequest } from "./generated/UpdateCampaignRequest";
+import type { UpdateDocumentRequest } from "./generated/UpdateDocumentRequest";
 import type { UpdateProfileRequest } from "./generated/UpdateProfileRequest";
 import type { UploadStatus } from "./generated/UploadStatus";
 import type { User } from "./generated/User";
@@ -169,6 +184,85 @@ export class ApiClient {
 
   actors(campaignId: string): Promise<ActorList> {
     return this.request<ActorList>("GET", `/campaigns/${encodeURIComponent(campaignId)}/actors`);
+  }
+
+  // ── Documents and images (crates/protocol/src/document.rs) ──
+
+  documents(campaignId: string): Promise<DocumentList> {
+    return this.request<DocumentList>(
+      "GET",
+      `/campaigns/${encodeURIComponent(campaignId)}/documents`,
+    );
+  }
+
+  document(campaignId: string, documentId: string): Promise<Document> {
+    return this.request<Document>("GET", documentPath(campaignId, documentId));
+  }
+
+  createDocument(campaignId: string, request: CreateDocumentRequest): Promise<Document> {
+    return this.request<Document>(
+      "POST",
+      `/campaigns/${encodeURIComponent(campaignId)}/documents`,
+      {
+        json: request,
+      },
+    );
+  }
+
+  updateDocument(
+    campaignId: string,
+    documentId: string,
+    request: UpdateDocumentRequest,
+  ): Promise<Document> {
+    return this.request<Document>("PATCH", documentPath(campaignId, documentId), {
+      json: request,
+    });
+  }
+
+  deleteDocument(campaignId: string, documentId: string): Promise<void> {
+    return this.request<void>("DELETE", documentPath(campaignId, documentId));
+  }
+
+  revealDocument(
+    campaignId: string,
+    documentId: string,
+    request: RevealRequest,
+  ): Promise<Document> {
+    return this.request<Document>("POST", `${documentPath(campaignId, documentId)}/reveal`, {
+      json: request,
+    });
+  }
+
+  archiveDocument(campaignId: string, documentId: string): Promise<Document> {
+    return this.request<Document>("POST", `${documentPath(campaignId, documentId)}/archive`);
+  }
+
+  unarchiveDocument(campaignId: string, documentId: string): Promise<Document> {
+    return this.request<Document>("POST", `${documentPath(campaignId, documentId)}/unarchive`);
+  }
+
+  hideDocument(campaignId: string, documentId: string): Promise<Document> {
+    return this.request<Document>("POST", `${documentPath(campaignId, documentId)}/hide`);
+  }
+
+  /** Uploads an image (PNG, JPEG or WebP, at most 10 MB) to a game. */
+  uploadAsset(campaignId: string, image: Blob, signal?: AbortSignal): Promise<Asset> {
+    return this.request<Asset>("POST", `/campaigns/${encodeURIComponent(campaignId)}/assets`, {
+      raw: image,
+      ...(signal ? { signal } : {}),
+    });
+  }
+
+  /**
+   * An image's bytes. Images need the bearer token, so `<img src>` can't load them
+   * directly: turn the blob into an object URL.
+   */
+  async assetBlob(assetId: string): Promise<Blob> {
+    const response = await fetch(`${this.baseUrl}/api/v1/assets/${encodeURIComponent(assetId)}`, {
+      headers: this.token ? { Authorization: `Bearer ${this.token}` } : {},
+    });
+    if (!response.ok) throw await toError(response);
+    return response.blob();
   }
 
   /** The WebSocket URL for `/api/v1/ws` on this client's server. */
@@ -321,17 +415,23 @@ export class ApiClient {
       ...(body !== undefined ? { body } : {}),
       ...(options.signal ? { signal: options.signal } : {}),
     });
-    if (!response.ok) {
-      const error = (await response.json().catch(() => null)) as ApiError | null;
-      throw new ApiRequestError(
-        response.status,
-        error?.error.code ?? "http_error",
-        error?.error.message ?? `HTTP ${response.status}`,
-      );
-    }
+    if (!response.ok) throw await toError(response);
     if (response.status === 204) return undefined as T;
     return (await response.json()) as T;
   }
+}
+
+function documentPath(campaignId: string, documentId: string): string {
+  return `/campaigns/${encodeURIComponent(campaignId)}/documents/${encodeURIComponent(documentId)}`;
+}
+
+async function toError(response: Response): Promise<ApiRequestError> {
+  const error = (await response.json().catch(() => null)) as ApiError | null;
+  return new ApiRequestError(
+    response.status,
+    error?.error.code ?? "http_error",
+    error?.error.message ?? `HTTP ${response.status}`,
+  );
 }
 
 export interface UploadOptions {

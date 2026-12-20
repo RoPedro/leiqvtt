@@ -2,6 +2,7 @@ import { Show } from "solid-js";
 import { m } from "../paraglide/messages.js";
 import { currentRole } from "../session";
 import { ChatPanel } from "./ChatPanel";
+import { DocumentLayer } from "./DocumentLayer";
 import { FloatingPanel } from "./FloatingPanel";
 import { RightPanel } from "./RightPanel";
 import { ToolsBar } from "./ToolsBar";
@@ -53,6 +54,10 @@ export function Shell(props: { gameId?: string | undefined }) {
       </main>
 
       <RightPanel role={role} gameId={props.gameId} />
+
+      <Show when={props.gameId} keyed>
+        {(gameId) => <DocumentLayer gameId={gameId} role={role} />}
+      </Show>
     </div>
   );
 }

@@ -1,11 +1,13 @@
-import { For } from "solid-js";
+import { For, Show } from "solid-js";
 import { changeLocale, type Locale, locale, localeNames, locales } from "../i18n";
 import { animationsDisabled, setAnimationsDisabled } from "../motion";
 import { m } from "../paraglide/messages.js";
+import type { Role } from "../session";
+import { PlayersSettings } from "./PlayersSettings";
 import { ProfileSection } from "./ProfileSection";
 
 /** Settings tab of the right sidebar. Animations and language are saved in this browser. */
-export function SettingsTab() {
+export function SettingsTab(props: { gameId?: string | undefined; role: Role }) {
   return (
     <div class="settings">
       <h2 class="sidebar__heading">{m.tab_settings()}</h2>
@@ -32,6 +34,10 @@ export function SettingsTab() {
           <For each={locales}>{(code) => <option value={code}>{localeNames[code]}</option>}</For>
         </select>
       </label>
+
+      <Show when={props.role === "gm" ? props.gameId : undefined}>
+        {(gameId) => <PlayersSettings gameId={gameId()} />}
+      </Show>
 
       <ProfileSection />
     </div>

@@ -44,6 +44,7 @@ check:
 # Run all tests
 test:
     cargo test --workspace
+    pnpm -C web/apps/vtt test
 
 # Release build: web app embedded into one binary at target/release/leiqvtt
 build:

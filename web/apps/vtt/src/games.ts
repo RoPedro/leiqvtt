@@ -41,3 +41,8 @@ export async function deleteGame(id: string): Promise<void> {
   await api.deleteCampaign(id);
   setGames(games().filter((game) => game.id !== id));
 }
+
+/** A game changed elsewhere (live `campaign_changed`). */
+export function applyCampaign(game: Game): void {
+  setGames(games().map((existing) => (existing.id === game.id ? game : existing)));
+}

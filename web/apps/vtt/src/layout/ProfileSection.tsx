@@ -1,6 +1,7 @@
 import { createSignal, Show } from "solid-js";
 import { api } from "../api";
 import { replaceUser, signOut, user } from "../auth";
+import { initialValue } from "../components/initialValue";
 import { accountErrorText } from "../pages/InvitePage";
 import { m } from "../paraglide/messages.js";
 import { navigate } from "../router";
@@ -61,7 +62,7 @@ export function ProfileSection() {
                 name="display_name"
                 type="text"
                 maxlength={40}
-                value={current().display_name}
+                ref={initialValue(current().display_name)}
               />
             </label>
             <label class="field">

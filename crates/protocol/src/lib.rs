@@ -8,6 +8,7 @@ mod auth;
 mod campaign;
 mod chat;
 mod compendium;
+mod document;
 mod error;
 mod health;
 mod invite;
@@ -20,7 +21,8 @@ pub use auth::{
 };
 pub use campaign::{
     CAMPAIGN_DESCRIPTION_MAX, CAMPAIGN_NAME_MAX, Campaign, CampaignList, CreateCampaignRequest,
-    DistanceUnit, RulesEdition, UpdateCampaignRequest,
+    DistanceUnit, RulesEdition, TEMPORARY_REVEAL_SECONDS, TEMPORARY_REVEAL_SECONDS_DEFAULT,
+    UpdateCampaignRequest,
 };
 pub use chat::{
     CHAT_HISTORY_LIMIT, CHAT_TEXT_MAX, ChatAuthor, ChatBody, ChatEntry, ChatHistory, ClientFrame,
@@ -29,6 +31,11 @@ pub use chat::{
 pub use compendium::{
     CompendiumSource, CompendiumSourceList, CreateUploadRequest, ImportJob, ImportState,
     StartImportRequest, UploadStatus,
+};
+pub use document::{
+    ASSET_SIZE_MAX, Asset, CreateDocumentRequest, DOCUMENT_TEXT_MAX, DOCUMENT_TITLE_MAX, Document,
+    DocumentList, DocumentSummary, DocumentVisibility, RevealMode, RevealRequest,
+    UpdateDocumentRequest,
 };
 pub use error::{ApiError, ErrorBody};
 pub use health::{HealthResponse, HealthStatus};

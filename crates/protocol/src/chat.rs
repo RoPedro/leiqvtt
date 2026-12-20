@@ -87,6 +87,24 @@ pub enum ServerFrame {
     Chat {
         entry: ChatEntry,
     },
+    /// A document this user may see was created or changed (also after a reveal).
+    DocumentChanged {
+        document: crate::DocumentSummary,
+    },
+    /// A document was deleted, or this user may no longer see it.
+    DocumentRemoved {
+        document_id: String,
+    },
+    /// The GM revealed a document: open it. With `seconds`, it is a temporary reveal:
+    /// close it after that long, and don't keep it.
+    DocumentPopup {
+        document: crate::Document,
+        seconds: Option<u32>,
+    },
+    /// The game's name or settings changed.
+    CampaignChanged {
+        campaign: crate::Campaign,
+    },
     /// The connection is about to close (bad hello, session ended…).
     Error {
         code: String,

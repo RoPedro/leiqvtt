@@ -2,7 +2,7 @@
 
 use leiqvtt_protocol::{
     CAMPAIGN_DESCRIPTION_MAX, CAMPAIGN_NAME_MAX, Campaign, CreateCampaignRequest, DistanceUnit,
-    RulesEdition, UpdateCampaignRequest,
+    RulesEdition, TEMPORARY_REVEAL_SECONDS, UpdateCampaignRequest,
 };
 use sqlx::sqlite::SqliteRow;
 use sqlx::{Row, SqlitePool};
@@ -18,6 +18,8 @@ pub enum CampaignError {
     NameTooLong,
     #[error("the description is longer than {CAMPAIGN_DESCRIPTION_MAX} characters")]
     DescriptionTooLong,
+    #[error("temporary reveals last 10, 30, 60, 90 or 120 seconds")]
+    RevealSecondsInvalid,
     #[error(transparent)]
     Database(#[from] sqlx::Error),
 }
@@ -29,6 +31,7 @@ impl CampaignError {
             CampaignError::NameRequired => "campaign_name_required",
             CampaignError::NameTooLong => "campaign_name_too_long",
             CampaignError::DescriptionTooLong => "campaign_description_too_long",
+            CampaignError::RevealSecondsInvalid => "campaign_reveal_seconds_invalid",
             CampaignError::Database(_) => "internal",
         }
     }
@@ -83,6 +86,10 @@ fn from_row(row: &SqliteRow) -> Result<Campaign, sqlx::Error> {
         } else {
             DistanceUnit::Feet
         },
+        players_can_create_documents: row.try_get::<i64, _>("players_can_create_documents")? != 0,
+        players_can_delete_sheets: row.try_get::<i64, _>("players_can_delete_sheets")? != 0,
+        temporary_reveal_seconds: u32::try_from(row.try_get::<i64, _>("temporary_reveal_seconds")?)
+            .unwrap_or(leiqvtt_protocol::TEMPORARY_REVEAL_SECONDS_DEFAULT),
         created_at: row.try_get("created_at")?,
         updated_at: row.try_get("updated_at")?,
     })
@@ -91,7 +98,8 @@ fn from_row(row: &SqliteRow) -> Result<Campaign, sqlx::Error> {
 /// All campaigns, newest first.
 pub async fn list(pool: &SqlitePool) -> Result<Vec<Campaign>, CampaignError> {
     let rows = sqlx::query(
-        "SELECT id, name, description, rules_edition, distance_unit, created_at, updated_at
+        "SELECT id, name, description, rules_edition, distance_unit, players_can_create_documents,
+                players_can_delete_sheets, temporary_reveal_seconds, created_at, updated_at
          FROM campaigns ORDER BY created_at DESC, id DESC",
     )
     .fetch_all(pool)
@@ -101,7 +109,8 @@ pub async fn list(pool: &SqlitePool) -> Result<Vec<Campaign>, CampaignError> {
 
 pub async fn get(pool: &SqlitePool, id: &str) -> Result<Campaign, CampaignError> {
     let row = sqlx::query(
-        "SELECT id, name, description, rules_edition, distance_unit, created_at, updated_at
+        "SELECT id, name, description, rules_edition, distance_unit, players_can_create_documents,
+                players_can_delete_sheets, temporary_reveal_seconds, created_at, updated_at
          FROM campaigns WHERE id = ?",
     )
     .bind(id)
@@ -142,12 +151,20 @@ pub async fn update(
         .as_deref()
         .map(valid_description)
         .transpose()?;
+    if let Some(seconds) = request.temporary_reveal_seconds
+        && !TEMPORARY_REVEAL_SECONDS.contains(&seconds)
+    {
+        return Err(CampaignError::RevealSecondsInvalid);
+    }
     let result = sqlx::query(
         "UPDATE campaigns SET
              name = coalesce(?, name),
              description = coalesce(?, description),
              rules_edition = coalesce(?, rules_edition),
              distance_unit = coalesce(?, distance_unit),
+             players_can_create_documents = coalesce(?, players_can_create_documents),
+             players_can_delete_sheets = coalesce(?, players_can_delete_sheets),
+             temporary_reveal_seconds = coalesce(?, temporary_reveal_seconds),
              updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
          WHERE id = ?",
     )
@@ -155,6 +172,9 @@ pub async fn update(
     .bind(description)
     .bind(request.rules_edition.map(edition_str))
     .bind(request.distance_unit.map(unit_str))
+    .bind(request.players_can_create_documents.map(i64::from))
+    .bind(request.players_can_delete_sheets.map(i64::from))
+    .bind(request.temporary_reveal_seconds.map(i64::from))
     .bind(id)
     .execute(pool)
     .await?;

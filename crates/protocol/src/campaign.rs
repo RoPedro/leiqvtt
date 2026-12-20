@@ -17,6 +17,14 @@ use ts_rs::TS;
 pub const CAMPAIGN_NAME_MAX: usize = 80;
 /// Longest campaign description, in characters.
 pub const CAMPAIGN_DESCRIPTION_MAX: usize = 500;
+/// The choices for [`Campaign::temporary_reveal_seconds`].
+pub const TEMPORARY_REVEAL_SECONDS: [u32; 5] = [10, 30, 60, 90, 120];
+/// Its default.
+pub const TEMPORARY_REVEAL_SECONDS_DEFAULT: u32 = 30;
+
+fn default_reveal_seconds() -> u32 {
+    TEMPORARY_REVEAL_SECONDS_DEFAULT
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export)]
@@ -26,6 +34,17 @@ pub struct Campaign {
     pub description: String,
     pub rules_edition: RulesEdition,
     pub distance_unit: DistanceUnit,
+    /// GM setting (Players section): players may create documents. Default `false`.
+    #[serde(default)]
+    pub players_can_create_documents: bool,
+    /// GM setting (Players section): players may delete the sheet documents they hold
+    /// (their PC). Default `false`. Handouts they created are always theirs to delete.
+    #[serde(default)]
+    pub players_can_delete_sheets: bool,
+    /// GM setting: how long a temporary reveal stays open, one of
+    /// [`TEMPORARY_REVEAL_SECONDS`]. Default 30.
+    #[serde(default = "default_reveal_seconds")]
+    pub temporary_reveal_seconds: u32,
     /// RFC 3339 UTC.
     pub created_at: String,
     /// RFC 3339 UTC.
@@ -94,6 +113,16 @@ pub struct UpdateCampaignRequest {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub distance_unit: Option<DistanceUnit>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub players_can_create_documents: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub players_can_delete_sheets: Option<bool>,
+    /// One of [`TEMPORARY_REVEAL_SECONDS`], else `campaign_reveal_seconds_invalid` (422).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub temporary_reveal_seconds: Option<u32>,
 }
 
 #[cfg(test)]
@@ -109,6 +138,9 @@ mod tests {
             description: String::new(),
             rules_edition: RulesEdition::Dnd5e2014,
             distance_unit: DistanceUnit::Feet,
+            players_can_create_documents: false,
+            players_can_delete_sheets: false,
+            temporary_reveal_seconds: 30,
             created_at: "2026-12-17T15:00:00.000Z".into(),
             updated_at: "2026-12-17T15:00:00.000Z".into(),
         };

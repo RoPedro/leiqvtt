@@ -896,6 +896,160 @@ Error codes: `unauthenticated` (401), `forbidden` (403), `invalid_credentials`,
 
 ---
 
+## 8. Documents (draft, 2026-12-19)
+
+Roll20's journal ("Characters" and "Handouts") in one idea: a **document**. A handout is
+a document; a character is a document with a sheet attached. The right sidebar's
+Documents tab lists them, and opening one shows it in a floating window.
+
+**Requested:**
+- [x] **Title.**
+- [x] **Description,** written in Markdown (rich text editing comes later).
+- [x] **Image / token:** an image associated with the document.
+- [x] **Visibility:**
+  - Hidden (default): only the GM sees it.
+  - **Reveal:** pops up on the players' screens and stays in their Documents tab.
+  - **Reveal temporarily:** pops up for a limited time, then closes; it does not stay in
+    their Documents tab.
+- [x] **Sheets:** a document can have a PC or NPC sheet attached. Then its window has two
+      sub-tabs: **Overview** (title, image, description, visibility) and **Sheet**.
+      This is how sheets are opened.
+- [x] **Windows:** an open document can be dragged anywhere by holding the left button on
+      its title bar.
+
+**Fits with what exists:**
+- Sheets (§6) are `actors` rows; today every player gets a PC actor on registration
+  (§7). With documents, that would become a document with a PC sheet attached.
+- Hidden information stays on the server (AGENTS.md rule 4): a hidden document, or one
+  revealed temporarily after it closed, is never sent to players.
+- Reveals and edits reach open screens over the WebSocket (`/api/v1/ws`), like chat.
+
+### Phases
+
+- **Phase 1 (the first big implementation):** documents as described here, except where
+  marked phase 2 or 3.
+- **Phase 2: integrations** with sheets and the compendium (the Sheet sub-tab, NPC
+  documents from monsters, links to compendium entries).
+- **Phase 3: extra features** (reveal UI for chosen players, token generator, PDFs,
+  images from links).
+
+### Decided (2026-12-19)
+
+**Model and ownership**
+- One kind of document; the tab groups them into **Characters** (has a sheet) and
+  **Handouts**.
+- **Creating documents:** the GM always can. A GM setting, *Players can create
+  documents*, lets players create them too (**default: no**). Players get their PC
+  document on registration either way.
+- **Editing:** a document's owner (its creator, or the player of a PC) and the GM edit it;
+  everyone else reads it at most.
+- **GM-only notes:** a second Markdown field, never sent to players.
+- **Deleting** a document with a sheet deletes the sheet too, after a confirmation that
+  names what goes with it.
+
+**Visibility**
+- PC documents are visible to the whole table, whatever the visibility setting (§6:
+  other players' PCs are 100% visible).
+- **Reveal targets:** the API supports *everyone* or *chosen players* from phase 1; the
+  phase 1 UI offers only *everyone*, for both reveal kinds. Choosing players in the UI is
+  phase 3.
+- **Temporary reveal duration** is a GM setting: 10, 30, 60, 90 or 120 seconds
+  (**default: 30**). The popup shows a countdown.
+- **Hide again** removes a reveal from players' tabs and closes their open windows.
+- **Offline players:** a permanent reveal waits in their tab, with no popup later; a
+  temporary one is missed.
+- **Show to players** re-pops a document without changing its visibility.
+- A temporary popup of a document with a sheet shows the overview only.
+
+**Content**
+- **Markdown:** CommonMark plus GFM tables, sanitized; raw HTML is never rendered.
+- One image per document; images inside the description come later.
+- Links between documents and to compendium entries: phase 2.
+- **Images:** direct file uploads in phase 1: PNG, JPEG or WebP, up to 10 MB. This needs
+  the asset store (ARCHITECTURE.md §7), built in phase 1. **Images from a link** are
+  phase 3 (see below).
+- **Token generator (phase 3):** when the image isn't already round, the uploader may make
+  a token from it: pick the visible area (like a profile picture crop), and the server
+  crops it to a circle and adds a border.
+
+**Organization and windows**
+- Search by name plus the two groups; folders later.
+- PDFs: phase 3. Monsters from the compendium become NPC documents: phase 2.
+- Several documents open at once; clicking one brings it to the front.
+- Windows are resizable from a corner grip; no minimize at first. Position and size are
+  remembered per document in this browser.
+- Live updates over the WebSocket when someone edits an open document.
+- Phones: documents open full screen, with the phone layout (later).
+- The Sheet sub-tab is a placeholder until phase 2.
+
+- **GM settings are per game,** saved on the server, in a **Players** section of the
+  Settings tab that only the GM sees. Settings that grant players something default to
+  **no**. Phase 1 settings: *Players can create documents* (no) and *Temporary reveal
+  duration* (30 s).
+
+### Phase 1 status (2026-12-19)
+
+Built on the `documents` branch:
+
+- **API** (`crates/protocol/src/document.rs` lists it): list, read, create, edit (whole
+  fields, with a `version` check: `409 document_version_conflict`), delete, reveal
+  (`permanent` / `temporary`, to everyone or to chosen players), hide, image upload
+  (`POST …/assets`, raw bytes, type detected from the content) and image download
+  (`GET /api/v1/assets/{id}`, only for those who may see a document using it).
+- **Live events:** `document_changed`, `document_removed`, `document_popup` (with
+  `seconds` for temporary reveals) and `campaign_changed`, each projected per recipient.
+- **Players settings** per game: *Players can create documents*, *Players can delete
+  their own sheets* (both off by default) and *Temporary reveal duration*.
+- **Creating:** "New ▾" opens on hover with *Document*, *Character sheet* and *NPC
+  sheet*. Sheets are GM-only for now (an empty sheet the GM holds). For players the
+  button is greyed out with a "locked by the GM" tooltip while creation is off, and it
+  locks/unlocks live (`campaign_changed`); a create that races the GM's switch gets
+  `document_creation_disabled` and a clear message.
+- **Groups:** Characters (PC), NPCs, Handouts and Archived, each collapsible from its
+  name (animated; remembered per browser).
+- **Archiving:** the GM or the owner moves a document to Archived (for everyone who can
+  see it) after a heads-up dialog; the Archived count pumps for whoever archived it.
+  Unarchive from the Archived group. Archiving doesn't change the document's `version`.
+- **Deleting:** a trash button on each document the user may delete (GM: all; players:
+  their handouts, and their PC when the setting allows). The dialog warns that it's
+  permanent; a document with a sheet also asks for the sheet holder's name, typed
+  exactly (the GM types their own for a GM sheet).
+- **Web:** Documents tab (search, Characters / Handouts), floating windows (drag by the
+  title bar, corner resize, several open, position remembered), Overview / Sheet tabs,
+  editor (title, image, Markdown, GM notes), Reveal / Show for N s / Hide, popups with a
+  countdown, and Settings → Players.
+- Existing sheets got a document each (migration 0005).
+
+Not done in phase 1:
+
+- [ ] Unused images stay on disk after their document is deleted or the image is
+      replaced (no clean-up yet; deleting a game removes its images' rows, and orphan
+      files are swept on start).
+- [ ] Reveal to chosen players in the UI (phase 3; the API has it).
+- [ ] Phone layout for windows.
+
+### Images from a link (phase 3): downloaded by the server
+
+When the **server** downloads the image, players' browsers never contact the other site,
+so **their IPs don't leak**. The other site sees the server's IP, once. Players then load
+the image from our server like any upload.
+
+What it adds is **SSRF** risk: the URL could point at something only the server can reach
+(the router's admin page, `127.0.0.1`, other machines on the home network). The download
+therefore:
+- accepts only `http`/`https` on standard ports;
+- resolves the name first and refuses loopback, private, link-local and other reserved
+  addresses, and connects to the address it checked (no second lookup);
+- follows at most a few redirects, checking each target the same way;
+- stops at 10 MB and after a short timeout;
+- keeps the file only if it decodes as PNG, JPEG or WebP, then stores it like an upload.
+
+### Open questions
+
+- None right now.
+
+---
+
 ## Notes to sync with ARCHITECTURE.md later
 
 These requirements answer several of its open questions (§16):

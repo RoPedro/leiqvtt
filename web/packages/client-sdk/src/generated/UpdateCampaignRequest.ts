@@ -5,4 +5,8 @@ import type { RulesEdition } from "./RulesEdition";
 /**
  * `PATCH /api/v1/campaigns/{id}`. Only the fields present change.
  */
-export type UpdateCampaignRequest = { name?: string, description?: string, rules_edition?: RulesEdition, distance_unit?: DistanceUnit, };
+export type UpdateCampaignRequest = { name?: string, description?: string, rules_edition?: RulesEdition, distance_unit?: DistanceUnit, players_can_create_documents?: boolean, players_can_delete_sheets?: boolean, 
+/**
+ * One of [`TEMPORARY_REVEAL_SECONDS`], else `campaign_reveal_seconds_invalid` (422).
+ */
+temporary_reveal_seconds?: number, };

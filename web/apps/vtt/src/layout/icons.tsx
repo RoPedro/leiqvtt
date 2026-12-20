@@ -136,3 +136,47 @@ export function SettingsIcon() {
     </TablerIcon>
   );
 }
+
+/** Tabler "trash". The lid is its own group so it can open on hover (styles.css). */
+export function TrashIcon() {
+  return (
+    <TablerIcon>
+      <g class="trash-icon__lid">
+        <path d="M4 7l16 0" />
+        <path d="M9 7v-3a1 1 0 0 1 1 -1h4a1 1 0 0 1 1 1v3" />
+      </g>
+      <path d="M10 11l0 6" />
+      <path d="M14 11l0 6" />
+      <path d="M5 7l1 12a2 2 0 0 0 2 2h8a2 2 0 0 0 2 -2l1 -12" />
+    </TablerIcon>
+  );
+}
+
+let archiveClips = 0;
+
+/**
+ * Tabler "archive" (moved down 2px) with a sheet of paper above it. `in`: the paper
+ * sinks into the box on hover. `out`: it starts half inside and is pulled out and gone
+ * on hover. A clip hides the part of the paper inside the box (styles.css animates it).
+ */
+export function ArchiveIcon(props: { direction: "in" | "out" }) {
+  const clip = `archive-clip-${++archiveClips}`;
+  return (
+    <TablerIcon>
+      <defs>
+        <clipPath id={clip}>
+          <rect x="0" y="0" width="24" height="7" />
+        </clipPath>
+      </defs>
+      <g clip-path={`url(#${clip})`}>
+        <g class={["archive-icon__paper", `archive-icon__paper--${props.direction}`]}>
+          <path d="M8 8v-6h8v6" />
+          <path d="M10 5h4" />
+        </g>
+      </g>
+      <path d="M3 8a2 2 0 0 1 2 -2h14a2 2 0 0 1 2 2a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2" />
+      <path d="M5 10v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2 -2v-10" />
+      <path d="M10 14l4 0" />
+    </TablerIcon>
+  );
+}
