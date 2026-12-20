@@ -129,6 +129,16 @@ fn sample_zip(with_books: bool) -> Result<Vec<u8>, Box<dyn std::error::Error>> {
         ),
     ];
     if with_books {
+        // Content beyond monsters and spells, plus files no entry comes from.
+        files.push(("class/index.json", r#"{"bard": "class-bard.json"}"#));
+        files.push((
+            "class/class-bard.json",
+            r#"{"class": [{"name": "Bard", "source": "TST"}],
+                "classFeature": [{"name": "Jack of All Trades", "source": "TST", "className": "Bard",
+                    "classSource": "TST", "level": 2, "entries": ["Half proficiency."]}]}"#,
+        ));
+        files.push(("fluff-bestiary.json", "{}"));
+        files.push(("brand-new-content.json", "{}"));
         files.push((
             "books.json",
             r#"{"book": [{"id": "TST", "source": "TST", "name": "Test Book", "group": "core"}]}"#,
@@ -165,7 +175,16 @@ async fn upload_in_chunks_then_import() -> TestResult {
             job["sources_total"].as_u64(),
             job["entries_stored"].as_u64()
         ),
-        (Some(1), Some(1))
+        (Some(1), Some(3)),
+        "the monster, the class and its feature"
+    );
+    assert_eq!(
+        (
+            job["skipped_files"].as_u64(),
+            job["unrecognized_files"].as_u64()
+        ),
+        (Some(2), Some(1)),
+        "the lore file and the unknown one are reported"
     );
 
     // The upload is gone once the import has it.
@@ -179,7 +198,7 @@ async fn upload_in_chunks_then_import() -> TestResult {
     let (_, list) = api.get("/api/v1/compendium/sources").await?;
     assert_eq!(
         list["sources"],
-        json!([{"id": "TST", "name": "Test Book", "group": "core", "entries": 1, "imported_at": list["sources"][0]["imported_at"]}])
+        json!([{"id": "TST", "name": "Test Book", "group": "core", "entries": 3, "imported_at": list["sources"][0]["imported_at"]}])
     );
 
     let (status, _) = api
@@ -225,7 +244,7 @@ async fn import_without_body_imports_everything() -> TestResult {
             job["sources_total"].as_u64(),
             job["entries_stored"].as_u64()
         ),
-        (Some(2), Some(2))
+        (Some(2), Some(4))
     );
     Ok(())
 }

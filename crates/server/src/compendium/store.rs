@@ -1,6 +1,7 @@
 //! Writes an imported [`Catalog`] to SQLite and reads it back.
 
 use leiqvtt_compendium::{Catalog, Details, Entry, SourceMeta};
+use sha2::{Digest, Sha256};
 use sqlx::{Row, SqlitePool};
 
 /// What one import stored.
@@ -8,6 +9,8 @@ use sqlx::{Row, SqlitePool};
 pub struct StoreSummary {
     /// Source id and number of entries stored for it.
     pub sources: Vec<(String, usize)>,
+    /// Sources left as they were because their content hadn't changed.
+    pub unchanged: Vec<String>,
 }
 
 impl StoreSummary {
@@ -19,8 +22,17 @@ impl StoreSummary {
 /// Progress of [`store`], reported before and after each source.
 #[derive(Debug, Clone, Copy)]
 pub enum StoreProgress<'a> {
-    Started { source: &'a str },
-    Finished { source: &'a str, entries: usize },
+    Started {
+        source: &'a str,
+    },
+    Finished {
+        source: &'a str,
+        entries: usize,
+    },
+    /// Already stored with the same content: nothing written.
+    Unchanged {
+        source: &'a str,
+    },
 }
 
 /// The sources of `catalog` that [`store`] writes for this `only` filter.
@@ -50,8 +62,19 @@ pub async fn store(
             .iter()
             .filter(|entry| entry.source.eq_ignore_ascii_case(&source.id))
             .collect();
+        let hash = content_hash(source, &entries);
+        let stored: Option<Option<String>> =
+            sqlx::query_scalar("SELECT content_hash FROM compendium_source WHERE id = ?")
+                .bind(&source.id)
+                .fetch_optional(pool)
+                .await?;
+        if stored.flatten().as_deref() == Some(hash.as_str()) {
+            progress(StoreProgress::Unchanged { source: &source.id });
+            summary.unchanged.push(source.id.clone());
+            continue;
+        }
         progress(StoreProgress::Started { source: &source.id });
-        store_source(pool, source, &entries).await?;
+        store_source(pool, source, &entries, &hash).await?;
         progress(StoreProgress::Finished {
             source: &source.id,
             entries: entries.len(),
@@ -61,23 +84,59 @@ pub async fn store(
     Ok(summary)
 }
 
+/// SHA-256 over the source's metadata and every entry as it would be stored. Any change
+/// to the data, or to how this server version converts it, changes the hash.
+fn content_hash(source: &SourceMeta, entries: &[&Entry]) -> String {
+    let mut hasher = Sha256::new();
+    let mut field = |text: &str| {
+        hasher.update((text.len() as u64).to_le_bytes());
+        hasher.update(text.as_bytes());
+    };
+    field(&source.name);
+    field(source.group.as_deref().unwrap_or(""));
+    field(source.published.as_deref().unwrap_or(""));
+    for entry in entries {
+        field(entry.kind.as_str());
+        field(&entry.key);
+        field(&entry.name);
+        field(&entry.data.to_string());
+        field(
+            &entry
+                .original
+                .as_ref()
+                .map(ToString::to_string)
+                .unwrap_or_default(),
+        );
+        field(&entry.search_text);
+        field(&format!("{:?}", entry.details));
+    }
+    hasher
+        .finalize()
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect()
+}
+
 async fn store_source(
     pool: &SqlitePool,
     source: &SourceMeta,
     entries: &[&Entry],
+    hash: &str,
 ) -> Result<(), sqlx::Error> {
     let mut tx = pool.begin().await?;
     sqlx::query(
-        "INSERT INTO compendium_source (id, name, group_name, published, format, imported_at)
-         VALUES (?, ?, ?, ?, '5etools', strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
+        "INSERT INTO compendium_source (id, name, group_name, published, format, imported_at, content_hash)
+         VALUES (?, ?, ?, ?, '5etools', strftime('%Y-%m-%dT%H:%M:%SZ', 'now'), ?)
          ON CONFLICT (id) DO UPDATE SET
              id = excluded.id, name = excluded.name, group_name = excluded.group_name,
-             published = excluded.published, format = excluded.format, imported_at = excluded.imported_at",
+             published = excluded.published, format = excluded.format, imported_at = excluded.imported_at,
+             content_hash = excluded.content_hash",
     )
     .bind(&source.id)
     .bind(&source.name)
     .bind(&source.group)
     .bind(&source.published)
+    .bind(hash)
     .execute(&mut *tx)
     .await?;
     sqlx::query("DELETE FROM compendium_entry WHERE source_id = ?")
@@ -93,7 +152,7 @@ async fn store_source(
         .bind(entry.kind.as_str())
         .bind(&source.id)
         .bind(&entry.name)
-        .bind(entry.key())
+        .bind(&entry.key)
         .bind(entry.page)
         .bind(entry.data.to_string())
         .bind(entry.original.as_ref().map(ToString::to_string))
@@ -147,6 +206,40 @@ async fn store_source(
                     .execute(&mut *tx)
                     .await?;
                 }
+            }
+            Details::Item(d) => {
+                sqlx::query(
+                    "INSERT INTO compendium_item (entry_id, item_type, rarity, value_cp, weight, attunement,
+                         weapon, armor, base_item, generic_variant)
+                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                )
+                .bind(id)
+                .bind(&d.item_type)
+                .bind(&d.rarity)
+                .bind(d.value_cp)
+                .bind(d.weight)
+                .bind(d.attunement)
+                .bind(d.weapon)
+                .bind(d.armor)
+                .bind(&d.base_item)
+                .bind(&d.generic_variant)
+                .execute(&mut *tx)
+                .await?;
+            }
+            Details::ClassRef(r) => {
+                sqlx::query(
+                    "INSERT INTO compendium_class_ref (entry_id, class_name, class_source,
+                         subclass_short_name, subclass_source, level)
+                     VALUES (?, ?, ?, ?, ?, ?)",
+                )
+                .bind(id)
+                .bind(&r.class_name)
+                .bind(&r.class_source)
+                .bind(&r.subclass_short_name)
+                .bind(&r.subclass_source)
+                .bind(r.level)
+                .execute(&mut *tx)
+                .await?;
             }
             Details::None => {}
         }

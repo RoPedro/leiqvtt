@@ -1,21 +1,216 @@
 //! Importer for the 5etools JSON data folder (docs/TODO.md §1, "5etools JSON format").
 //!
-//! Phase 1 reads monsters (with `_copy` and templates), spells (with class lists) and
-//! conditions, diseases and statuses. Files are found through the folder's own indexes
-//! (`bestiary/index.json`, `spells/index.json`), so homebrew listed there imports too.
+//! Reads every kind of game content in the folder: monsters (with `_copy` and templates),
+//! spells (with class lists), items (with generated magic variants), classes, subclasses
+//! and their features, races (with subraces merged in), backgrounds, feats, optional
+//! features, rules glossaries and the rest (see [`SIMPLE_FILES`]). Files are found
+//! through the folder's own indexes (`bestiary/index.json`, `spells/index.json`,
+//! `class/index.json`), so homebrew listed there imports too.
+//!
+//! Every file the import doesn't use is listed in [`Catalog::skipped`] with a reason, so
+//! content a newer 5etools version adds can't go missing without a word.
 
+mod classes;
 mod copy;
 mod details;
+mod items;
 mod json;
+mod races;
 mod variables;
+mod versions;
 
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use serde_json::Value;
 
 use crate::{
-    Catalog, DataFiles, Details, Entry, EntryKind, FilesError, SourceMeta, Warning, strip_tags,
+    Catalog, DataFiles, Details, Entry, EntryKind, FilesError, SkipReason, Skipped, SourceMeta,
+    Warning, strip_tags,
 };
+use copy::{KeyFn, name_source_key};
+
+/// One list in a file: (list property, kind, identity).
+type SimpleList = (&'static str, EntryKind, KeyFn);
+
+/// Files holding plain lists of entries. Entries are keyed by name + source unless their
+/// names repeat within the kind.
+const SIMPLE_FILES: &[(&str, &[SimpleList])] = &[
+    (
+        "actions.json",
+        &[("action", EntryKind::Action, name_source_key)],
+    ),
+    (
+        "backgrounds.json",
+        &[("background", EntryKind::Background, name_source_key)],
+    ),
+    (
+        "bastions.json",
+        &[("facility", EntryKind::Facility, name_source_key)],
+    ),
+    (
+        "charcreationoptions.json",
+        &[("charoption", EntryKind::CharOption, name_source_key)],
+    ),
+    (
+        "cultsboons.json",
+        &[
+            ("cult", EntryKind::Cult, name_source_key),
+            ("boon", EntryKind::Boon, name_source_key),
+        ],
+    ),
+    (
+        "decks.json",
+        &[
+            ("deck", EntryKind::Deck, name_source_key),
+            ("card", EntryKind::Card, card_key),
+        ],
+    ),
+    ("deities.json", &[("deity", EntryKind::Deity, deity_key)]),
+    (
+        "encounters.json",
+        &[("encounter", EntryKind::EncounterTable, name_source_key)],
+    ),
+    ("feats.json", &[("feat", EntryKind::Feat, name_source_key)]),
+    (
+        "homecrafts.json",
+        &[("crochetPattern", EntryKind::CraftPattern, name_source_key)],
+    ),
+    (
+        "languages.json",
+        &[
+            ("language", EntryKind::Language, name_source_key),
+            ("languageScript", EntryKind::LanguageScript, name_source_key),
+        ],
+    ),
+    (
+        "names.json",
+        &[("name", EntryKind::NameTable, name_source_key)],
+    ),
+    (
+        "objects.json",
+        &[("object", EntryKind::Object, name_source_key)],
+    ),
+    (
+        "optionalfeatures.json",
+        &[(
+            "optionalfeature",
+            EntryKind::OptionalFeature,
+            name_source_key,
+        )],
+    ),
+    (
+        "psionics.json",
+        &[("psionic", EntryKind::Psionic, name_source_key)],
+    ),
+    (
+        "recipes.json",
+        &[("recipe", EntryKind::Recipe, name_source_key)],
+    ),
+    (
+        "rewards.json",
+        &[("reward", EntryKind::Reward, name_source_key)],
+    ),
+    (
+        "senses.json",
+        &[("sense", EntryKind::Sense, name_source_key)],
+    ),
+    (
+        "skills.json",
+        &[("skill", EntryKind::Skill, name_source_key)],
+    ),
+    (
+        "tables.json",
+        &[("table", EntryKind::Table, name_source_key)],
+    ),
+    // Variant rules printed in books, extracted by 5etools ({@variantrule} links).
+    (
+        "generated/gendata-variantrules.json",
+        &[("variantrule", EntryKind::VariantRule, name_source_key)],
+    ),
+    // Tables printed in books and adventures, extracted by 5etools ({@table} links).
+    (
+        "generated/gendata-tables.json",
+        &[
+            ("table", EntryKind::Table, name_source_key),
+            ("tableGroup", EntryKind::Table, name_source_key),
+        ],
+    ),
+    (
+        "trapshazards.json",
+        &[
+            ("trap", EntryKind::Trap, name_source_key),
+            ("hazard", EntryKind::Hazard, name_source_key),
+        ],
+    ),
+    (
+        "variantrules.json",
+        &[("variantrule", EntryKind::VariantRule, name_source_key)],
+    ),
+    (
+        "vehicles.json",
+        &[
+            ("vehicle", EntryKind::Vehicle, name_source_key),
+            ("vehicleUpgrade", EntryKind::VehicleUpgrade, name_source_key),
+        ],
+    ),
+    (
+        "bestiary/legendarygroups.json",
+        &[("legendaryGroup", EntryKind::LegendaryGroup, name_source_key)],
+    ),
+];
+
+/// Top-level files of 5etools' own site tools: generators, converters, the changelog.
+const SITE_TOOL_FILES: &[&str] = &[
+    "changelog.json",
+    "converter.json",
+    "encounterbuilder.json",
+    "life.json",
+    "loot.json",
+    "makebrew-creature.json",
+    "makecards.json",
+    "monsterfeatures.json",
+    "msbcr.json",
+    "renderdemo.json",
+];
+
+fn field<'v>(value: &'v Value, key: &str) -> Option<&'v str> {
+    value.get(key).and_then(Value::as_str)
+}
+
+/// Cards repeat names across decks ("The Fool"), so the deck is part of the key.
+fn card_key(value: &Value) -> Option<String> {
+    Some(format!(
+        "{}|{}",
+        field(value, "set").unwrap_or("").to_lowercase(),
+        name_source_key(value)?
+    ))
+}
+
+/// Deities repeat names across pantheons, so the pantheon is part of the key.
+fn deity_key(value: &Value) -> Option<String> {
+    Some(format!(
+        "{}|{}",
+        field(value, "pantheon").unwrap_or("").to_lowercase(),
+        name_source_key(value)?
+    ))
+}
+
+fn subrace_key(value: &Value) -> Option<String> {
+    Some(format!(
+        "{}|{}|{}",
+        name_source_key(value)?,
+        field(value, "raceName")?.to_lowercase(),
+        field(value, "raceSource")?.to_lowercase()
+    ))
+}
+
+/// Item properties are named in their first entry or by their abbreviation (`V`).
+fn item_property_key(value: &Value) -> Option<String> {
+    Some(crate::entry_key(
+        field(value, "abbreviation")?,
+        field(value, "source")?,
+    ))
+}
 
 /// The folder can't be imported at all.
 #[derive(Debug, thiserror::Error)]
@@ -38,11 +233,20 @@ const TEXT_PROPS: &[&str] = &[
     "mythic",
     "spellcasting",
     "variant",
+    "additionalEntries",
 ];
 
 struct Loader<'f> {
     files: &'f dyn DataFiles,
     warnings: Vec<Warning>,
+    /// Every file read, for the skipped-files report.
+    read: HashSet<String>,
+    /// Monster templates, which monster versions may apply.
+    monster_templates: Vec<Value>,
+    /// Legendary group templates ("Shadow Dragon"), which legendary group versions apply.
+    legendary_templates: Vec<Value>,
+    /// Shared item text (`itemEntry`, by key) that items include with `{#itemEntry …}`.
+    item_templates: HashMap<String, Value>,
 }
 
 impl Loader<'_> {
@@ -59,6 +263,7 @@ impl Loader<'_> {
         let Some(bytes) = self.files.read(path)? else {
             return Ok(None);
         };
+        self.read.insert(path.to_owned());
         match serde_json::from_slice(&bytes) {
             Ok(value) => Ok(Some(value)),
             Err(error) => {
@@ -115,6 +320,10 @@ pub fn load(files: &dyn DataFiles) -> Result<Catalog, LoadError> {
     let mut loader = Loader {
         files,
         warnings: Vec::new(),
+        read: HashSet::new(),
+        monster_templates: Vec::new(),
+        legendary_templates: Vec::new(),
+        item_templates: HashMap::new(),
     };
     let books = loader
         .json("books.json")?
@@ -164,15 +373,22 @@ pub fn load(files: &dyn DataFiles) -> Result<Catalog, LoadError> {
     // Monsters: resolve templates (which may copy each other), then every monster.
     let bestiary_files = loader.indexed_files("bestiary")?;
     let monsters = loader.collect(&bestiary_files, "monster")?;
-    let raw_templates: Vec<Value> = loader
-        .json("bestiary/template.json")?
-        .and_then(|file| file.get("monsterTemplate").cloned())
-        .and_then(|list| list.as_array().cloned())
-        .unwrap_or_default();
+    let template_file = loader.json("bestiary/template.json")?;
+    let template_list = |prop: &str| -> Vec<Value> {
+        template_file
+            .as_ref()
+            .and_then(|file| file.get(prop))
+            .and_then(Value::as_array)
+            .cloned()
+            .unwrap_or_default()
+    };
+    let raw_templates = template_list("monsterTemplate");
+    loader.legendary_templates = template_list("legendaryGroupTemplate");
     let mut template_resolver = copy::Resolver::new(&raw_templates, &[], &[]);
     let templates: Vec<Value> = (0..raw_templates.len())
         .filter_map(|i| template_resolver.resolve(i).ok())
         .collect();
+    loader.monster_templates = templates.clone();
     let raw_monsters: Vec<Value> = monsters.iter().map(|(_, value)| value.clone()).collect();
     let mut resolver = copy::Resolver::new(&raw_monsters, &templates, copy::PRESERVE_MONSTER);
     for (index, (file, raw)) in monsters.iter().enumerate() {
@@ -184,6 +400,7 @@ pub fn load(files: &dyn DataFiles) -> Result<Catalog, LoadError> {
             file,
             raw,
             resolved,
+            name_source_key,
             |data| Details::Monster(details::monster(data)),
         );
     }
@@ -204,6 +421,7 @@ pub fn load(files: &dyn DataFiles) -> Result<Catalog, LoadError> {
             file,
             raw,
             resolved,
+            name_source_key,
             |data| {
                 let name = data.get("name").and_then(Value::as_str).unwrap_or("");
                 let source = data.get("source").and_then(Value::as_str).unwrap_or("");
@@ -237,17 +455,23 @@ pub fn load(files: &dyn DataFiles) -> Result<Catalog, LoadError> {
                     &rules_file,
                     raw,
                     Ok(raw.clone()),
+                    name_source_key,
                     |_| Details::None,
                 );
             }
         }
     }
 
+    load_simple(&mut loader, &mut entries)?;
+    load_items(&mut loader, &mut entries)?;
+    load_classes(&mut loader, &mut entries)?;
+    load_races(&mut loader, &mut entries)?;
+
     // Each kind + name + source once (the first wins), and a source for every entry.
     let mut seen = HashSet::new();
     let mut unique = Vec::with_capacity(entries.len());
     for entry in entries {
-        if seen.insert((entry.kind, entry.key())) {
+        if seen.insert((entry.kind, entry.key.clone())) {
             unique.push(entry);
         } else {
             loader.warn(
@@ -268,6 +492,7 @@ pub fn load(files: &dyn DataFiles) -> Result<Catalog, LoadError> {
             });
     }
     let used: HashSet<String> = unique.iter().map(|e| e.source.to_lowercase()).collect();
+    let skipped = skipped_files(&mut loader)?;
 
     Ok(Catalog {
         sources: sources
@@ -277,9 +502,457 @@ pub fn load(files: &dyn DataFiles) -> Result<Catalog, LoadError> {
             .collect(),
         entries: unique,
         warnings: loader.warnings,
+        skipped,
     })
 }
 
+/// Every entry of a list of (file, raw) pairs, with `_copy` resolved by `key`.
+/// `extra` raws can be copied from but aren't entries themselves.
+#[allow(clippy::too_many_arguments)]
+fn push_list(
+    loader: &mut Loader<'_>,
+    entries: &mut Vec<Entry>,
+    kind: EntryKind,
+    list: &[(String, Value)],
+    extra: &[Value],
+    key: KeyFn,
+    details: impl Fn(&Value) -> Details + Copy,
+) {
+    let mut raws: Vec<Value> = list.iter().map(|(_, value)| value.clone()).collect();
+    raws.extend(extra.iter().cloned());
+    let mut resolver = copy::Resolver::with_key(&raws, &[], &[], key);
+    for (index, (file, raw)) in list.iter().enumerate() {
+        let resolved = resolver.resolve(index);
+        push_entry(loader, entries, kind, file, raw, resolved, key, details);
+    }
+}
+
+fn load_simple(loader: &mut Loader<'_>, entries: &mut Vec<Entry>) -> Result<(), FilesError> {
+    for (path, lists) in SIMPLE_FILES {
+        let Some(file) = loader.json(path)? else {
+            continue;
+        };
+        for (prop, kind, key) in *lists {
+            let list: Vec<(String, Value)> = file
+                .get(*prop)
+                .and_then(Value::as_array)
+                .into_iter()
+                .flatten()
+                .map(|raw| (path.to_string(), raw.clone()))
+                .collect();
+            push_list(loader, entries, *kind, &list, &[], *key, |_| Details::None);
+        }
+    }
+    Ok(())
+}
+
+fn list_of(file: Option<&Value>, path: &str, prop: &str) -> Vec<(String, Value)> {
+    file.and_then(|f| f.get(prop))
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .map(|raw| (path.to_owned(), raw.clone()))
+        .collect()
+}
+
+fn load_items(loader: &mut Loader<'_>, entries: &mut Vec<Entry>) -> Result<(), FilesError> {
+    let base_path = "items-base.json";
+    let base_file = loader.json(base_path)?;
+    let items_path = "items.json";
+    let items_file = loader.json(items_path)?;
+    let variants_path = "magicvariants.json";
+    let variants_file = loader.json(variants_path)?;
+
+    for (_, template) in list_of(base_file.as_ref(), base_path, "itemEntry") {
+        if let Some(key) = name_source_key(&template) {
+            loader.item_templates.insert(key, template);
+        }
+    }
+    let bases = list_of(base_file.as_ref(), base_path, "baseitem");
+    let items = list_of(items_file.as_ref(), items_path, "item");
+    let base_raws: Vec<Value> = bases.iter().map(|(_, v)| v.clone()).collect();
+    let item_details = |data: &Value| Details::Item(items::details(data));
+
+    // Named items first, so a hand-written "+1 Longsword" wins over a generated one.
+    push_list(
+        loader,
+        entries,
+        EntryKind::Item,
+        &items,
+        &base_raws,
+        name_source_key,
+        item_details,
+    );
+    push_list(
+        loader,
+        entries,
+        EntryKind::Item,
+        &bases,
+        &[],
+        name_source_key,
+        item_details,
+    );
+    let groups = list_of(items_file.as_ref(), items_path, "itemGroup");
+    push_list(
+        loader,
+        entries,
+        EntryKind::ItemGroup,
+        &groups,
+        &[],
+        name_source_key,
+        item_details,
+    );
+
+    // Glossaries: properties (Versatile), types (Martial Weapon), weapon masteries (Sap).
+    let mut properties = list_of(base_file.as_ref(), base_path, "itemProperty");
+    for (_, raw) in &mut properties {
+        if raw.get("name").is_none() {
+            let name = raw
+                .pointer("/entries/0/name")
+                .or_else(|| raw.get("abbreviation"))
+                .cloned();
+            if let (Some(name), Some(object)) = (name, raw.as_object_mut()) {
+                object.insert("name".into(), name);
+            }
+        }
+    }
+    push_list(
+        loader,
+        entries,
+        EntryKind::ItemProperty,
+        &properties,
+        &[],
+        item_property_key,
+        |_| Details::None,
+    );
+    let types = list_of(base_file.as_ref(), base_path, "itemType");
+    push_list(
+        loader,
+        entries,
+        EntryKind::ItemType,
+        &types,
+        &[],
+        item_property_key,
+        |_| Details::None,
+    );
+    let masteries = list_of(base_file.as_ref(), base_path, "itemMastery");
+    push_list(
+        loader,
+        entries,
+        EntryKind::ItemMastery,
+        &masteries,
+        &[],
+        name_source_key,
+        |_| Details::None,
+    );
+
+    // Generic magic variants keep their source in `inherits`; resolve their `_copy`s,
+    // fill them in, then build every specific item from the mundane base items.
+    let mut variants = list_of(variants_file.as_ref(), variants_path, "magicvariant");
+    for (_, raw) in &mut variants {
+        if raw.get("source").is_none()
+            && let Some(source) = raw.pointer("/inherits/source").cloned()
+            && let Some(object) = raw.as_object_mut()
+        {
+            object.insert("source".into(), source);
+        }
+    }
+    let raws: Vec<Value> = variants.iter().map(|(_, v)| v.clone()).collect();
+    let mut resolver = copy::Resolver::with_key(&raws, &[], &[], items::variant_key);
+    let mut finished = Vec::new();
+    for (index, (file, raw)) in variants.iter().enumerate() {
+        let resolved = resolver.resolve(index).map(|mut v| {
+            items::finish_generic_variant(&mut v);
+            v
+        });
+        if let Ok(v) = &resolved {
+            finished.push(v.clone());
+        }
+        push_entry(
+            loader,
+            entries,
+            EntryKind::MagicVariant,
+            file,
+            raw,
+            resolved,
+            name_source_key,
+            item_details,
+        );
+    }
+    drop(resolver);
+    let base_resolved: Vec<Value> = entries
+        .iter()
+        .filter(|e| e.kind == EntryKind::Item)
+        .filter(|e| {
+            bases
+                .iter()
+                .any(|(_, b)| name_source_key(b).as_deref() == Some(e.key.as_str()))
+        })
+        .map(|e| e.data.clone())
+        .collect();
+    let existing: HashSet<String> = entries
+        .iter()
+        .filter(|e| e.kind == EntryKind::Item)
+        .map(|e| e.key.clone())
+        .collect();
+    for item in items::specific_variants(&base_resolved, &finished) {
+        if name_source_key(&item).is_some_and(|k| existing.contains(&k)) {
+            continue;
+        }
+        push_entry(
+            loader,
+            entries,
+            EntryKind::Item,
+            variants_path,
+            &item,
+            Ok(item.clone()),
+            name_source_key,
+            item_details,
+        );
+    }
+    Ok(())
+}
+
+fn load_classes(loader: &mut Loader<'_>, entries: &mut Vec<Entry>) -> Result<(), FilesError> {
+    let files = loader.indexed_files("class")?;
+    let mut lists: [Vec<(String, Value)>; 4] = Default::default();
+    for path in &files {
+        let Some(file) = loader.json(path)? else {
+            loader.warn(path, None, "listed in index.json but missing");
+            continue;
+        };
+        for (list, prop) in
+            lists
+                .iter_mut()
+                .zip(["class", "subclass", "classFeature", "subclassFeature"])
+        {
+            list.extend(list_of(Some(&file), path, prop));
+        }
+    }
+    let [class_list, subclasses, features, subclass_features] = lists;
+    push_list(
+        loader,
+        entries,
+        EntryKind::Class,
+        &class_list,
+        &[],
+        name_source_key,
+        |_| Details::None,
+    );
+    push_list(
+        loader,
+        entries,
+        EntryKind::Subclass,
+        &subclasses,
+        &[],
+        classes::subclass_key,
+        |d| Details::ClassRef(classes::class_ref(d, true)),
+    );
+    push_list(
+        loader,
+        entries,
+        EntryKind::ClassFeature,
+        &features,
+        &[],
+        classes::class_feature_key,
+        |d| Details::ClassRef(classes::class_ref(d, false)),
+    );
+    push_list(
+        loader,
+        entries,
+        EntryKind::SubclassFeature,
+        &subclass_features,
+        &[],
+        classes::subclass_feature_key,
+        |d| Details::ClassRef(classes::class_ref(d, false)),
+    );
+    Ok(())
+}
+
+fn load_races(loader: &mut Loader<'_>, entries: &mut Vec<Entry>) -> Result<(), FilesError> {
+    let path = "races.json";
+    let Some(file) = loader.json(path)? else {
+        return Ok(());
+    };
+    let race_list = list_of(Some(&file), path, "race");
+    let subrace_list = list_of(Some(&file), path, "subrace");
+
+    let resolve_all = |list: &[(String, Value)], key: KeyFn| -> Vec<Result<Value, String>> {
+        let raws: Vec<Value> = list.iter().map(|(_, v)| v.clone()).collect();
+        let mut resolver = copy::Resolver::with_key(&raws, &[], &[], key);
+        (0..raws.len()).map(|i| resolver.resolve(i)).collect()
+    };
+    let races = resolve_all(&race_list, name_source_key);
+    let subraces = resolve_all(&subrace_list, subrace_key);
+
+    for ((_, raw), race) in race_list.iter().zip(races) {
+        let race = match race {
+            Ok(race) => race,
+            Err(why) => {
+                push_entry(
+                    loader,
+                    entries,
+                    EntryKind::Race,
+                    path,
+                    raw,
+                    Err(why),
+                    name_source_key,
+                    |_| Details::None,
+                );
+                continue;
+            }
+        };
+        let (Some(name), Some(source)) = (field(&race, "name"), field(&race, "source")) else {
+            push_entry(
+                loader,
+                entries,
+                EntryKind::Race,
+                path,
+                raw,
+                Ok(race.clone()),
+                name_source_key,
+                |_| Details::None,
+            );
+            continue;
+        };
+        // A subrace's parent can come from its own `_copy` (Amonkhet copies the Variant
+        // Human), so match on the resolved subrace.
+        let mine: Vec<&Value> = subraces
+            .iter()
+            .filter_map(|sub| sub.as_ref().ok())
+            .filter(|sub| is_child(sub, name, source))
+            .collect();
+        if mine.is_empty() {
+            push_entry(
+                loader,
+                entries,
+                EntryKind::Race,
+                path,
+                raw,
+                Ok(race.clone()),
+                name_source_key,
+                |_| Details::None,
+            );
+            continue;
+        }
+        // The parent race itself, listing its subraces; "(Base)" when an unnamed subrace
+        // takes the plain name.
+        let mut base = race.clone();
+        if let Some(object) = base.as_object_mut() {
+            if mine.iter().any(|s| s.get("name").is_none()) {
+                object.insert("name".into(), Value::String(format!("{name} (Base)")));
+            }
+            let names: Vec<Value> = mine
+                .iter()
+                .map(|s| Value::String(races::subrace_name(name, field(s, "name"))))
+                .collect();
+            object.insert("subraceNames".into(), Value::Array(names));
+        }
+        push_entry(
+            loader,
+            entries,
+            EntryKind::Race,
+            path,
+            &base,
+            Ok(base.clone()),
+            name_source_key,
+            |_| Details::None,
+        );
+        for sub in mine {
+            let merged = races::merge_subrace(&race, sub).map_err(|why| {
+                format!(
+                    "subrace {}: {why}",
+                    field(sub, "name").unwrap_or("(unnamed)")
+                )
+            });
+            let label = match &merged {
+                Ok(m) => m.clone(),
+                Err(_) => race.clone(),
+            };
+            push_entry(
+                loader,
+                entries,
+                EntryKind::Race,
+                path,
+                &label,
+                merged,
+                name_source_key,
+                |_| Details::None,
+            );
+        }
+    }
+    // Subraces that failed, or whose parent race isn't in the data.
+    for ((_, sub_raw), sub) in subrace_list.iter().zip(&subraces) {
+        let why = match sub {
+            Err(why) => why.clone(),
+            Ok(sub) => {
+                let has_parent = race_list.iter().any(|(_, r)| {
+                    field(r, "name")
+                        .zip(field(r, "source"))
+                        .is_some_and(|(n, s)| is_child(sub, n, s))
+                });
+                if has_parent {
+                    continue;
+                }
+                "parent race not found".to_owned()
+            }
+        };
+        loader.warn(
+            path,
+            Some(format!(
+                "{}|{}",
+                field(sub_raw, "name").unwrap_or("(unnamed)"),
+                field(sub_raw, "raceName").unwrap_or("?")
+            )),
+            format!("subrace skipped: {why}"),
+        );
+    }
+    Ok(())
+}
+
+fn is_child(subrace: &Value, race_name: &str, race_source: &str) -> bool {
+    field(subrace, "raceName").is_some_and(|n| n.eq_ignore_ascii_case(race_name))
+        && field(subrace, "raceSource").is_some_and(|s| s.eq_ignore_ascii_case(race_source))
+}
+
+/// Why a file nobody read was skipped.
+fn skip_reason(path: &str) -> SkipReason {
+    let file = path.rsplit('/').next().unwrap_or(path);
+    if file.starts_with("fluff-") {
+        SkipReason::Lore
+    } else if file.starts_with("foundry") {
+        SkipReason::Automation
+    } else if path.starts_with("book/") || path.starts_with("adventure/") {
+        SkipReason::BookText
+    } else if SITE_TOOL_FILES.contains(&path)
+        || path.starts_with("generated/")
+        || !file.ends_with(".json")
+        || file == "sources.json"
+    {
+        SkipReason::SiteTool
+    } else {
+        SkipReason::Unknown
+    }
+}
+
+fn skipped_files(loader: &mut Loader<'_>) -> Result<Vec<Skipped>, FilesError> {
+    let mut all = loader.files.list()?;
+    all.sort();
+    let mut skipped = Vec::new();
+    for path in all {
+        if loader.read.contains(&path) {
+            continue;
+        }
+        let reason = skip_reason(&path);
+        if reason == SkipReason::Unknown {
+            loader.warn(&path, None, "file not recognized; nothing imported from it");
+        }
+        skipped.push(Skipped { path, reason });
+    }
+    Ok(skipped)
+}
+
+#[allow(clippy::too_many_arguments)]
 fn push_entry(
     loader: &mut Loader<'_>,
     entries: &mut Vec<Entry>,
@@ -287,7 +960,8 @@ fn push_entry(
     file: &str,
     raw: &Value,
     resolved: Result<Value, String>,
-    details: impl FnOnce(&Value) -> Details,
+    key: KeyFn,
+    details: impl Fn(&Value) -> Details + Copy,
 ) {
     let name = raw.get("name").and_then(Value::as_str);
     let source = raw.get("source").and_then(Value::as_str);
@@ -307,6 +981,44 @@ fn push_entry(
             return;
         }
     };
+    let Some(entry_key) = key(&data) else {
+        loader.warn(
+            file,
+            Some(label.clone()),
+            format!("{} without its identifying fields, skipped", kind.as_str()),
+        );
+        return;
+    };
+    let mut data = data;
+    if matches!(kind, EntryKind::Item | EntryKind::MagicVariant)
+        && !loader.item_templates.is_empty()
+    {
+        items::apply_item_templates(&mut data, &loader.item_templates);
+    }
+
+    // Versions become entries of their own; the parent lists their names.
+    let is_monster = kind == EntryKind::Monster;
+    let preserve: &[&str] = if is_monster {
+        copy::PRESERVE_MONSTER
+    } else {
+        &[]
+    };
+    let templates: &[Value] = match kind {
+        EntryKind::Monster => &loader.monster_templates,
+        EntryKind::LegendaryGroup => &loader.legendary_templates,
+        _ => &[],
+    };
+    let versions = versions::expand(&data, templates, preserve, is_monster);
+    if !versions.is_empty()
+        && let Some(object) = data.as_object_mut()
+    {
+        object.shift_remove("_versions");
+        let names: Vec<Value> = versions
+            .iter()
+            .filter_map(|v| v.as_ref().ok()?.get("name").cloned())
+            .collect();
+        object.insert("versionNames".into(), Value::Array(names));
+    }
     let mut texts = Vec::new();
     for prop in TEXT_PROPS {
         if let Some(value) = data.get(*prop) {
@@ -320,7 +1032,12 @@ fn push_entry(
         .join(" ");
     entries.push(Entry {
         kind,
-        name: name.to_owned(),
+        key: entry_key,
+        name: data
+            .get("name")
+            .and_then(Value::as_str)
+            .unwrap_or(name)
+            .to_owned(),
         source: source.to_owned(),
         page: data.get("page").and_then(Value::as_i64),
         original: (raw != &data).then(|| raw.clone()),
@@ -328,6 +1045,12 @@ fn push_entry(
         search_text,
         data,
     });
+    for version in versions {
+        match version {
+            Ok(v) => push_entry(loader, entries, kind, file, &v, Ok(v.clone()), key, details),
+            Err(why) => loader.warn(file, Some(label.clone()), why),
+        }
+    }
 }
 
 #[cfg(test)]
@@ -341,6 +1064,10 @@ mod tests {
     impl DataFiles for Files {
         fn read(&self, path: &str) -> Result<Option<Vec<u8>>, FilesError> {
             Ok(self.0.get(path).map(|text| text.clone().into_bytes()))
+        }
+
+        fn list(&self) -> Result<Vec<String>, FilesError> {
+            Ok(self.0.keys().map(|k| k.to_string()).collect())
         }
     }
 
@@ -374,6 +1101,158 @@ mod tests {
         Files(files)
     }
 
+    /// The sample plus one of each newer kind, and files that should be skipped.
+    fn full_sample() -> Files {
+        let mut files = sample().0;
+        files.insert("class/index.json", r#"{"bard": "class-bard.json"}"#.into());
+        files.insert("class/class-bard.json", r#"{
+            "class": [{"name": "Bard", "source": "TST", "hd": {"number": 1, "faces": 8}}],
+            "subclass": [{"name": "College of Tests", "shortName": "Tests", "source": "TST", "className": "Bard", "classSource": "TST"}],
+            "classFeature": [
+                {"name": "Jack of All Trades", "source": "TST", "className": "Bard", "classSource": "TST", "level": 2, "entries": ["Add half your proficiency bonus."]},
+                {"name": "Ability Score Improvement", "source": "TST", "className": "Bard", "classSource": "TST", "level": 4, "entries": ["+2"]},
+                {"name": "Ability Score Improvement", "source": "TST", "className": "Bard", "classSource": "TST", "level": 8, "entries": ["+2"]}
+            ],
+            "subclassFeature": [{"name": "Testing Words", "source": "TST", "className": "Bard", "classSource": "TST",
+                "subclassShortName": "Tests", "subclassSource": "TST", "level": 3, "entries": ["Words."]}]
+        }"#.into());
+        files.insert("items-base.json", r#"{
+            "baseitem": [{"name": "Test Sword", "source": "TST", "edition": "classic", "type": "M", "rarity": "none",
+                "weight": 3, "value": 1500, "dmg1": "1d8", "dmgType": "S", "weapon": true}],
+            "itemProperty": [{"abbreviation": "V", "source": "TST", "entries": [{"name": "Versatile", "entries": ["Two hands."]}]}]
+        }"#.into());
+        files.insert("items.json", r#"{"item": [{"name": "Cloak of Testing", "source": "TST", "rarity": "uncommon",
+            "reqAttune": true, "wondrous": true, "bonusAc": "+1", "entries": ["+1 to AC."]}], "itemGroup": []}"#.into());
+        files.insert("magicvariants.json", r#"{"magicvariant": [{"name": "+1 Weapon", "edition": "classic", "type": "GV|TST",
+            "requires": [{"weapon": true}], "inherits": {"namePrefix": "+1 ", "source": "TST", "rarity": "uncommon",
+            "bonusWeapon": "+1", "entries": ["A {=bonusWeapon} {=baseName/l}."]}}]}"#.into());
+        files.insert("races.json", r#"{
+            "race": [{"name": "Testfolk", "source": "TST", "ability": [{"dex": 2}], "entries": [{"name": "Speed", "entries": ["30 ft."]}]},
+                     {"name": "Loner", "source": "TST", "entries": ["Alone."]}],
+            "subrace": [{"name": "Tall", "source": "TST", "raceName": "Testfolk", "raceSource": "TST", "ability": [{"str": 1}]}]
+        }"#.into());
+        files.insert("feats.json", r#"{"feat": [
+            {"name": "Test Caster", "source": "TST", "ability": [{"con": 1}], "entries": ["Concentration."]},
+            {"name": "Test Initiate", "source": "TST", "entries": [{"name": "Cantrips", "entries": ["Any list."]}],
+             "_versions": [{"name": "Test Initiate; Cleric", "source": "TST",
+                "_mod": {"entries": {"mode": "replaceArr", "replace": "Cantrips", "items": {"name": "Cantrips", "entries": ["Cleric list."]}}}}]}
+        ]}"#.into());
+        files.insert("generated/gendata-tables.json", r#"{"table": [{"name": "Test Loot", "source": "TST", "rows": [["1", "A coin"]]}], "tableGroup": []}"#.into());
+        files.insert("fluff-feats.json", "{}".into());
+        files.insert("foundry-feats.json", "{}".into());
+        files.insert("book/book-tst.json", "{}".into());
+        files.insert("changelog.json", "[]".into());
+        files.insert("brand-new-content.json", "{}".into());
+        Files(files)
+    }
+
+    fn find<'c>(catalog: &'c Catalog, kind: EntryKind, name: &str) -> Vec<&'c Entry> {
+        catalog
+            .entries
+            .iter()
+            .filter(|e| e.kind == kind && e.name == name)
+            .collect()
+    }
+
+    #[test]
+    fn loads_classes_items_races_and_feats() {
+        let catalog = load(&full_sample()).unwrap();
+
+        // Feature names repeat across levels; both survive with their own keys.
+        let asi = find(
+            &catalog,
+            EntryKind::ClassFeature,
+            "Ability Score Improvement",
+        );
+        assert_eq!(asi.len(), 2);
+        let jack = find(&catalog, EntryKind::ClassFeature, "Jack of All Trades");
+        assert_eq!(jack[0].key, "jack of all trades|bard|tst|2|tst");
+        match &jack[0].details {
+            Details::ClassRef(r) => assert_eq!((r.class_name.as_str(), r.level), ("Bard", Some(2))),
+            other => panic!("{other:?}"),
+        }
+        assert_eq!(
+            find(&catalog, EntryKind::Subclass, "College of Tests")[0].key,
+            "tests|bard|tst|tst"
+        );
+        assert_eq!(
+            find(&catalog, EntryKind::SubclassFeature, "Testing Words").len(),
+            1
+        );
+        assert_eq!(find(&catalog, EntryKind::Class, "Bard").len(), 1);
+
+        // Items: mundane, named magic, and the generated "+1 Test Sword".
+        let plus_one = find(&catalog, EntryKind::Item, "+1 Test Sword");
+        assert_eq!(plus_one.len(), 1, "generated from the magic variant");
+        assert_eq!(plus_one[0].data["dmg1"], "1d8");
+        assert_eq!(plus_one[0].data["entries"][0], "A +1 test sword.");
+        match &find(&catalog, EntryKind::Item, "Test Sword")[0].details {
+            Details::Item(d) => assert_eq!((d.value_cp, d.weapon), (Some(1500), true)),
+            other => panic!("{other:?}"),
+        }
+        assert_eq!(find(&catalog, EntryKind::Item, "Cloak of Testing").len(), 1);
+        assert_eq!(
+            find(&catalog, EntryKind::MagicVariant, "+1 Weapon").len(),
+            1
+        );
+        assert_eq!(
+            find(&catalog, EntryKind::ItemProperty, "Versatile").len(),
+            1
+        );
+
+        // Races: the parent, its merged subrace, and a race without subraces.
+        let tall = find(&catalog, EntryKind::Race, "Testfolk (Tall)");
+        assert_eq!(
+            tall[0].data["ability"],
+            serde_json::json!([{"dex": 2, "str": 1}])
+        );
+        assert_eq!(find(&catalog, EntryKind::Race, "Testfolk").len(), 1);
+        assert_eq!(find(&catalog, EntryKind::Race, "Loner").len(), 1);
+
+        assert_eq!(
+            find(&catalog, EntryKind::Feat, "Test Caster")[0].data["ability"][0]["con"],
+            1
+        );
+
+        // Versions are entries of their own; the parent lists them.
+        let cleric = find(&catalog, EntryKind::Feat, "Test Initiate; Cleric");
+        assert_eq!(cleric[0].data["entries"][0]["entries"][0], "Cleric list.");
+        let parent = find(&catalog, EntryKind::Feat, "Test Initiate");
+        assert_eq!(
+            parent[0].data["versionNames"],
+            serde_json::json!(["Test Initiate; Cleric"])
+        );
+        assert!(parent[0].data.get("_versions").is_none());
+
+        // Tables from book text.
+        assert_eq!(find(&catalog, EntryKind::Table, "Test Loot").len(), 1);
+
+        // Unused files are reported, each with why; unknown ones also warn.
+        let reasons: Vec<(&str, SkipReason)> = catalog
+            .skipped
+            .iter()
+            .map(|s| (s.path.as_str(), s.reason))
+            .collect();
+        assert_eq!(
+            reasons,
+            [
+                ("book/book-tst.json", SkipReason::BookText),
+                ("brand-new-content.json", SkipReason::Unknown),
+                ("changelog.json", SkipReason::SiteTool),
+                ("fluff-feats.json", SkipReason::Lore),
+                ("foundry-feats.json", SkipReason::Automation),
+            ]
+        );
+        assert!(
+            catalog
+                .warnings
+                .iter()
+                .any(|w| w.file == "brand-new-content.json"),
+            "{:?}",
+            catalog.warnings
+        );
+    }
+
     #[test]
     fn loads_a_small_folder() {
         let catalog = load(&sample()).unwrap();
@@ -393,7 +1272,7 @@ mod tests {
         );
 
         let boss = &catalog.entries[1];
-        assert_eq!(boss.key(), "brute boss|hb");
+        assert_eq!(boss.key, "brute boss|hb");
         assert!(boss.original.is_some(), "copies keep their original");
         assert!(catalog.entries[0].original.is_none(), "plain entries don't");
         match &boss.details {
@@ -415,7 +1294,8 @@ mod tests {
             .map(|s| (s.id.as_str(), s.name.as_str()))
             .collect();
         assert_eq!(source_ids, [("HB", "HB"), ("TST", "Test Book")]);
-        assert_eq!(catalog.warnings.len(), 2, "{:?}", catalog.warnings); // no source; broken copy
+        // No source; broken copy; no class folder in this small sample.
+        assert_eq!(catalog.warnings.len(), 3, "{:?}", catalog.warnings);
     }
 
     #[test]

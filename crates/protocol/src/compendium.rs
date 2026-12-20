@@ -70,6 +70,18 @@ pub struct ImportJob {
     pub entries_stored: u64,
     /// Entries skipped or partly understood (details are in the server log).
     pub warnings: u32,
+    /// Files in the upload no entry came from: lore, other VTTs' automation, book text and
+    /// 5etools' site tools (counted per reason in the server log).
+    #[serde(default)]
+    pub skipped_files: u32,
+    /// Of `skipped_files`, those the importer doesn't recognize at all. Non-zero means the
+    /// upload may hold content this server version can't read yet.
+    #[serde(default)]
+    pub unrecognized_files: u32,
+    /// Sources (counted in `sources_done`) left untouched because they were already stored
+    /// with the same content: re-importing the same data writes nothing.
+    #[serde(default)]
+    pub sources_unchanged: u32,
     /// Set when `state` is `failed`. Codes: `not_5etools`, `invalid_zip`, `internal`.
     pub error: Option<ErrorBody>,
 }
@@ -123,6 +135,9 @@ mod tests {
             current_source: Some("MM".into()),
             entries_stored: 450,
             warnings: 0,
+            skipped_files: 12,
+            unrecognized_files: 0,
+            sources_unchanged: 0,
             error: None,
         };
         let value = serde_json::to_value(&job)?;

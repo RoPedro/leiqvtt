@@ -225,6 +225,11 @@ impl DataFiles for Dir {
             Err(e) => Err(FilesError(e.to_string())),
         }
     }
+
+    /// Only monsters matter here, so no skipped-files report.
+    fn list(&self) -> Result<Vec<String>, FilesError> {
+        Ok(Vec::new())
+    }
 }
 
 /// `LEIQVTT_5ETOOLS_DATA=/path/to/5etools/data cargo test -p leiqvtt-dnd5e -- --nocapture`
@@ -249,7 +254,7 @@ fn real_bestiary() {
                 conversion
                     .warnings
                     .iter()
-                    .map(|w| format!("{}: {w}", entry.key())),
+                    .map(|w| format!("{}: {w}", entry.key)),
             );
         }
         derive(&conversion.creature, &Overrides::default());
@@ -272,7 +277,7 @@ fn real_bestiary() {
     }
 
     // The reference NPC sheet: the 2024 Lich.
-    let entry = monsters.iter().find(|e| e.key() == "lich|xmm").unwrap();
+    let entry = monsters.iter().find(|e| e.key == "lich|xmm").unwrap();
     let lich = fivetools::monster(&entry.data).unwrap().creature;
     let d = derive(&lich, &Overrides::default());
     assert_eq!(d.armor_class.unwrap().value, 20);
