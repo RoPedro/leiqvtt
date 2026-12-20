@@ -320,5 +320,16 @@
   "compendium_class_proficiency_bonus": "Proficiency bonus",
   "compendium_class_features": "Features",
   "compendium_class_subclasses": "Subclasses",
-  "compendium_gained_at": "Gained at:"
+  "compendium_gained_at": "Gained at:",
+  "compendium_item_kind": "Type",
+  "compendium_item_cost": "Cost",
+  "compendium_item_weight": "Weight",
+  "compendium_item_damage": "Damage",
+  "compendium_item_range": "Range",
+  "compendium_item_properties": "Properties",
+  "compendium_item_mastery": "Mastery",
+  "compendium_item_ac": "Armor Class",
+  "compendium_item_bonus": "Bonus",
+  "compendium_item_strength": "Strength",
+  "compendium_item_stealth": "Stealth"
 }

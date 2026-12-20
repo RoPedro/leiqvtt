@@ -4,6 +4,7 @@ import { createEffect, createMemo, createSignal, For, Match, Show, Switch } from
 import { api } from "../api";
 import { allEditionsChoice } from "../compendium";
 import { ClassView, SubclassView } from "../compendiumClass";
+import { ItemFacts } from "../compendiumItem";
 import { EntryBlock, type EntryLink, IncludedContext } from "../compendiumText";
 import { findGame } from "../games";
 import { m } from "../paraglide/messages.js";
@@ -267,6 +268,10 @@ export function CompendiumTab(props: { gameId?: string | undefined; role: Role }
                       find={findIncluded(entry())}
                       onLink={(link) => void open(link)}
                     />
+                  </Match>
+                  <Match when={entry().kind === "item"}>
+                    <ItemFacts data={entry().data} onLink={(link) => void open(link)} />
+                    <EntrySections data={entry().data} onLink={(link) => void open(link)} />
                   </Match>
                   <Match when={entry().kind === "subclass"}>
                     <SubclassView

@@ -48,6 +48,7 @@ const LINK_TAGS: Record<string, [string, string]> = {
   deck: ["deck", "dmg"],
   facility: ["facility", "xdmg"],
   itemMastery: ["item_mastery", "xphb"],
+  itemProperty: ["item_property", "phb"],
   legroup: ["legendary_group", "mm"],
 };
 
@@ -547,6 +548,7 @@ function EntryInline(props: { entry: Json; onLink: (link: EntryLink) => void }) 
 
 function cellText(cell: Json): Json {
   if (!isRecord(cell)) return cell;
+  if (cell.type === "cell" && cell.entry !== undefined) return cell.entry;
   if (cell.type === "cell" && isRecord(cell.roll)) {
     const roll = cell.roll;
     if (roll.exact !== undefined) return String(roll.exact);
@@ -581,7 +583,11 @@ function EntryTable(props: { table: Record<string, Json>; onLink: (link: EntryLi
               <tr>
                 <For each={asArray(isRecord(row) ? row.row : row)}>
                   {(cell) => (
-                    <td>
+                    <td
+                      colspan={
+                        isRecord(cell) && typeof cell.width === "number" ? cell.width : undefined
+                      }
+                    >
                       <EntryInline entry={cellText(cell)} onLink={props.onLink} />
                     </td>
                   )}

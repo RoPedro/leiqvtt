@@ -320,5 +320,16 @@
   "compendium_class_proficiency_bonus": "Bônus de proficiência",
   "compendium_class_features": "Características",
   "compendium_class_subclasses": "Subclasses",
-  "compendium_gained_at": "Obtida em:"
+  "compendium_gained_at": "Obtida em:",
+  "compendium_item_kind": "Tipo",
+  "compendium_item_cost": "Preço",
+  "compendium_item_weight": "Peso",
+  "compendium_item_damage": "Dano",
+  "compendium_item_range": "Alcance",
+  "compendium_item_properties": "Propriedades",
+  "compendium_item_mastery": "Maestria",
+  "compendium_item_ac": "Classe de Armadura",
+  "compendium_item_bonus": "Bônus",
+  "compendium_item_strength": "Força mínima",
+  "compendium_item_stealth": "Furtividade"
 }

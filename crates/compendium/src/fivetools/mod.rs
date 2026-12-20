@@ -17,6 +17,7 @@ mod items;
 mod json;
 mod races;
 mod shared;
+mod table_links;
 mod variables;
 mod versions;
 
@@ -488,6 +489,14 @@ pub fn load(files: &dyn DataFiles) -> Result<Catalog, LoadError> {
         .map(|(id, meta)| (id.clone(), meta.published.clone()))
         .collect();
     shared::merge_repeated_features(&mut unique, |entry| {
+        let published = published
+            .get(&entry.source.to_lowercase())
+            .and_then(Option::as_deref);
+        crate::visibility::entry_edition(&entry.data)
+            .or_else(|| crate::visibility::source_edition(&entry.source, published))
+            == Some(crate::visibility::Edition::Dnd2024)
+    });
+    table_links::link_items(&mut unique, |entry| {
         let published = published
             .get(&entry.source.to_lowercase())
             .and_then(Option::as_deref);
