@@ -255,6 +255,56 @@ website. leiqvtt contains only the code that reads this format, never the data.
 - **Not yet:** lore (fluff), full book text, and any **automation** of features
   (only data; rules in code come with sheets).
 
+### Compendium visibility (decided and built, 2026-12-20)
+
+leiqvtt focuses on plain D&D 5e. What each person sees in a game's compendium:
+
+- **Edition:** by default only content usable with the game's rules edition. A 2014 game
+  hides sources published since the 2024 Player's Handbook (2024-09-17); a 2024 game hides
+  the 2014 books the 2024 ones replaced (PHB, DMG, MM, Screen, EEPC, VGM, MTF). Books that
+  work with both (Xanathar's, Tasha's, adventures, undated homebrew) show in either. An
+  entry's own `edition` field (`classic` / `one`) wins over its source's.
+- **"Show all editions"** (Settings, everyone, off by default) only changes the person's
+  own compendium; it's saved in their browser. The GM's **"Show all editions to
+  everyone"** (Settings → Compêndio, off by default) turns it on for the whole game.
+- **Unearthed Arcana** (`UA…`/`XUA…` sources) and **other franchises** (Universes Beyond:
+  World of Warcraft, Icecrown Citadel, the WoW screen) each have a GM switch in Settings →
+  Compêndio, off by default, applying to every player. Once switched on they show in
+  any edition: turning them on is asking for them.
+- **Monsters** (and legendary groups) are for the GM; the GM can let players see them
+  (Settings → Jogadores, off by default). Hidden content is neither listed nor readable,
+  on the server.
+- The lists follow 5etools' own `SourceUtil` (`crates/compendium/src/visibility.rs`).
+
+**Built:** `GET /api/v1/campaigns/{id}/compendium` (search or list by name, kind filter,
+pages of up to 100) and `GET /api/v1/campaigns/{id}/compendium/{kind}/{key}`, for the
+admin and the game's players; four new game settings (migration 0010); the Compendium tab
+(search, kind filter, entry reader with clickable `{@…}` links and a Back stack).
+
+**Not yet:** sheets reading the compendium (adding an entry to a sheet), item and spell
+detail headers (level, school, rarity…) above the text, images.
+
+### Automation decisions (2026-12-20)
+
+Answers to the open questions about automating sheets; the rest kept their proposed
+defaults.
+
+- **What first:** conditions, then the 2014 PHB classes and subclasses, feats, races and
+  SRD items.
+- **Hand-written rules** live in the repo, one per entry keyed by `name|source`, holding
+  only mechanics, never book text. The `foundry-*.json` files are a source too; a
+  hand-written rule wins.
+- **Situational effects** (War Caster on concentration saves, advantage against being
+  frightened) show a reminder on the roll with a one-click "roll with advantage", never
+  applied silently. Each reminder can be turned off on the sheet ("Disable War Caster
+  reminder"), off by default.
+- **Concentration** is its own roll, offered when a concentrating character takes damage
+  (DC 10 or half the damage); War Caster applies there automatically.
+- **Toggled features** (Rage) are on/off switches on the sheet that apply their effects
+  and count uses.
+- **Features nobody automated** just show their text: no "not automated" badge.
+- **Magic item prices:** the data's value when present, else the rarity; never a guess.
+
 ### Status (phase 1, 2026-12-17)
 
 - **`crates/compendium`** (pure, no I/O): `fivetools::load(&dyn DataFiles)` returns a

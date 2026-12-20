@@ -9,4 +9,4 @@ export type UpdateCampaignRequest = { name?: string, description?: string, rules
 /**
  * One of [`TEMPORARY_REVEAL_SECONDS`], else `campaign_reveal_seconds_invalid` (422).
  */
-temporary_reveal_seconds?: number, };
+temporary_reveal_seconds?: number, compendium_all_editions?: boolean, compendium_show_playtest?: boolean, compendium_show_universes_beyond?: boolean, players_can_see_monsters?: boolean, };

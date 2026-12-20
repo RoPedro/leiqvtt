@@ -9,6 +9,7 @@
 
 pub mod fivetools;
 mod tags;
+pub mod visibility;
 
 pub use tags::{Token, strip_tags, tokenize};
 

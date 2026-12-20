@@ -13,6 +13,9 @@ export type { ChatBody } from "./generated/ChatBody";
 export type { ChatEntry } from "./generated/ChatEntry";
 export type { ChatHistory } from "./generated/ChatHistory";
 export type { ClientFrame } from "./generated/ClientFrame";
+export type { CompendiumEntry } from "./generated/CompendiumEntry";
+export type { CompendiumEntrySummary } from "./generated/CompendiumEntrySummary";
+export type { CompendiumSearch } from "./generated/CompendiumSearch";
 export type { CompendiumSource } from "./generated/CompendiumSource";
 export type { CompendiumSourceList } from "./generated/CompendiumSourceList";
 export type { CreateCampaignRequest } from "./generated/CreateCampaignRequest";
@@ -62,6 +65,8 @@ import type { Campaign } from "./generated/Campaign";
 import type { CampaignList } from "./generated/CampaignList";
 import type { ChatEntry } from "./generated/ChatEntry";
 import type { ChatHistory } from "./generated/ChatHistory";
+import type { CompendiumEntry } from "./generated/CompendiumEntry";
+import type { CompendiumSearch } from "./generated/CompendiumSearch";
 import type { CompendiumSourceList } from "./generated/CompendiumSourceList";
 import type { CreateCampaignRequest } from "./generated/CreateCampaignRequest";
 import type { CreateDocumentRequest } from "./generated/CreateDocumentRequest";
@@ -106,6 +111,18 @@ export interface ApiClientOptions {
   baseUrl?: string;
   /** Bearer session token, once logged in. */
   token?: string;
+}
+
+/** Filters for `ApiClient.compendiumSearch`. */
+export interface CompendiumQuery {
+  /** Searches names and text; without it, entries are listed by name. */
+  q?: string;
+  /** Kind codes (`spell`, `item`, …); empty for all. */
+  kinds?: string[];
+  /** The viewer's own "show all editions" choice. */
+  allEditions?: boolean;
+  offset?: number;
+  limit?: number;
 }
 
 export class ApiClient {
@@ -333,6 +350,34 @@ export class ApiClient {
 
   importJob(jobId: string): Promise<ImportJob> {
     return this.request<ImportJob>("GET", `/compendium/imports/${encodeURIComponent(jobId)}`);
+  }
+
+  /** The game's compendium as this account may see it (search, or list by name). */
+  compendiumSearch(campaignId: string, query: CompendiumQuery = {}): Promise<CompendiumSearch> {
+    const params = new URLSearchParams();
+    if (query.q) params.set("q", query.q);
+    if (query.kinds?.length) params.set("kinds", query.kinds.join(","));
+    if (query.allEditions) params.set("all_editions", "true");
+    if (query.offset) params.set("offset", String(query.offset));
+    if (query.limit) params.set("limit", String(query.limit));
+    const suffix = params.size > 0 ? `?${params}` : "";
+    return this.request<CompendiumSearch>(
+      "GET",
+      `/campaigns/${encodeURIComponent(campaignId)}/compendium${suffix}`,
+    );
+  }
+
+  compendiumEntry(
+    campaignId: string,
+    kind: string,
+    key: string,
+    allEditions = false,
+  ): Promise<CompendiumEntry> {
+    const suffix = allEditions ? "?all_editions=true" : "";
+    return this.request<CompendiumEntry>(
+      "GET",
+      `/campaigns/${encodeURIComponent(campaignId)}/compendium/${encodeURIComponent(kind)}/${encodeURIComponent(key)}${suffix}`,
+    );
   }
 
   compendiumSources(): Promise<CompendiumSourceList> {

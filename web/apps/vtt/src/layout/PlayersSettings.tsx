@@ -44,6 +44,17 @@ export function PlayersSettings(props: { gameId: string }) {
               <span class="settings__hint">{m.settings_players_delete_sheets_hint()}</span>
             </span>
           </label>
+          <label class="settings__row settings__row--check">
+            <input
+              type="checkbox"
+              checked={current().players_can_see_monsters}
+              onChange={(event) => save({ players_can_see_monsters: event.currentTarget.checked })}
+            />
+            <span>
+              <span class="settings__label">{m.settings_players_see_monsters()}</span>
+              <span class="settings__hint">{m.settings_players_see_monsters_hint()}</span>
+            </span>
+          </label>
           <label class="settings__row">
             <span class="settings__label">{m.settings_players_reveal_seconds()}</span>
             <select

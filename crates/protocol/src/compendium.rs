@@ -120,10 +120,87 @@ pub struct CompendiumSource {
     pub imported_at: String,
 }
 
+/// How many entries one compendium search returns at most.
+pub const COMPENDIUM_PAGE_MAX: u32 = 100;
+
+/// `GET /api/v1/campaigns/{id}/compendium?q=&kinds=&all_editions=&offset=&limit=`: the
+/// compendium as this game shows it to the caller (docs/TODO.md §1, "Compendium
+/// visibility"). `q` searches names and text; without it, entries are listed by name.
+/// `kinds` is a comma-separated list of kind codes (`spell,feat`). `all_editions=true`
+/// is the caller's own "show all editions" choice. Content the game hides isn't listed,
+/// and reading it answers `compendium_entry_not_found` (404).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct CompendiumSearch {
+    pub entries: Vec<CompendiumEntrySummary>,
+    /// Whether more entries match after these (ask again with a larger `offset`).
+    pub more: bool,
+}
+
+/// One line of a compendium list.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct CompendiumEntrySummary {
+    /// Kind code: `spell`, `monster`, `item`, `class_feature`, …
+    pub kind: String,
+    /// Stable id within its kind, for example `fireball|phb`. Read the entry with
+    /// `GET /api/v1/campaigns/{id}/compendium/{kind}/{key}`.
+    pub key: String,
+    pub name: String,
+    /// Source code, for example `PHB`.
+    pub source: String,
+}
+
+/// `GET /api/v1/campaigns/{id}/compendium/{kind}/{key}`: one entry, as imported.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct CompendiumEntry {
+    pub kind: String,
+    pub key: String,
+    pub name: String,
+    pub source: String,
+    /// The source's full name, for example "Player's Handbook (2014)".
+    pub source_name: String,
+    pub page: Option<i32>,
+    /// The entry in 5etools' own format: text with `{@tag …}` links, and its fields.
+    #[ts(type = "Record<string, unknown>")]
+    pub data: serde_json::Value,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn compendium_entry_json_round_trip() -> Result<(), serde_json::Error> {
+        let entry = CompendiumEntry {
+            kind: "spell".into(),
+            key: "test bolt|tst".into(),
+            name: "Test Bolt".into(),
+            source: "TST".into(),
+            source_name: "Test Book".into(),
+            page: Some(12),
+            data: json!({"name": "Test Bolt", "level": 1}),
+        };
+        let value = serde_json::to_value(&entry)?;
+        assert_eq!(value["data"]["level"], 1);
+        assert_eq!(serde_json::from_value::<CompendiumEntry>(value)?, entry);
+        let search = CompendiumSearch {
+            entries: vec![CompendiumEntrySummary {
+                kind: "spell".into(),
+                key: "test bolt|tst".into(),
+                name: "Test Bolt".into(),
+                source: "TST".into(),
+            }],
+            more: false,
+        };
+        assert_eq!(
+            serde_json::from_value::<CompendiumSearch>(serde_json::to_value(&search)?)?,
+            search
+        );
+        Ok(())
+    }
 
     #[test]
     fn import_job_json_round_trip() -> Result<(), serde_json::Error> {

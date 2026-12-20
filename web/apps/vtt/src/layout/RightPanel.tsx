@@ -4,6 +4,7 @@ import { Link } from "../components/Link";
 import { m } from "../paraglide/messages.js";
 import type { Role } from "../session";
 import { ariaBool } from "./aria";
+import { CompendiumTab } from "./CompendiumTab";
 import { DocumentsTab } from "./DocumentsTab";
 import { BooksIcon, ChevronIcon, ClefIcon, FileInvoiceIcon, SettingsIcon } from "./icons";
 import { JukeboxTab } from "./JukeboxTab";
@@ -204,9 +205,7 @@ export function RightPanel(props: { role: Role; gameId?: string | undefined }) {
               <DocumentsTab gameId={props.gameId} role={props.role} />
             </Match>
             <Match when={tab() === "compendium"}>
-              <h2 class="sidebar__heading">{TABS[tab()].label()}</h2>
-              <p class="muted">{TABS[tab()].description?.()}</p>
-              <p class="placeholder">{m.panel_coming_soon()}</p>
+              <CompendiumTab gameId={props.gameId} role={props.role} />
             </Match>
           </Switch>
         </div>

@@ -330,7 +330,7 @@ pub async fn search(pool: &SqlitePool, text: &str, limit: i64) -> Result<Vec<Hit
 }
 
 /// Turns user text into a safe FTS5 query: each word quoted, the last one a prefix.
-fn fts_query(text: &str) -> Option<String> {
+pub(crate) fn fts_query(text: &str) -> Option<String> {
     let words: Vec<String> = text
         .split_whitespace()
         .map(|word| format!("\"{}\"", word.replace('"', "\"\"")))

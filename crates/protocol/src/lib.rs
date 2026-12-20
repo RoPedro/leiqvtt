@@ -29,6 +29,7 @@ pub use chat::{
     SendChatRequest, ServerFrame,
 };
 pub use compendium::{
+    COMPENDIUM_PAGE_MAX, CompendiumEntry, CompendiumEntrySummary, CompendiumSearch,
     CompendiumSource, CompendiumSourceList, CreateUploadRequest, ImportJob, ImportState,
     StartImportRequest, UploadStatus,
 };
