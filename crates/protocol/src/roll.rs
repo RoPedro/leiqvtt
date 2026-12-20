@@ -71,6 +71,10 @@ pub struct RollResult {
     /// Σ (die + modifier).
     #[ts(type = "number")]
     pub total: i64,
+    /// What it was for, when rolled from a sheet.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub label: Option<crate::RollLabel>,
 }
 
 #[cfg(test)]
@@ -96,6 +100,7 @@ mod tests {
             visibility: RollVisibility::Gm,
             dice: vec![3, 6],
             total: 11,
+            label: None,
         };
         let value = serde_json::to_value(&result)?;
         assert_eq!(value["visibility"], "gm");

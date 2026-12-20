@@ -5,7 +5,8 @@
 
 use leiqvtt_model::dice::{Dice, DiceRng, Expr};
 use leiqvtt_protocol::{
-    ChatBody, ROLL_COUNT_MAX, ROLL_MODIFIER_MAX, ROLL_SIDES_MAX, RollRequest, RollResult, User,
+    ChatBody, ROLL_COUNT_MAX, ROLL_MODIFIER_MAX, ROLL_SIDES_MAX, RollLabel, RollRequest,
+    RollResult, User,
 };
 use rand::RngExt;
 use sqlx::SqlitePool;
@@ -84,6 +85,7 @@ pub fn roll_with(
         visibility: request.visibility.unwrap_or_default(),
         total: roll.total + i64::from(modifier) * i64::from(request.count),
         dice,
+        label: None,
     })
 }
 
@@ -96,8 +98,21 @@ pub async fn roll(
     roller: &User,
     request: &RollRequest,
 ) -> Result<RollResult, RollError> {
+    roll_labeled(pool, hub, campaign_id, roller, request, None).await
+}
+
+/// [`roll`], with a label saying what the roll was for (sheet rolls).
+pub async fn roll_labeled(
+    pool: &SqlitePool,
+    hub: &crate::live::Hub,
+    campaign_id: &str,
+    roller: &User,
+    request: &RollRequest,
+    label: Option<RollLabel>,
+) -> Result<RollResult, RollError> {
     campaigns::get(pool, campaign_id).await?;
-    let result = roll_with(Some(campaign_id), request, &mut OsDice)?;
+    let mut result = roll_with(Some(campaign_id), request, &mut OsDice)?;
+    result.label = label;
     crate::chat::post(
         pool,
         hub,

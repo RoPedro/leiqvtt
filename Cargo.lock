@@ -1088,6 +1088,7 @@ dependencies = [
  "futures-util",
  "http-body-util",
  "leiqvtt-compendium",
+ "leiqvtt-dnd5e",
  "leiqvtt-model",
  "leiqvtt-protocol",
  "mime_guess",

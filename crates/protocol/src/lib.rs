@@ -13,6 +13,7 @@ mod error;
 mod health;
 mod invite;
 mod roll;
+mod sheet;
 
 pub use actor::{ActorKind, ActorList, ActorSummary};
 pub use auth::{
@@ -46,6 +47,11 @@ pub use invite::{
 };
 pub use roll::{
     ROLL_COUNT_MAX, ROLL_MODIFIER_MAX, ROLL_SIDES_MAX, RollRequest, RollResult, RollVisibility,
+};
+pub use sheet::{
+    ABILITY_SCORE_MAX, ABILITY_SCORE_MIN, AbilityScoreChange, CHARACTER_LEVEL_MAX, RollLabel,
+    SaveProficiencyChange, Sheet, SheetAbility, SheetAbilityValue, SheetCheck, SheetProficiency,
+    SheetRollRequest, SheetSkill, SheetSkillValue, SkillProficiencyChange, UpdateSheetRequest,
 };
 
 /// Major protocol version. Also appears in the URL prefix (`/api/v1`).

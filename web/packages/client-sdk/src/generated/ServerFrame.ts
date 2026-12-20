@@ -8,4 +8,4 @@ import type { User } from "./User";
 /**
  * Server → client WebSocket frames.
  */
-export type ServerFrame = { "type": "welcome", "data": { user: User, } } | { "type": "chat", "data": { entry: ChatEntry, } } | { "type": "document_changed", "data": { document: DocumentSummary, } } | { "type": "document_removed", "data": { document_id: string, } } | { "type": "document_popup", "data": { document: Document, seconds: number | null, } } | { "type": "campaign_changed", "data": { campaign: Campaign, } } | { "type": "error", "data": { code: string, } };
+export type ServerFrame = { "type": "welcome", "data": { user: User, } } | { "type": "chat", "data": { entry: ChatEntry, } } | { "type": "document_changed", "data": { document: DocumentSummary, } } | { "type": "document_removed", "data": { document_id: string, } } | { "type": "document_popup", "data": { document: Document, seconds: number | null, } } | { "type": "sheet_changed", "data": { document_id: string, } } | { "type": "campaign_changed", "data": { campaign: Campaign, } } | { "type": "error", "data": { code: string, } };

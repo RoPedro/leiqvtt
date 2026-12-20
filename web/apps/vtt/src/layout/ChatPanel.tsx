@@ -4,7 +4,7 @@ import { createEffect, createSignal, For, Match, Show, Switch } from "solid-js";
 import { useGameChat } from "../chat";
 import { formatTime } from "../components/format";
 import { m } from "../paraglide/messages.js";
-import { RollBreakdown, rollFormula, visibilityLabel } from "./RollBreakdown";
+import { RollBreakdown, rolledText, visibilityLabel } from "./RollBreakdown";
 
 const TEXT_MAX = 2000;
 
@@ -113,10 +113,7 @@ function ChatLine(props: { entry: ChatEntry }) {
           {(roll) => (
             <div class="chat-line__roll">
               <p class="chat-line__rolled">
-                {m.chat_rolled({
-                  name: author().display_name,
-                  formula: rollFormula(roll().count, roll().sides, roll().modifier),
-                })}
+                {rolledText(author().display_name, roll())}
                 <Show when={roll().visibility !== "public"}>
                   <span class="chat-line__badge">{visibilityLabel(roll().visibility)}</span>
                 </Show>

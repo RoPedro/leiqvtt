@@ -13,15 +13,12 @@ use crate::chat::Delivery;
 
 #[derive(Debug, Clone)]
 pub enum LiveEvent {
-    Chat(Delivery),
+    /// Boxed: a chat entry is much larger than the other events.
+    Chat(Box<Delivery>),
     /// Created or changed; each connection re-projects it for its user.
-    DocumentChanged {
-        document_id: String,
-    },
+    DocumentChanged { document_id: String },
     /// Deleted.
-    DocumentRemoved {
-        document_id: String,
-    },
+    DocumentRemoved { document_id: String },
     /// The GM revealed a document. `user_ids: None` means every player; `seconds` makes it
     /// temporary.
     DocumentPopup {
@@ -29,6 +26,8 @@ pub enum LiveEvent {
         user_ids: Option<Vec<String>>,
         seconds: Option<u32>,
     },
+    /// A sheet changed; each connection checks its user may still see the document.
+    SheetChanged { document_id: String },
     /// The game's name or settings changed.
     CampaignChanged,
 }

@@ -1,0 +1,62 @@
+import { ApiRequestError, type Sheet } from "@leiqvtt/client-sdk";
+import { render } from "@solidjs/web";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { api } from "../api";
+import { type SheetStore, useSheet } from "./sheetStore";
+
+vi.mock("../api", () => ({
+  api: { getSheet: vi.fn(), updateSheet: vi.fn(), rollFromSheet: vi.fn() },
+}));
+vi.mock("../documents", () => ({ sheetChangeCount: () => 0 }));
+
+const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+const sheet = (level: number) => ({ document_id: "doc-1", level }) as unknown as Sheet;
+
+describe("useSheet", () => {
+  let dispose: (() => void) | undefined;
+  afterEach(() => dispose?.());
+
+  const mount = async () => {
+    let store: SheetStore | undefined;
+    const host = document.createElement("div");
+    dispose = render(() => {
+      store = useSheet("game-1", "doc-1");
+      return null;
+    }, host);
+    await flush();
+    if (!store) throw new Error("no store");
+    return store;
+  };
+
+  it("loads the sheet, then shows the server's answer to each edit", async () => {
+    vi.mocked(api.getSheet).mockResolvedValue(sheet(1));
+    vi.mocked(api.updateSheet).mockResolvedValue(sheet(2));
+    const store = await mount();
+    expect(api.getSheet).toHaveBeenCalledWith("game-1", "doc-1");
+    expect(store.sheet()?.level).toBe(1);
+    await store.update({ level: 2 });
+    await flush();
+    expect(api.updateSheet).toHaveBeenCalledWith("game-1", "doc-1", { level: 2 });
+    expect(store.sheet()?.level).toBe(2);
+  });
+
+  it("keeps the error code of a refused edit or roll", async () => {
+    vi.mocked(api.getSheet).mockResolvedValue(sheet(1));
+    vi.mocked(api.updateSheet).mockRejectedValue(
+      new ApiRequestError(422, "sheet_value_invalid", "bad"),
+    );
+    vi.mocked(api.rollFromSheet).mockRejectedValue(new ApiRequestError(403, "forbidden", "no"));
+    const store = await mount();
+    await store.update({ level: 0 });
+    await flush();
+    expect(store.error()).toBe("sheet_value_invalid");
+    expect(store.sheet()?.level).toBe(1);
+    await store.roll({ type: "skill", data: "stealth" });
+    await flush();
+    expect(api.rollFromSheet).toHaveBeenCalledWith("game-1", "doc-1", {
+      check: { type: "skill", data: "stealth" },
+    });
+    expect(store.error()).toBe("forbidden");
+  });
+});

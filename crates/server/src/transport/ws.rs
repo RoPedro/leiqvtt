@@ -172,6 +172,15 @@ async fn frame_for(
                 Err(error) => return Err(error.into()),
             }
         }
+        LiveEvent::SheetChanged { document_id } => {
+            match documents::get(&state.db, campaign_id, document_id, user).await {
+                Ok(_) => Some(ServerFrame::SheetChanged {
+                    document_id: document_id.clone(),
+                }),
+                Err(documents::DocumentError::NotFound) => None,
+                Err(error) => return Err(error.into()),
+            }
+        }
         LiveEvent::CampaignChanged => match campaigns::get(&state.db, campaign_id).await {
             Ok(campaign) => Some(ServerFrame::CampaignChanged { campaign }),
             Err(campaigns::CampaignError::NotFound) => None,

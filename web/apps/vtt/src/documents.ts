@@ -21,7 +21,14 @@ export interface OpenDocument {
 const [summaries, setSummaries] = createSignal<DocumentSummary[]>([]);
 const [loadFailed, setLoadFailed] = createSignal(false);
 const [open, setOpen] = createSignal<OpenDocument[]>([]);
+/** Counts `sheet_changed` frames per document, so open sheets know to re-read. */
+const [sheetChanges, setSheetChanges] = createSignal<Record<string, number>>({});
 let topZ = 1;
+
+/** Changes each time someone changes the sheet of `documentId`. */
+export function sheetChangeCount(documentId: string): number {
+  return sheetChanges()[documentId] ?? 0;
+}
 
 export { loadFailed as documentsLoadFailed, open as openDocuments, summaries as documents };
 
@@ -137,6 +144,11 @@ export function useGameDocuments(gameId: string): void {
               },
             ]);
           }
+          break;
+        }
+        case "sheet_changed": {
+          const id = frame.data.document_id;
+          setSheetChanges({ ...sheetChanges(), [id]: sheetChangeCount(id) + 1 });
           break;
         }
         case "campaign_changed":

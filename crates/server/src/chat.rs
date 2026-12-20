@@ -101,10 +101,10 @@ pub async fn post(
     };
     hub.publish(
         campaign_id,
-        LiveEvent::Chat(Delivery {
+        LiveEvent::Chat(Box::new(Delivery {
             entry: entry.clone(),
             visibility,
-        }),
+        })),
     );
     Ok(entry)
 }

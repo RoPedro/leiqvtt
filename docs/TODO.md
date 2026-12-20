@@ -724,9 +724,32 @@ are real: they come from the campaigns API (`/api/v1/campaigns`) and the compend
 ## 6. Sheets (backend plan, 2026-12-17)
 
 Character sheets (players) and NPC sheets (monsters, GM characters). This section plans
-the **backend**: data model, rules engine, storage, API. The UI will be "videogame-like"
-(click to roll, buttons that spend resources, live bars), not a copy of the paper sheet,
-so the backend must expose **structured, actionable data**, not just text fields.
+the **backend**: data model, rules engine, storage, API. The backend must expose
+**structured, actionable data** (click to roll, buttons that spend resources, live bars),
+not just text fields, because two different sheet front ends sit on it (below).
+
+### Two sheet front ends, one backend (decided 2026-12-20)
+
+- **Classic sheet (built first):** a Roll20-style digital version of the official WotC
+  5e character sheet (the fillable PDF: page 1 stats, combat, attacks and equipment;
+  page 2 details and backstory; page 3 spellcasting). Same layout the players already
+  know, with most things on one screen, but clickable (roll from any number) and
+  automated (derived values fill in, resources count down).
+- **Game-style sheet (future, not built yet):** the "videogame-like" sheet planned
+  earlier: big action buttons, live bars, resources as icons. Documented so the backend
+  and the classic sheet never assume a single layout.
+- **The rule that keeps both cheap to maintain:** every game rule lives once, in Rust
+  (`crates/dnd5e`), never in a sheet component. Proficiency checks, attack and damage
+  lines, AC, carrying capacity, spell DC: one function each (for example
+  `dnd5e::proficiency(actor, item)` is the one `checkProficiency()`), and both sheets read
+  its result. The server sends the **derived** sheet with the definition and state; a
+  front end only lays out values and sends commands ("roll this attack", "spend a slot",
+  "equip this item"). Rules needed instantly on the client (before the server answers)
+  use the same Rust code through WASM (ARCHITECTURE.md rule 7), not a TypeScript copy.
+- **In the web code:** the sheet's data, commands and roll calls live in one shared
+  module (a sheet store over the API); `ClassicSheet` and, later, `GameSheet` are only
+  views over it. A second sheet is then a UI task, and a native client can build its own
+  view on the same API.
 
 Minimum content comes from two references (in the GM's downloads, not in the repo):
 the official 2014 WotC character sheet (3 pages) and a 2024 NPC stat block (the Lich,
@@ -939,6 +962,23 @@ for both. What differs is where the numbers come from:
      without ability scores warn; 72% of actions (9,040 / 12,471) get roll buttons.
    - Not yet: `_versions` variants, lair actions (`legendaryGroup`), PCs, play state.
    - Not verified: the `wasm32` build (the target isn't installed here).
+   - **PC basics (2026-12-20, `checks.rs`):** ability scores kept within 0–30
+     (modifier −5 at 0, +10 at 30); proficiency bonus from the character level (+2,
+     then +1 at 5, 9, 13, 17, continuing every four levels for homebrew, capped at +20,
+     overrides included); save and skill proficiencies chosen on the sheet (none, half,
+     proficient, expertise). `check_proficiency()` and `check_bonus()` are the one place
+     both sheets ask "is this character proficient?" and "what do I add to the d20?";
+     NPC stat blocks keep their declared numbers. `d20_formula()` gives the roll
+     (`1d20 + 5`) in the dice parser's form.
+   - **Classic sheet, first part (2026-12-20):** the Ficha sub-tab shows the WotC
+     sheet's ability, save, skill, proficiency bonus, initiative and passive Perception
+     boxes. `GET/PATCH …/documents/{id}/sheet` (only the fields sent change; edits retry
+     on a `sheet_version` counter so two editors don't undo each other) and
+     `POST …/sheet/rolls` (the server adds the sheet's bonus and posts the roll to the
+     chat with a label). `sheet_changed` frames refresh open sheets. The web reads and
+     edits through one store (`web/apps/vtt/src/sheet/sheetStore.ts`); `ClassicSheet`
+     only lays it out. Not yet: HP, AC, speed, attacks, inventory, the other pages;
+     expertise and half proficiency are stored and shown but not settable in the UI.
 2. **Storage and REST:** `actors` table, create / read / edit / delete / export,
    NPC from compendium, PC in manual mode. Integration tests.
 3. **Play state:** the WebSocket commands above, rests, conditions, counters, and rolls
