@@ -13,6 +13,10 @@ impl DataFiles for Files {
     fn read(&self, path: &str) -> Result<Option<Vec<u8>>, FilesError> {
         Ok(self.0.get(path).map(|text| text.as_bytes().to_vec()))
     }
+
+    fn list(&self) -> Result<Vec<String>, FilesError> {
+        Ok(self.0.keys().map(|k| k.to_string()).collect())
+    }
 }
 
 fn folder(spell_name: &'static str) -> Files {
@@ -51,6 +55,62 @@ fn folder(spell_name: &'static str) -> Files {
 #[allow(clippy::unwrap_used)] // test helper: a failed query should fail the test
 async fn count(pool: &SqlitePool, sql: &'static str) -> i64 {
     sqlx::query_scalar(sql).fetch_one(pool).await.unwrap()
+}
+
+/// Items and class features land in their detail tables, queryable by the questions the
+/// sheets need ("what does a level 2 bard get?", "how much does it cost?").
+#[tokio::test]
+async fn stores_item_and_class_details() {
+    let pool = storage::open_in_memory().await.unwrap();
+    let mut files = folder("Test Bolt");
+    files
+        .0
+        .insert("class/index.json", r#"{"bard": "class-bard.json"}"#);
+    files.0.insert(
+        "class/class-bard.json",
+        r#"{"class": [{"name": "Bard", "source": "TST"}],
+            "classFeature": [{"name": "Jack of All Trades", "source": "TST", "className": "Bard",
+                "classSource": "TST", "level": 2, "entries": ["Half proficiency."]}]}"#,
+    );
+    files.0.insert(
+        "items-base.json",
+        r#"{"baseitem": [{"name": "Test Sword", "source": "TST", "edition": "classic", "type": "M",
+            "rarity": "none", "value": 1500, "dmg1": "1d8", "weapon": true}]}"#,
+    );
+    files.0.insert(
+        "magicvariants.json",
+        r#"{"magicvariant": [{"name": "+1 Weapon", "edition": "classic", "requires": [{"weapon": true}],
+            "inherits": {"namePrefix": "+1 ", "source": "TST", "rarity": "uncommon", "bonusWeapon": "+1"}}]}"#,
+    );
+    let catalog = fivetools::load(&files).unwrap();
+    store::store(&pool, &catalog, &[], |_| {}).await.unwrap();
+
+    let level_two: String = sqlx::query_scalar(
+        "SELECT e.name FROM compendium_class_ref r JOIN compendium_entry e ON e.id = r.entry_id
+         WHERE r.class_name = 'Bard' AND r.level = 2",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(level_two, "Jack of All Trades");
+
+    let price: i64 = sqlx::query_scalar(
+        "SELECT i.value_cp FROM compendium_item i JOIN compendium_entry e ON e.id = i.entry_id
+         WHERE e.name = 'Test Sword'",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(price, 1500);
+
+    let base: String = sqlx::query_scalar(
+        "SELECT i.base_item FROM compendium_item i JOIN compendium_entry e ON e.id = i.entry_id
+         WHERE e.name = '+1 Test Sword'",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(base, "test sword|tst");
 }
 
 #[tokio::test]

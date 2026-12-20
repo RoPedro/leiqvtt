@@ -65,6 +65,33 @@ impl DataFiles for DirFiles {
             Err(e) => Err(FilesError(format!("{path}: {e}"))),
         }
     }
+
+    fn list(&self) -> Result<Vec<String>, FilesError> {
+        let mut out = Vec::new();
+        let mut folders = vec![self.root.clone()];
+        while let Some(folder) = folders.pop() {
+            let read = std::fs::read_dir(&folder)
+                .map_err(|e| FilesError(format!("{}: {e}", folder.display())))?;
+            for item in read {
+                let item = item.map_err(|e| FilesError(e.to_string()))?;
+                let path = item.path();
+                // Symlinks are neither followed nor listed, like `read` never escapes the root.
+                let kind = item.file_type().map_err(|e| FilesError(e.to_string()))?;
+                if kind.is_dir() {
+                    folders.push(path);
+                } else if kind.is_file()
+                    && let Ok(relative) = path.strip_prefix(&self.root)
+                {
+                    let parts: Vec<String> = relative
+                        .components()
+                        .map(|c| c.as_os_str().to_string_lossy().into_owned())
+                        .collect();
+                    out.push(parts.join("/"));
+                }
+            }
+        }
+        Ok(out)
+    }
 }
 
 /// A ZIP of the 5etools folder (or of just `data/`), read without unpacking it to disk.
@@ -138,6 +165,16 @@ impl DataFiles for ZipFiles {
             ));
         }
         Ok(Some(bytes))
+    }
+
+    fn list(&self) -> Result<Vec<String>, FilesError> {
+        let archive = self.archive.borrow();
+        Ok(archive
+            .file_names()
+            .filter_map(Result::ok)
+            .filter_map(|name| name.strip_prefix(self.prefix.as_str()).map(str::to_owned))
+            .filter(|name| !name.is_empty() && !name.ends_with('/'))
+            .collect())
     }
 }
 

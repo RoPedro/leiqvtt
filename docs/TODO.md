@@ -24,6 +24,9 @@ from **text-based database files**. The GM imports a file, and its contents
         templates), spells (with class lists), conditions, diseases and statuses.
         `crates/compendium` reads the data, `crates/server/src/compendium/` stores it,
         and `leiqvtt compendium import <folder|zip>` runs it (see "Status" below).
+  - [x] Phases 2–3 conversion (2026-12-19): every kind of game content in the folder
+        (see "Status, all kinds" below). Phase 1 had silently skipped everything but
+        monsters, spells and conditions; imports now report every unused file.
 - **FightClub5eXML** (reference: <https://github.com/vidalvanbergen/FightClub5eXML>):
   **documented, not implemented.** Its format notes below are kept so an importer can be
   added later without re-research; it is not on the roadmap.
@@ -201,6 +204,38 @@ website. leiqvtt contains only the code that reads this format, never the data.
       another server, back it up, or share homebrew. Import formats (5etools JSON, and
       FightClub XML if it is ever added) are only ways *in*; the pack is leiqvtt's own
       format.
+
+### Status, all kinds (2026-12-19)
+
+- **What is read:** monsters, spells, conditions/diseases/statuses; **items** (mundane
+  base items, named magic items, item groups, and the specific items generated from
+  generic magic variants, a port of 5etools' `_createSpecificVariants`: "+1 Weapon" ×
+  "Longsword" = "+1 Longsword"), item properties, types and weapon masteries; **classes,
+  subclasses, class features and subclass features** (`class/index.json`); **races** with
+  subraces merged in like 5etools shows them ("Elf (High)", plus the parent race);
+  backgrounds, feats, optional features (invocations, maneuvers…), character creation
+  options, actions, skills, senses, languages and scripts, variant rules, deities, cults,
+  boons, rewards, psionics, objects, traps, hazards, vehicles and upgrades, recipes,
+  decks and cards, tables, bastion facilities, legendary groups (lair actions), random
+  encounter and name tables, craft patterns.
+- **Keys** stay `name|source`, except where names repeat within a kind: class features
+  `name|class|class source|level|source`, subclass features add `subclass|subclass
+  source`, subclasses `short name|class|class source|source`, cards add the deck, deities
+  the pantheon.
+- **Detail tables** (`migrations/0008_compendium_more_kinds.sql`): `compendium_item`
+  (type, rarity, price in cp, weight, attunement, weapon/armor, base item and generic
+  variant keys) and `compendium_class_ref` (class, subclass and level of subclasses and
+  features). Everything else is in `compendium_entry.data`.
+- **Skipped files are reported** (`Catalog::skipped`, the import job's `skipped_files` and
+  `unrecognized_files`, and the server log): lore (`fluff-*`), other VTTs' automation
+  (`foundry*`), book and adventure text, 5etools site tools. A file the importer doesn't
+  recognize at all is also a warning.
+- **Measured on 5etools v2.42.0** (whole `data/` folder): 19,534 entries from 144 sources,
+  0 warnings, 0 unrecognized files; 354 files skipped (149 lore, 11 automation, 173 book
+  text, 21 site tools). All 690 class features and 1,564 subclass features import.
+- **Not yet:** `_versions` (variants generated from one entry, for monsters and races),
+  `itemEntry` text templates, lore (fluff), book text, and any **automation** of features
+  (only data; rules in code come with sheets).
 
 ### Status (phase 1, 2026-12-17)
 

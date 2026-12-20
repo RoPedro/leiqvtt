@@ -228,6 +228,13 @@ async fn compendium(db: &sqlx::SqlitePool, command: CompendiumCommand) -> anyhow
                 read_in,
                 started.elapsed() - read_in
             );
+            println!("  read: {}", catalog.kind_summary());
+            println!("  files not imported: {}", catalog.skipped_summary());
+            if verbose {
+                for skipped in &catalog.skipped {
+                    println!("    {} ({})", skipped.path, skipped.reason.as_str());
+                }
+            }
             let shown = if verbose { catalog.warnings.len() } else { 10 };
             for warning in catalog.warnings.iter().take(shown) {
                 let entry = warning

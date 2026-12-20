@@ -258,6 +258,8 @@ impl Imports {
             current_source: None,
             entries_stored: 0,
             warnings: 0,
+            skipped_files: 0,
+            unrecognized_files: 0,
             error: None,
         };
         {
@@ -341,11 +343,26 @@ async fn run_import(
             warning.message
         );
     }
+    tracing::info!(
+        "compendium import {job_id}: read {}",
+        catalog.kind_summary()
+    );
+    tracing::info!(
+        "compendium import {job_id}: files not imported: {}",
+        catalog.skipped_summary()
+    );
+    let unrecognized = catalog
+        .skipped
+        .iter()
+        .filter(|s| s.reason == leiqvtt_compendium::SkipReason::Unknown)
+        .count();
     let total = store::selected_sources(&catalog, sources).len();
     update(jobs, job_id, |job| {
         job.state = ImportState::Storing;
         job.sources_total = u32::try_from(total).unwrap_or(u32::MAX);
         job.warnings = u32::try_from(catalog.warnings.len()).unwrap_or(u32::MAX);
+        job.skipped_files = u32::try_from(catalog.skipped.len()).unwrap_or(u32::MAX);
+        job.unrecognized_files = u32::try_from(unrecognized).unwrap_or(u32::MAX);
     });
     store::store(db, &catalog, sources, |progress| {
         update(jobs, job_id, |job| match progress {

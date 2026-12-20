@@ -93,7 +93,7 @@ async fn store_source(
         .bind(entry.kind.as_str())
         .bind(&source.id)
         .bind(&entry.name)
-        .bind(entry.key())
+        .bind(&entry.key)
         .bind(entry.page)
         .bind(entry.data.to_string())
         .bind(entry.original.as_ref().map(ToString::to_string))
@@ -147,6 +147,40 @@ async fn store_source(
                     .execute(&mut *tx)
                     .await?;
                 }
+            }
+            Details::Item(d) => {
+                sqlx::query(
+                    "INSERT INTO compendium_item (entry_id, item_type, rarity, value_cp, weight, attunement,
+                         weapon, armor, base_item, generic_variant)
+                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                )
+                .bind(id)
+                .bind(&d.item_type)
+                .bind(&d.rarity)
+                .bind(d.value_cp)
+                .bind(d.weight)
+                .bind(d.attunement)
+                .bind(d.weapon)
+                .bind(d.armor)
+                .bind(&d.base_item)
+                .bind(&d.generic_variant)
+                .execute(&mut *tx)
+                .await?;
+            }
+            Details::ClassRef(r) => {
+                sqlx::query(
+                    "INSERT INTO compendium_class_ref (entry_id, class_name, class_source,
+                         subclass_short_name, subclass_source, level)
+                     VALUES (?, ?, ?, ?, ?, ?)",
+                )
+                .bind(id)
+                .bind(&r.class_name)
+                .bind(&r.class_source)
+                .bind(&r.subclass_short_name)
+                .bind(&r.subclass_source)
+                .bind(r.level)
+                .execute(&mut *tx)
+                .await?;
             }
             Details::None => {}
         }

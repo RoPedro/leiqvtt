@@ -62,10 +62,24 @@ const COPY_ENTRY_PROPS: &[&str] = &[
 
 type Failure = String;
 
-/// Resolves `_copy` for every entry of one kind. Entries are looked up by name + source
-/// (case-insensitive). `templates` are monster templates (`_copy._templates`).
+/// How a `_copy` finds its parent: the same key built from the entry and from the
+/// `_copy` object (which carries the same identifying fields).
+pub(crate) type KeyFn = fn(&Value) -> Option<String>;
+
+/// The usual identity: name + source, case-insensitive.
+pub(crate) fn name_source_key(value: &Value) -> Option<String> {
+    Some(entry_key(
+        str_field(value, "name")?,
+        str_field(value, "source")?,
+    ))
+}
+
+/// Resolves `_copy` for every entry of one kind. Entries are looked up by their key
+/// (name + source unless told otherwise). `templates` are monster templates
+/// (`_copy._templates`).
 pub(crate) struct Resolver<'a> {
     raws: &'a [Value],
+    key: KeyFn,
     by_key: HashMap<String, usize>,
     templates: &'a [Value],
     preserve_extra: &'a [&'a str],
@@ -79,14 +93,24 @@ impl<'a> Resolver<'a> {
         templates: &'a [Value],
         preserve_extra: &'a [&'a str],
     ) -> Self {
+        Self::with_key(raws, templates, preserve_extra, name_source_key)
+    }
+
+    pub(crate) fn with_key(
+        raws: &'a [Value],
+        templates: &'a [Value],
+        preserve_extra: &'a [&'a str],
+        key: KeyFn,
+    ) -> Self {
         let mut by_key = HashMap::with_capacity(raws.len());
         for (index, raw) in raws.iter().enumerate() {
-            if let (Some(name), Some(source)) = (str_field(raw, "name"), str_field(raw, "source")) {
-                by_key.entry(entry_key(name, source)).or_insert(index);
+            if let Some(k) = key(raw) {
+                by_key.entry(k).or_insert(index);
             }
         }
         Self {
             raws,
+            key,
             by_key,
             templates,
             preserve_extra,
@@ -115,11 +139,13 @@ impl<'a> Resolver<'a> {
         let Some(copy) = raw.get("_copy") else {
             return Ok(raw.clone());
         };
-        let (Some(name), Some(source)) = (str_field(copy, "name"), str_field(copy, "source"))
-        else {
-            return Err("_copy without name and source".to_owned());
-        };
-        let Some(&parent) = self.by_key.get(&entry_key(name, source)) else {
+        // Item types copy by abbreviation; everything else by name.
+        let name = str_field(copy, "name")
+            .or_else(|| str_field(copy, "abbreviation"))
+            .unwrap_or("?");
+        let source = str_field(copy, "source").unwrap_or("?");
+        let parent = (self.key)(copy).and_then(|k| self.by_key.get(&k).copied());
+        let Some(parent) = parent else {
             return Err(format!("_copy target \"{name}\" ({source}) not found"));
         };
         let base = self

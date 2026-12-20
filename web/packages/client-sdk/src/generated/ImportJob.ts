@@ -19,6 +19,16 @@ current_source: string | null, entries_stored: number,
  */
 warnings: number, 
 /**
+ * Files in the upload no entry came from: lore, other VTTs' automation, book text and
+ * 5etools' site tools (counted per reason in the server log).
+ */
+skipped_files: number, 
+/**
+ * Of `skipped_files`, those the importer doesn't recognize at all. Non-zero means the
+ * upload may hold content this server version can't read yet.
+ */
+unrecognized_files: number, 
+/**
  * Set when `state` is `failed`. Codes: `not_5etools`, `invalid_zip`, `internal`.
  */
 error: ErrorBody | null, };
