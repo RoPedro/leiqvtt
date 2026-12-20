@@ -85,6 +85,18 @@ export function ContentImport(props: { onImported?: () => void }) {
     }
   };
 
+  /** Re-imports skip sources that didn't change, so "0 imported" can mean "up to date". */
+  const doneText = (job: ImportJob) => {
+    if (job.sources_unchanged === 0) {
+      return m.import_done({ entries: number(job.entries_stored) });
+    }
+    if (job.sources_unchanged >= job.sources_done) return m.import_done_up_to_date();
+    return m.import_done_partly({
+      entries: number(job.entries_stored),
+      unchanged: number(job.sources_unchanged),
+    });
+  };
+
   const importText = (job: ImportJob | null) => {
     if (!job || job.state === "reading") return m.import_reading();
     return m.import_storing({
@@ -160,9 +172,7 @@ export function ContentImport(props: { onImported?: () => void }) {
           <Match when={phase().kind === "done" && (phase() as Extract<Phase, { kind: "done" }>)}>
             {(p) => (
               <>
-                <span class="import__done">
-                  {m.import_done({ entries: number(p().job.entries_stored) })}
-                </span>
+                <span class="import__done">{doneText(p().job)}</span>
                 <Show when={p().job.warnings > 0}>
                   <span class="muted">
                     {m.import_warnings({ count: number(p().job.warnings) })}
