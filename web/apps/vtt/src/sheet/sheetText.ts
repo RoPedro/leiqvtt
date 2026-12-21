@@ -1,7 +1,13 @@
 // Translated names for sheet codes (abilities, skills, checks). The server sends codes;
 // the client translates them (AGENTS.md rule 12).
 
-import type { SheetAbility, SheetCheck, SheetSkill } from "@leiqvtt/client-sdk";
+import type {
+  SheetAbility,
+  SheetActionAbility,
+  SheetCheck,
+  SheetDamageType,
+  SheetSkill,
+} from "@leiqvtt/client-sdk";
 import { m } from "../paraglide/messages.js";
 
 export function abilityName(ability: SheetAbility): string {
@@ -88,5 +94,78 @@ export function checkName(check: SheetCheck): string {
       return m.sheet_check_save({ ability: abilityName(check.data) });
     case "skill":
       return skillName(check.data);
+  }
+}
+
+export const DAMAGE_TYPES: readonly SheetDamageType[] = [
+  "acid",
+  "bludgeoning",
+  "cold",
+  "fire",
+  "force",
+  "lightning",
+  "necrotic",
+  "piercing",
+  "poison",
+  "psychic",
+  "radiant",
+  "slashing",
+  "thunder",
+];
+
+export function damageTypeName(type: SheetDamageType): string {
+  switch (type) {
+    case "acid":
+      return m.sheet_damage_acid();
+    case "bludgeoning":
+      return m.sheet_damage_bludgeoning();
+    case "cold":
+      return m.sheet_damage_cold();
+    case "fire":
+      return m.sheet_damage_fire();
+    case "force":
+      return m.sheet_damage_force();
+    case "lightning":
+      return m.sheet_damage_lightning();
+    case "necrotic":
+      return m.sheet_damage_necrotic();
+    case "piercing":
+      return m.sheet_damage_piercing();
+    case "poison":
+      return m.sheet_damage_poison();
+    case "psychic":
+      return m.sheet_damage_psychic();
+    case "radiant":
+      return m.sheet_damage_radiant();
+    case "slashing":
+      return m.sheet_damage_slashing();
+    case "thunder":
+      return m.sheet_damage_thunder();
+  }
+}
+
+export const ACTION_ABILITIES: readonly SheetActionAbility[] = [
+  "none",
+  "str",
+  "dex",
+  "con",
+  "int",
+  "wis",
+  "cha",
+  "finesse",
+  "spellcasting",
+];
+
+/** What an attack or damage part adds: "STR", "Finesse (STR or DEX)", "Spellcasting". */
+export function actionAbilityName(choice: SheetActionAbility): string {
+  switch (choice) {
+    case "none":
+      return m.sheet_action_ability_none();
+    case "finesse":
+      return m.sheet_action_ability_finesse();
+    case "spellcasting":
+      return m.sheet_action_ability_spellcasting();
+    default:
+      return abilityShort(choice);
   }
 }

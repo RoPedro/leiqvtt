@@ -1,9 +1,11 @@
 import type { ChatEntry } from "@leiqvtt/client-sdk";
 import { ApiRequestError } from "@leiqvtt/client-sdk";
 import { createEffect, createSignal, For, Match, Show, Switch } from "solid-js";
+import { user } from "../auth";
 import { useGameChat } from "../chat";
 import { formatTime } from "../components/format";
 import { m } from "../paraglide/messages.js";
+import { ActionCard } from "./ActionCard";
 import { RollBreakdown, rolledText, visibilityLabel } from "./RollBreakdown";
 
 const TEXT_MAX = 2000;
@@ -59,7 +61,7 @@ export function ChatPanel(props: { gameId: string }) {
           fallback={<p class="placeholder">{m.chat_empty()}</p>}
         >
           <For each={chat.entries()} keyed={(entry) => entry.id}>
-            {(entry) => <ChatLine entry={entry()} />}
+            {(entry) => <ChatLine entry={entry()} gameId={props.gameId} />}
           </For>
         </Show>
       </div>
@@ -95,7 +97,7 @@ export function ChatPanel(props: { gameId: string }) {
   );
 }
 
-function ChatLine(props: { entry: ChatEntry }) {
+function ChatLine(props: { entry: ChatEntry; gameId: string }) {
   const author = () => props.entry.author;
   return (
     <article class={["chat-line", { "chat-line--gm": author().role === "admin" }]}>
@@ -120,6 +122,18 @@ function ChatLine(props: { entry: ChatEntry }) {
               </p>
               <RollBreakdown roll={roll()} compact />
             </div>
+          )}
+        </Match>
+        <Match
+          when={props.entry.body.type === "sheet_action" ? props.entry.body.data.card : undefined}
+        >
+          {(card) => (
+            <ActionCard
+              card={card()}
+              gameId={props.gameId}
+              entryId={props.entry.id}
+              mayRollDamage={author().user_id === user()?.id || user()?.role === "admin"}
+            />
           )}
         </Match>
       </Switch>

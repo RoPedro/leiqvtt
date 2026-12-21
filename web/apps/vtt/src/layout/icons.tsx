@@ -180,3 +180,33 @@ export function ArchiveIcon(props: { direction: "in" | "out" }) {
     </TablerIcon>
   );
 }
+
+/** Tabler "sword": the sheet's Attacks tab. */
+export function SwordIcon() {
+  return (
+    <TablerIcon>
+      <path d="M20 4v5l-9 7l-4 4l-3 -3l4 -4l7 -9l5 0" />
+      <path d="M6.5 11.5l6 6" />
+    </TablerIcon>
+  );
+}
+
+/** A staff (drawn for leiqvtt, filled): the sheet's Spells tab. */
+export function StaffIcon() {
+  return (
+    <svg class="icon icon--tabler" viewBox="6 6 88 88" fill="currentColor" aria-hidden="true">
+      <path d="M 24.117188,9.5917969 9.2167969,30.804688 31.1875,45.326172 l 8.712891,-1.136719 5.55664,-5.177734 0.50586,-3.914063 -20.960938,-6.566406 5.175781,-7.576172 12.501954,3.15625 -0.126954,-9.216797 z m 22.728515,31.0625001 -5.681641,5.175781 43.814454,43.4375 5.050781,-5.177734 z" />
+    </svg>
+  );
+}
+
+/** Tabler "edit": the sheet's edit mode. */
+export function EditIcon() {
+  return (
+    <TablerIcon>
+      <path d="M7 7h-1a2 2 0 0 0 -2 2v9a2 2 0 0 0 2 2h9a2 2 0 0 0 2 -2v-1" />
+      <path d="M20.385 6.585a2.1 2.1 0 0 0 -2.97 -2.97l-8.415 8.385v3h3l8.385 -8.415" />
+      <path d="M16 5l3 3" />
+    </TablerIcon>
+  );
+}

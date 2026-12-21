@@ -20,58 +20,13 @@ import { ClassicSheet } from "../sheet/ClassicSheet";
 import { useSheet } from "../sheet/sheetStore";
 import { ariaBool } from "./aria";
 import { DeleteDocumentDialog, mayDelete } from "./DeleteDocumentDialog";
-import { GripIcon } from "./icons";
+import { FloatingWindow } from "./FloatingWindow";
 
-const MIN_WIDTH = 320;
-const MIN_HEIGHT = 220;
-const KEY_PREFIX = "leiqvtt.layout.document.";
 const IMAGE_TYPES = "image/png,image/jpeg,image/webp";
 /** The server's limit (`ASSET_SIZE_MAX` in crates/protocol): bigger files aren't sent. */
 export const IMAGE_SIZE_MAX = 10_000_000;
 /** An upload that gets no answer (a proxy can swallow the server's 413) gives up. */
 const UPLOAD_TIMEOUT_MS = 120_000;
-
-interface Box {
-  x: number;
-  y: number;
-  w: number;
-  h: number;
-}
-
-let cascade = 0;
-
-/** Where a document's window was last left in this browser, or a new cascaded spot. */
-function initialBox(id: string): Box {
-  try {
-    const saved = JSON.parse(localStorage.getItem(KEY_PREFIX + id) ?? "null") as Box | null;
-    if (saved && [saved.x, saved.y, saved.w, saved.h].every(Number.isFinite))
-      return clampBox(saved);
-  } catch {
-    // Unreadable: use a default.
-  }
-  cascade = (cascade + 1) % 6;
-  return clampBox({ x: 120 + cascade * 32, y: 80 + cascade * 32, w: 460, h: 520 });
-}
-
-/** Keeps the title bar reachable inside the window. */
-function clampBox(box: Box): Box {
-  const w = Math.min(Math.max(box.w, MIN_WIDTH), window.innerWidth);
-  const h = Math.min(Math.max(box.h, MIN_HEIGHT), window.innerHeight);
-  return {
-    w,
-    h,
-    x: Math.min(Math.max(box.x, 80 - w), window.innerWidth - 80),
-    y: Math.min(Math.max(box.y, 0), window.innerHeight - 40),
-  };
-}
-
-function saveBox(id: string, box: Box): void {
-  try {
-    localStorage.setItem(KEY_PREFIX + id, JSON.stringify(box));
-  } catch {
-    // Not fatal: the position just isn't remembered.
-  }
-}
 
 export function visibilityText(visibility: DocumentVisibility): string {
   switch (visibility.type) {
@@ -123,7 +78,6 @@ export function DocumentWindow(props: { window: OpenDocument; gameId: string; ro
   const [failed, setFailed] = createSignal(false);
   const [tab, setTab] = createSignal<"overview" | "sheet">("overview");
   const [editing, setEditing] = createSignal(props.window.editing && !temporary);
-  const [box, setBox] = createSignal<Box>(initialBox(id));
   const [now, setNow] = createSignal(Date.now());
   const [notice, setNotice] = createSignal<string | undefined>();
 
@@ -169,35 +123,6 @@ export function DocumentWindow(props: { window: OpenDocument; gameId: string; ro
     return () => clearInterval(timer);
   });
 
-  // ── Moving and resizing ──
-  let drag: { x: number; y: number; start: Box; mode: "move" | "resize" } | undefined;
-  const startDrag = (event: PointerEvent, mode: "move" | "resize") => {
-    if (event.button !== 0) return;
-    if (mode === "move" && (event.target as Element).closest("button, a, input, select, textarea"))
-      return;
-    drag = { x: event.clientX, y: event.clientY, start: box(), mode };
-    (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
-    event.preventDefault();
-  };
-  const moveDrag = (event: PointerEvent) => {
-    if (!drag) return;
-    const dx = event.clientX - drag.x;
-    const dy = event.clientY - drag.y;
-    const start = drag.start;
-    setBox(
-      clampBox(
-        drag.mode === "move"
-          ? { ...start, x: start.x + dx, y: start.y + dy }
-          : { ...start, w: start.w + dx, h: start.h + dy },
-      ),
-    );
-  };
-  const endDrag = () => {
-    if (!drag) return;
-    drag = undefined;
-    if (!temporary) saveBox(id, box());
-  };
-
   // ── Actions ──
   const run = async (action: () => Promise<void>) => {
     setNotice(undefined);
@@ -230,28 +155,15 @@ export function DocumentWindow(props: { window: OpenDocument; gameId: string; ro
   const title = () => document()?.title ?? findDocument(id)?.title ?? "…";
 
   return (
-    <section
-      class={["doc-window", { "doc-window--temporary": temporary !== undefined }]}
-      style={{
-        left: `${box().x}px`,
-        top: `${box().y}px`,
-        width: `${box().w}px`,
-        height: `${box().h}px`,
-        "z-index": String(props.window.z),
-      }}
-      role="dialog"
-      aria-label={title()}
-      onPointerDown={() => focusDocument(props.window)}
-    >
-      <header
-        class="doc-window__bar"
-        onPointerDown={(event) => startDrag(event, "move")}
-        onPointerMove={moveDrag}
-        onPointerUp={endDrag}
-        onPointerCancel={endDrag}
-      >
-        <h2 class="doc-window__title">{title()}</h2>
-        <div class="doc-window__actions">
+    <FloatingWindow
+      title={title()}
+      storageKey={temporary ? undefined : `document.${id}`}
+      z={props.window.z}
+      class={{ "doc-window--temporary": temporary !== undefined }}
+      onFocus={() => focusDocument(props.window)}
+      onClose={() => closeDocument(props.window)}
+      actions={
+        <>
           <Show when={isGm() && document() && !temporary}>
             <button
               type="button"
@@ -274,18 +186,9 @@ export function DocumentWindow(props: { window: OpenDocument; gameId: string; ro
               {m.games_edit()}
             </button>
           </Show>
-          <button
-            type="button"
-            class="icon-button"
-            aria-label={m.dialog_close()}
-            title={m.dialog_close()}
-            onClick={() => closeDocument(props.window)}
-          >
-            ×
-          </button>
-        </div>
-      </header>
-
+        </>
+      }
+    >
       <Show when={temporary}>
         <p class="doc-window__countdown" role="timer">
           {m.document_closes_in({ seconds: remaining() })}
@@ -373,20 +276,7 @@ export function DocumentWindow(props: { window: OpenDocument; gameId: string; ro
           />
         )}
       </Show>
-
-      <button
-        type="button"
-        class="doc-window__grip"
-        aria-label={m.panel_resize({ panel: title() })}
-        title={m.panel_resize({ panel: title() })}
-        onPointerDown={(event) => startDrag(event, "resize")}
-        onPointerMove={moveDrag}
-        onPointerUp={endDrag}
-        onPointerCancel={endDrag}
-      >
-        <GripIcon />
-      </button>
-    </section>
+    </FloatingWindow>
   );
 }
 
