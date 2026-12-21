@@ -2,6 +2,7 @@ import type { RollResult, RollVisibility } from "@leiqvtt/client-sdk";
 import { For, Show } from "solid-js";
 import { m } from "../paraglide/messages.js";
 import { getLocale } from "../paraglide/runtime.js";
+import { checkName } from "../sheet/sheetText";
 
 export function formatSigned(value: number): string {
   return new Intl.NumberFormat(getLocale(), { signDisplay: "exceptZero" }).format(value);
@@ -11,6 +12,15 @@ export function formatSigned(value: number): string {
 export function rollFormula(count: number, sides: number, modifier: number): string {
   const dice = `${count}d${sides}`;
   return modifier === 0 ? dice : m.dice_formula_each({ dice, modifier: formatSigned(modifier) });
+}
+
+/** "Ana rolled 2d6", or for a sheet roll "Ana rolled Athletics (Thorin)". */
+export function rolledText(name: string, roll: RollResult): string {
+  const label = roll.label;
+  if (label) {
+    return m.chat_rolled_check({ name, check: checkName(label.check), sheet: label.sheet_name });
+  }
+  return m.chat_rolled({ name, formula: rollFormula(roll.count, roll.sides, roll.modifier) });
 }
 
 export function visibilityLabel(visibility: RollVisibility): string {

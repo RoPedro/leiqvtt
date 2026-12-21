@@ -73,10 +73,10 @@ export function GripIcon() {
 // Sidebar tab icons from Tabler Icons v3.59.0 (outline), https://tabler.io/icons
 // MIT License, Copyright (c) 2020-2024 Paweł Kuna.
 
-function TablerIcon(props: { children: JSX.Element }) {
+export function TablerIcon(props: { children: JSX.Element; class?: string }) {
   return (
     <svg
-      class="icon icon--tabler"
+      class={["icon icon--tabler", props.class]}
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"

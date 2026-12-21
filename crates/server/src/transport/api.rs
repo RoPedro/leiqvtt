@@ -19,7 +19,9 @@ pub fn router() -> Router<AppState> {
         .merge(super::documents::assets_router())
         .nest(
             "/campaigns",
-            super::campaigns::router().merge(super::documents::campaign_router()),
+            super::campaigns::router()
+                .merge(super::documents::campaign_router())
+                .merge(super::sheets::campaign_router()),
         )
         .nest("/compendium", super::compendium::router())
         .fallback(not_found)

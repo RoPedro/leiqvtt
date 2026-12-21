@@ -16,6 +16,8 @@ import { findGame } from "../games";
 import { renderMarkdown } from "../markdown";
 import { m } from "../paraglide/messages.js";
 import type { Role } from "../session";
+import { ClassicSheet } from "../sheet/ClassicSheet";
+import { useSheet } from "../sheet/sheetStore";
 import { ariaBool } from "./aria";
 import { DeleteDocumentDialog, mayDelete } from "./DeleteDocumentDialog";
 import { GripIcon } from "./icons";
@@ -105,6 +107,12 @@ function errorText(error: unknown): string {
     default:
       return m.games_error_generic({ code: error.code });
   }
+}
+
+/** The Sheet sub-tab: the classic sheet over the shared sheet store. */
+function SheetTab(props: { gameId: string; documentId: string }) {
+  const store = useSheet(props.gameId, props.documentId);
+  return <ClassicSheet store={store} />;
 }
 
 /** A floating document window (docs/TODO.md §8). */
@@ -346,7 +354,7 @@ export function DocumentWindow(props: { window: OpenDocument; gameId: string; ro
                 />
               </Match>
               <Match when={tab() === "sheet" && doc().sheet !== null}>
-                <p class="placeholder">{m.document_sheet_placeholder()}</p>
+                <SheetTab gameId={props.gameId} documentId={id} />
               </Match>
               <Match when={true}>
                 <DocumentOverview document={doc()} isGm={isGm()} />

@@ -6,7 +6,8 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
-use crate::core::{Ability, Proficiency, Skill, ability_modifier};
+use crate::checks::{ProficiencyTarget, check_bonus, check_proficiency, proficiency_bonus};
+use crate::core::{Ability, Proficiency, Skill, clamp_proficiency_bonus};
 use crate::creature::Creature;
 
 /// Hand-set values that replace derived ones. Missing fields mean "use the derived value".
@@ -115,47 +116,37 @@ pub struct Derived {
     pub spellcasting: Vec<SpellcastingValue>,
 }
 
-/// Proficiency bonus when nothing else says: CR 0 creatures and creatures without a CR.
-const DEFAULT_PROFICIENCY_BONUS: i32 = 2;
-
 /// Computes the derived values. Declared numbers in the definition are used as given;
 /// only missing ones are calculated.
 pub fn derive(creature: &Creature, overrides: &Overrides) -> Derived {
     let scores = &creature.abilities;
-    let declared_pb = creature.proficiency_bonus.or_else(|| {
-        creature
-            .challenge
-            .as_ref()
-            .and_then(|c| c.rating.proficiency_bonus())
-    });
     let proficiency_bonus = Stat::pick(
-        declared_pb.unwrap_or(DEFAULT_PROFICIENCY_BONUS),
-        overrides.proficiency_bonus,
+        proficiency_bonus(creature),
+        overrides.proficiency_bonus.map(clamp_proficiency_bonus),
     );
     let pb = proficiency_bonus.value;
 
     let abilities = Ability::ALL
         .into_iter()
         .map(|a| {
-            let score = scores.get(a);
             (
                 a,
                 AbilityValues {
-                    score,
-                    modifier: ability_modifier(score),
+                    score: scores.get(a),
+                    modifier: scores.modifier(a),
                 },
             )
         })
         .collect();
 
-    let check = |modifier: i32,
-                 declared: Option<&crate::creature::Declared>,
-                 overridden: Option<i32>|
-     -> CheckValue {
-        let bonus = declared.and_then(|d| d.bonus).unwrap_or(modifier);
+    let check = |target: ProficiencyTarget, overridden: Option<i32>| -> CheckValue {
+        let declared = match target {
+            ProficiencyTarget::Save(a) => creature.saves.get(&a),
+            ProficiencyTarget::Skill(s) => creature.skills.get(&s),
+        };
         CheckValue {
-            bonus: Stat::pick(bonus, overridden),
-            proficiency: infer_proficiency(bonus - modifier, pb),
+            bonus: Stat::pick(check_bonus(creature, target, pb), overridden),
+            proficiency: check_proficiency(creature, target, pb),
             note: declared.and_then(|d| d.note.clone()),
         }
     };
@@ -163,28 +154,16 @@ pub fn derive(creature: &Creature, overrides: &Overrides) -> Derived {
     let saves: BTreeMap<Ability, CheckValue> = Ability::ALL
         .into_iter()
         .map(|a| {
-            (
-                a,
-                check(
-                    scores.modifier(a),
-                    creature.saves.get(&a),
-                    overrides.saves.get(&a).copied(),
-                ),
-            )
+            let overridden = overrides.saves.get(&a).copied();
+            (a, check(ProficiencyTarget::Save(a), overridden))
         })
         .collect();
 
     let skills: BTreeMap<Skill, CheckValue> = Skill::ALL
         .into_iter()
         .map(|s| {
-            (
-                s,
-                check(
-                    scores.modifier(s.ability()),
-                    creature.skills.get(&s),
-                    overrides.skills.get(&s).copied(),
-                ),
-            )
+            let overridden = overrides.skills.get(&s).copied();
+            (s, check(ProficiencyTarget::Skill(s), overridden))
         })
         .collect();
 
@@ -259,16 +238,4 @@ pub fn derive(creature: &Creature, overrides: &Overrides) -> Derived {
         xp_lair: challenge.and_then(|c| c.xp_lair),
         spellcasting,
     }
-}
-
-/// Which proficiency explains `extra` (bonus minus ability modifier).
-fn infer_proficiency(extra: i32, pb: i32) -> Option<Proficiency> {
-    [
-        Proficiency::None,
-        Proficiency::Proficient,
-        Proficiency::Expertise,
-        Proficiency::Half,
-    ]
-    .into_iter()
-    .find(|p| p.bonus(pb) == extra)
 }

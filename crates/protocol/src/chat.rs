@@ -101,6 +101,10 @@ pub enum ServerFrame {
         document: crate::Document,
         seconds: Option<u32>,
     },
+    /// A sheet this user may see changed: re-read it if it's open.
+    SheetChanged {
+        document_id: String,
+    },
     /// The game's name or settings changed.
     CampaignChanged {
         campaign: crate::Campaign,
