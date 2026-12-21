@@ -56,9 +56,27 @@ export type { Session } from "./generated/Session";
 export type { Sheet } from "./generated/Sheet";
 export type { SheetAbility } from "./generated/SheetAbility";
 export type { SheetAbilityValue } from "./generated/SheetAbilityValue";
+export type { SheetAction } from "./generated/SheetAction";
+export type { SheetActionAbility } from "./generated/SheetActionAbility";
+export type { SheetActionCard } from "./generated/SheetActionCard";
+export type { SheetActionDefinition } from "./generated/SheetActionDefinition";
+export type { SheetActionDraftRequest } from "./generated/SheetActionDraftRequest";
+export type { SheetActionKind } from "./generated/SheetActionKind";
+export type { SheetActionRollRequest } from "./generated/SheetActionRollRequest";
+export type { SheetActionSave } from "./generated/SheetActionSave";
+export type { SheetActionSource } from "./generated/SheetActionSource";
+export type { SheetAttack } from "./generated/SheetAttack";
+export type { SheetAttackRoll } from "./generated/SheetAttackRoll";
 export type { SheetCheck } from "./generated/SheetCheck";
+export type { SheetDamage } from "./generated/SheetDamage";
+export type { SheetDamageRoll } from "./generated/SheetDamageRoll";
+export type { SheetDamageType } from "./generated/SheetDamageType";
+export type { SheetDiceResult } from "./generated/SheetDiceResult";
+export type { SheetLevelDice } from "./generated/SheetLevelDice";
 export type { SheetProficiency } from "./generated/SheetProficiency";
 export type { SheetRollRequest } from "./generated/SheetRollRequest";
+export type { SheetSaveCall } from "./generated/SheetSaveCall";
+export type { SheetSaveDc } from "./generated/SheetSaveDc";
 export type { SheetSkill } from "./generated/SheetSkill";
 export type { SheetSkillValue } from "./generated/SheetSkillValue";
 export type { SkillProficiencyChange } from "./generated/SkillProficiencyChange";
@@ -102,6 +120,10 @@ import type { RollResult } from "./generated/RollResult";
 import type { SendChatRequest } from "./generated/SendChatRequest";
 import type { Session } from "./generated/Session";
 import type { Sheet } from "./generated/Sheet";
+import type { SheetActionCard } from "./generated/SheetActionCard";
+import type { SheetActionDefinition } from "./generated/SheetActionDefinition";
+import type { SheetActionDraftRequest } from "./generated/SheetActionDraftRequest";
+import type { SheetActionRollRequest } from "./generated/SheetActionRollRequest";
 import type { SheetRollRequest } from "./generated/SheetRollRequest";
 import type { StartImportRequest } from "./generated/StartImportRequest";
 import type { UpdateCampaignRequest } from "./generated/UpdateCampaignRequest";
@@ -276,6 +298,66 @@ export class ApiClient {
     return this.request<RollResult>("POST", `${documentPath(campaignId, documentId)}/sheet/rolls`, {
       json: request,
     });
+  }
+
+  // ── Attacks and spells (crates/protocol/src/sheet_action.rs) ──
+
+  /** Adds an attack or spell; returns the sheet with it last in `actions`. */
+  createSheetAction(
+    campaignId: string,
+    documentId: string,
+    definition: SheetActionDefinition,
+  ): Promise<Sheet> {
+    return this.request<Sheet>("POST", `${documentPath(campaignId, documentId)}/sheet/actions`, {
+      json: definition,
+    });
+  }
+
+  updateSheetAction(
+    campaignId: string,
+    documentId: string,
+    actionId: string,
+    definition: SheetActionDefinition,
+  ): Promise<Sheet> {
+    return this.request<Sheet>(
+      "PUT",
+      `${documentPath(campaignId, documentId)}/sheet/actions/${encodeURIComponent(actionId)}`,
+      { json: definition },
+    );
+  }
+
+  deleteSheetAction(campaignId: string, documentId: string, actionId: string): Promise<Sheet> {
+    return this.request<Sheet>(
+      "DELETE",
+      `${documentPath(campaignId, documentId)}/sheet/actions/${encodeURIComponent(actionId)}`,
+    );
+  }
+
+  /** Rolls an attack or spell; the card also goes to the chat. */
+  rollSheetAction(
+    campaignId: string,
+    documentId: string,
+    actionId: string,
+    request: SheetActionRollRequest,
+  ): Promise<SheetActionCard> {
+    return this.request<SheetActionCard>(
+      "POST",
+      `${documentPath(campaignId, documentId)}/sheet/actions/${encodeURIComponent(actionId)}/rolls`,
+      { json: request },
+    );
+  }
+
+  /** A compendium weapon or spell as an action definition, not saved. */
+  draftSheetAction(
+    campaignId: string,
+    documentId: string,
+    request: SheetActionDraftRequest,
+  ): Promise<SheetActionDefinition> {
+    return this.request<SheetActionDefinition>(
+      "POST",
+      `${documentPath(campaignId, documentId)}/sheet/actions/draft`,
+      { json: request },
+    );
   }
 
   deleteDocument(campaignId: string, documentId: string): Promise<void> {

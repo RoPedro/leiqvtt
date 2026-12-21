@@ -14,6 +14,7 @@ mod health;
 mod invite;
 mod roll;
 mod sheet;
+mod sheet_action;
 
 pub use actor::{ActorKind, ActorList, ActorSummary};
 pub use auth::{
@@ -52,6 +53,12 @@ pub use sheet::{
     ABILITY_SCORE_MAX, ABILITY_SCORE_MIN, AbilityScoreChange, CHARACTER_LEVEL_MAX, RollLabel,
     SaveProficiencyChange, Sheet, SheetAbility, SheetAbilityValue, SheetCheck, SheetProficiency,
     SheetRollRequest, SheetSkill, SheetSkillValue, SkillProficiencyChange, UpdateSheetRequest,
+};
+pub use sheet_action::{
+    SHEET_DAMAGE_PARTS_MAX, SheetAction, SheetActionAbility, SheetActionCard,
+    SheetActionDefinition, SheetActionDraftRequest, SheetActionKind, SheetActionRollRequest,
+    SheetActionSave, SheetActionSource, SheetAttack, SheetAttackRoll, SheetDamage, SheetDamageRoll,
+    SheetDamageType, SheetDiceResult, SheetLevelDice, SheetSaveCall, SheetSaveDc,
 };
 
 /// Major protocol version. Also appears in the URL prefix (`/api/v1`).

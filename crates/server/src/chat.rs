@@ -140,6 +140,36 @@ pub async fn send_message(
     })
 }
 
+/// One entry of a game, if `viewer` may see it, with its visibility.
+pub async fn find(
+    pool: &SqlitePool,
+    campaign_id: &str,
+    entry_id: &str,
+    viewer: &User,
+) -> Result<Option<(ChatBody, RollVisibility)>, ChatError> {
+    let row = sqlx::query(
+        "SELECT body, visibility FROM chat_entries
+         WHERE id = ? AND campaign_id = ?
+           AND (visibility = 'public' OR author_id = ? OR (visibility = 'gm' AND ?))",
+    )
+    .bind(entry_id)
+    .bind(campaign_id)
+    .bind(&viewer.id)
+    .bind(viewer.role == UserRole::Admin)
+    .fetch_optional(pool)
+    .await?;
+    let Some(row) = row else {
+        return Ok(None);
+    };
+    let body: String = row.try_get("body")?;
+    let visibility = match row.try_get::<String, _>("visibility")?.as_str() {
+        "gm" => RollVisibility::Gm,
+        "self" => RollVisibility::SelfOnly,
+        _ => RollVisibility::Public,
+    };
+    Ok(Some((serde_json::from_str(&body)?, visibility)))
+}
+
 /// The latest entries `viewer` may see, oldest first.
 pub async fn history(
     pool: &SqlitePool,

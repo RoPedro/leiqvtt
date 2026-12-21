@@ -49,8 +49,16 @@ pub struct ChatAuthor {
 #[serde(tag = "type", content = "data", rename_all = "snake_case")]
 #[ts(export)]
 pub enum ChatBody {
-    Message { text: String },
-    Roll { roll: RollResult },
+    Message {
+        text: String,
+    },
+    Roll {
+        roll: RollResult,
+    },
+    /// An attack or spell rolled from a sheet.
+    SheetAction {
+        card: crate::SheetActionCard,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
