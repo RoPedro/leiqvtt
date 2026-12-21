@@ -39,9 +39,13 @@ function storeToken(token: string | undefined): void {
   }
 }
 
-/** What the pages need once someone is signed in. */
-async function loadUserData(): Promise<void> {
-  await Promise.all([loadGames(), isAdmin() ? loadSources() : Promise.resolve()]);
+/**
+ * What the pages need once `signedIn` is signed in. It takes the user rather than reading
+ * `isAdmin()`: right after `setUser`, the signal still holds the old value until the next
+ * tick (AGENTS.md, Solid 2 traps).
+ */
+async function loadUserData(signedIn: User): Promise<void> {
+  await Promise.all([loadGames(), signedIn.role === "admin" ? loadSources() : Promise.resolve()]);
 }
 
 /** Restores the saved session, if it is still valid. Call once at startup. */
@@ -55,8 +59,9 @@ export async function initAuth(): Promise<void> {
   if (!saved) return;
   storeToken(saved);
   try {
-    setUser(await api.me());
-    await loadUserData();
+    const me = await api.me();
+    setUser(me);
+    await loadUserData(me);
   } catch (error) {
     // Expired or revoked: forget it. A network error keeps it for the next load.
     if (error instanceof ApiRequestError && error.status === 401) storeToken(undefined);
@@ -67,7 +72,7 @@ export async function initAuth(): Promise<void> {
 export async function startSession(session: Session): Promise<void> {
   storeToken(session.token);
   setUser(session.user);
-  await loadUserData();
+  await loadUserData(session.user);
 }
 
 /** Signs in; with `choose_game` the caller asks which game and calls again. */

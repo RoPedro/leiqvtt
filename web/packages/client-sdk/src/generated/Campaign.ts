@@ -18,6 +18,26 @@ players_can_delete_sheets: boolean,
  */
 temporary_reveal_seconds: number, 
 /**
+ * GM setting (Compendium): show every rules edition to everyone, whatever each
+ * person's own choice. Default `false` (each sees the game's edition unless they ask
+ * for all).
+ */
+compendium_all_editions: boolean, 
+/**
+ * GM setting (Compendium): show Unearthed Arcana playtest content. Default `false`.
+ */
+compendium_show_playtest: boolean, 
+/**
+ * GM setting (Compendium): show content from other franchises ("Universes Beyond",
+ * such as World of Warcraft). Default `false`.
+ */
+compendium_show_universes_beyond: boolean, 
+/**
+ * GM setting (Players): players may browse monsters (and legendary groups) in the
+ * compendium. Default `false`: only the GM sees stat blocks.
+ */
+players_can_see_monsters: boolean, 
+/**
  * RFC 3339 UTC.
  */
 created_at: string, 

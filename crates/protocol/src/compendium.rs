@@ -120,10 +120,123 @@ pub struct CompendiumSource {
     pub imported_at: String,
 }
 
+/// How many entries one compendium search returns at most.
+pub const COMPENDIUM_PAGE_MAX: u32 = 100;
+
+/// `GET /api/v1/campaigns/{id}/compendium?q=&kinds=&all_editions=&offset=&limit=`: the
+/// compendium as this game shows it to the caller (docs/TODO.md §1, "Compendium
+/// visibility"). `q` searches names and text; without it, entries are listed by name.
+/// `kinds` is a comma-separated list of kind codes (`spell,feat`). `all_editions=true`
+/// is the caller's own "show all editions" choice. Content the game hides isn't listed,
+/// and reading it answers `compendium_entry_not_found` (404).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct CompendiumSearch {
+    pub entries: Vec<CompendiumEntrySummary>,
+    /// Whether more entries match after these (ask again with a larger `offset`).
+    pub more: bool,
+}
+
+/// A class (or subclass) and the level it gains a feature at.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct ClassLevel {
+    pub class_name: String,
+    pub class_source: String,
+    /// The subclass's short name, for a subclass feature.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub subclass: Option<String>,
+    pub level: i32,
+}
+
+/// One line of a compendium list.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct CompendiumEntrySummary {
+    /// For a class or subclass feature: the level it's gained at, which tells apart the
+    /// features of one name ("Ability Score Improvement" at 4, 8, …).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub level: Option<i32>,
+    /// Kind code: `spell`, `monster`, `item`, `class_feature`, …
+    pub kind: String,
+    /// Stable id within its kind, for example `fireball|phb`. Read the entry with
+    /// `GET /api/v1/campaigns/{id}/compendium/{kind}/{key}`.
+    pub key: String,
+    pub name: String,
+    /// Source code, for example `PHB`.
+    pub source: String,
+}
+
+/// `GET /api/v1/campaigns/{id}/compendium/{kind}/{key}`: one entry, as imported.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct CompendiumEntry {
+    pub kind: String,
+    pub key: String,
+    pub name: String,
+    pub source: String,
+    /// The source's full name, for example "Player's Handbook (2014)".
+    pub source_name: String,
+    pub page: Option<i32>,
+    /// The entry in 5etools' own format: text with `{@tag …}` links, and its fields.
+    #[ts(type = "Record<string, unknown>")]
+    pub data: serde_json::Value,
+    /// The entries this one is made of, so it can be shown whole: a class's features, a
+    /// subclass's features, and the features those point at. Hidden ones are left out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub included: Option<Vec<CompendiumEntry>>,
+    /// For a feature several classes share ("Ability Score Improvement"): who gains it,
+    /// and at which levels. Absent when only one class (at one level) does.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub class_levels: Option<Vec<ClassLevel>>,
+    /// For a class: its subclasses this viewer may see, by name.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub subclasses: Option<Vec<CompendiumEntrySummary>>,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn compendium_entry_json_round_trip() -> Result<(), serde_json::Error> {
+        let entry = CompendiumEntry {
+            kind: "spell".into(),
+            key: "test bolt|tst".into(),
+            name: "Test Bolt".into(),
+            source: "TST".into(),
+            source_name: "Test Book".into(),
+            page: Some(12),
+            data: json!({"name": "Test Bolt", "level": 1}),
+            included: None,
+            class_levels: None,
+            subclasses: None,
+        };
+        let value = serde_json::to_value(&entry)?;
+        assert_eq!(value["data"]["level"], 1);
+        assert_eq!(serde_json::from_value::<CompendiumEntry>(value)?, entry);
+        let search = CompendiumSearch {
+            entries: vec![CompendiumEntrySummary {
+                kind: "spell".into(),
+                key: "test bolt|tst".into(),
+                name: "Test Bolt".into(),
+                source: "TST".into(),
+                level: None,
+            }],
+            more: false,
+        };
+        assert_eq!(
+            serde_json::from_value::<CompendiumSearch>(serde_json::to_value(&search)?)?,
+            search
+        );
+        Ok(())
+    }
 
     #[test]
     fn import_job_json_round_trip() -> Result<(), serde_json::Error> {

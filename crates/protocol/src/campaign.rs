@@ -45,6 +45,22 @@ pub struct Campaign {
     /// [`TEMPORARY_REVEAL_SECONDS`]. Default 30.
     #[serde(default = "default_reveal_seconds")]
     pub temporary_reveal_seconds: u32,
+    /// GM setting (Compendium): show every rules edition to everyone, whatever each
+    /// person's own choice. Default `false` (each sees the game's edition unless they ask
+    /// for all).
+    #[serde(default)]
+    pub compendium_all_editions: bool,
+    /// GM setting (Compendium): show Unearthed Arcana playtest content. Default `false`.
+    #[serde(default)]
+    pub compendium_show_playtest: bool,
+    /// GM setting (Compendium): show content from other franchises ("Universes Beyond",
+    /// such as World of Warcraft). Default `false`.
+    #[serde(default)]
+    pub compendium_show_universes_beyond: bool,
+    /// GM setting (Players): players may browse monsters (and legendary groups) in the
+    /// compendium. Default `false`: only the GM sees stat blocks.
+    #[serde(default)]
+    pub players_can_see_monsters: bool,
     /// RFC 3339 UTC.
     pub created_at: String,
     /// RFC 3339 UTC.
@@ -123,6 +139,18 @@ pub struct UpdateCampaignRequest {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub temporary_reveal_seconds: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub compendium_all_editions: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub compendium_show_playtest: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub compendium_show_universes_beyond: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub players_can_see_monsters: Option<bool>,
 }
 
 #[cfg(test)]
@@ -141,6 +169,10 @@ mod tests {
             players_can_create_documents: false,
             players_can_delete_sheets: false,
             temporary_reveal_seconds: 30,
+            compendium_all_editions: false,
+            compendium_show_playtest: false,
+            compendium_show_universes_beyond: false,
+            players_can_see_monsters: false,
             created_at: "2026-12-17T15:00:00.000Z".into(),
             updated_at: "2026-12-17T15:00:00.000Z".into(),
         };

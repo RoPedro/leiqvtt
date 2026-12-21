@@ -230,3 +230,78 @@ async fn stores_searches_reimports_and_removes() {
     );
     assert!(!store::remove_source(&pool, "tst").await.unwrap());
 }
+
+/// A shared feature whose members' book changes between imports keeps answering to every
+/// member's old key. The new owner's book can be written before the old one is cleared.
+#[tokio::test]
+async fn reimport_moves_shared_feature_aliases() {
+    let feature = |class: &str, book: &str| {
+        format!(
+            r#"{{"name": "Boost", "source": "{book}", "className": "{class}", "classSource": "{book}",
+                "level": 4, "entries": ["Gain a boost."]}}"#
+        )
+    };
+    let folder = |with_core: bool| {
+        let mut features = vec![feature("Xan", "ZZZ"), feature("Yor", "ZZZ")];
+        let mut books =
+            vec![r#"{"id": "ZZZ", "source": "ZZZ", "name": "Later Book", "group": "supplement"}"#];
+        if with_core {
+            features.extend([
+                feature("Abe", "AAA"),
+                feature("Bea", "AAA"),
+                feature("Cid", "AAA"),
+            ]);
+            books.push(r#"{"id": "AAA", "source": "AAA", "name": "Core Book", "group": "core"}"#);
+        }
+        let mut files = HashMap::new();
+        files.insert(
+            "books.json".to_owned(),
+            format!(r#"{{"book": [{}]}}"#, books.join(",")),
+        );
+        files.insert(
+            "class/index.json".to_owned(),
+            r#"{"all": "class-all.json"}"#.to_owned(),
+        );
+        files.insert(
+            "class/class-all.json".to_owned(),
+            format!(r#"{{"classFeature": [{}]}}"#, features.join(",")),
+        );
+        OwnedFiles(files)
+    };
+    let pool = storage::open_in_memory().await.unwrap();
+    // First: the two ZZZ classes share "Boost", stored in ZZZ.
+    let first = fivetools::load(&folder(false)).unwrap();
+    store::store(&pool, &first, &[], |_| {}).await.unwrap();
+    // Then the core book's classes join: the shared entry moves to AAA (most members),
+    // which is written first, while ZZZ's old entry still holds the aliases.
+    let second = fivetools::load(&folder(true)).unwrap();
+    store::store(&pool, &second, &[], |_| {}).await.unwrap();
+
+    for key in [
+        "boost|xan|zzz|4|zzz",
+        "boost|yor|zzz|4|zzz",
+        "boost|bea|aaa|4|aaa",
+    ] {
+        let owner: Option<String> = sqlx::query_scalar(
+            "SELECT e.key FROM compendium_entry_alias a JOIN compendium_entry e ON e.id = a.entry_id
+             WHERE a.kind = 'class_feature' AND a.key = ?",
+        )
+        .bind(key)
+        .fetch_optional(&pool)
+        .await
+        .unwrap();
+        assert_eq!(owner.as_deref(), Some("boost|4|aaa"), "{key}");
+    }
+}
+
+struct OwnedFiles(HashMap<String, String>);
+
+impl DataFiles for OwnedFiles {
+    fn read(&self, path: &str) -> Result<Option<Vec<u8>>, FilesError> {
+        Ok(self.0.get(path).map(|text| text.as_bytes().to_vec()))
+    }
+
+    fn list(&self) -> Result<Vec<String>, FilesError> {
+        Ok(self.0.keys().cloned().collect())
+    }
+}

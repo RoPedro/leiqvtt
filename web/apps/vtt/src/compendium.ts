@@ -3,6 +3,7 @@
 import type { CompendiumSource } from "@leiqvtt/client-sdk";
 import { createSignal } from "solid-js";
 import { api } from "./api";
+import { loadBoolean, save } from "./layout/persist";
 
 const [sources, setSources] = createSignal<CompendiumSource[]>([]);
 const [loadFailed, setLoadFailed] = createSignal(false);
@@ -26,4 +27,18 @@ export async function loadSources(): Promise<void> {
 export async function removeSource(id: string): Promise<void> {
   await api.removeCompendiumSource(id);
   await loadSources();
+}
+
+// "Show all editions": each person's own choice, saved in this browser. The GM's
+// game-wide switch (`compendium_all_editions`) overrides it for everyone.
+const ALL_EDITIONS_KEY = "compendium.allEditions";
+const [allEditionsChoice, setAllEditionsChoiceSignal] = createSignal(
+  loadBoolean(ALL_EDITIONS_KEY, false),
+);
+
+export { allEditionsChoice };
+
+export function setAllEditionsChoice(value: boolean): void {
+  setAllEditionsChoiceSignal(value);
+  save(ALL_EDITIONS_KEY, value);
 }

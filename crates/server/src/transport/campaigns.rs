@@ -1,14 +1,17 @@
 //! `/api/v1/campaigns` routes. Creating, editing and deleting games is for the admin;
 //! reading a game, its chat, rolls and sheets is for the admin and the game's players.
 
+use axum::extract::Query;
 use axum::extract::rejection::JsonRejection;
+use axum::extract::rejection::QueryRejection;
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use leiqvtt_protocol::{
-    ActorList, Campaign, CampaignList, ChatEntry, ChatHistory, CreateCampaignRequest, RollRequest,
-    RollResult, SendChatRequest, UpdateCampaignRequest,
+    ActorList, COMPENDIUM_PAGE_MAX, Campaign, CampaignList, ChatEntry, ChatHistory,
+    CompendiumEntry, CompendiumSearch, CreateCampaignRequest, RollRequest, RollResult,
+    SendChatRequest, UpdateCampaignRequest,
 };
 
 use super::auth::who;
@@ -18,6 +21,7 @@ use crate::AppState;
 use crate::actors;
 use crate::campaigns::{self, CampaignError};
 use crate::chat::{self, ChatError};
+use crate::compendium::browse::{self, Viewer};
 use crate::rolls::{self, RollError};
 
 pub fn router() -> Router<AppState> {
@@ -27,6 +31,11 @@ pub fn router() -> Router<AppState> {
         .route("/{campaign_id}/rolls", post(roll))
         .route("/{campaign_id}/chat", get(chat_history).post(chat_send))
         .route("/{campaign_id}/actors", get(actor_list))
+        .route("/{campaign_id}/compendium", get(compendium_search))
+        .route(
+            "/{campaign_id}/compendium/{kind}/{key}",
+            get(compendium_read),
+        )
 }
 
 impl From<CampaignError> for ApiFailure {
@@ -183,4 +192,96 @@ async fn actor_list(
             .await
             .map_err(ApiFailure::internal)?,
     }))
+}
+
+#[derive(Debug, serde::Deserialize)]
+struct CompendiumQuery {
+    q: Option<String>,
+    /// Comma-separated kind codes.
+    kinds: Option<String>,
+    #[serde(default)]
+    all_editions: bool,
+    #[serde(default)]
+    offset: u32,
+    limit: Option<u32>,
+}
+
+fn compendium_unavailable(error: sqlx::Error) -> ApiFailure {
+    ApiFailure::internal(error)
+}
+
+/// The game's compendium, as this account may see it.
+async fn compendium_search(
+    State(state): State<AppState>,
+    auth: Auth,
+    Path(id): Path<String>,
+    query: Result<Query<CompendiumQuery>, QueryRejection>,
+) -> Result<Json<CompendiumSearch>, ApiFailure> {
+    auth.require_game(&id)?;
+    let Query(query) = query
+        .map_err(|e| ApiFailure::new(StatusCode::BAD_REQUEST, "invalid_query", e.body_text()))?;
+    let campaign = campaigns::get(&state.db, &id).await?;
+    let kinds: Vec<String> = query
+        .kinds
+        .as_deref()
+        .unwrap_or("")
+        .split(',')
+        .map(str::trim)
+        .filter(|k| !k.is_empty())
+        .map(str::to_owned)
+        .collect();
+    let viewer = Viewer {
+        is_gm: auth.is_admin(),
+        all_editions: query.all_editions,
+    };
+    let limit = query.limit.unwrap_or(50).clamp(1, COMPENDIUM_PAGE_MAX);
+    let text = query.q.as_deref().map(str::trim).filter(|q| !q.is_empty());
+    let page = browse::search(
+        &state.db,
+        &campaign,
+        viewer,
+        text,
+        &kinds,
+        query.offset,
+        limit,
+    )
+    .await
+    .map_err(compendium_unavailable)?;
+    Ok(Json(CompendiumSearch {
+        entries: page.entries,
+        more: page.more,
+    }))
+}
+
+#[derive(Debug, serde::Deserialize)]
+struct CompendiumReadQuery {
+    #[serde(default)]
+    all_editions: bool,
+}
+
+/// One entry, or `compendium_entry_not_found` when it doesn't exist or is hidden.
+async fn compendium_read(
+    State(state): State<AppState>,
+    auth: Auth,
+    Path((id, kind, key)): Path<(String, String, String)>,
+    query: Result<Query<CompendiumReadQuery>, QueryRejection>,
+) -> Result<Json<CompendiumEntry>, ApiFailure> {
+    auth.require_game(&id)?;
+    let all_editions = query.map(|Query(q)| q.all_editions).unwrap_or(false);
+    let campaign = campaigns::get(&state.db, &id).await?;
+    let viewer = Viewer {
+        is_gm: auth.is_admin(),
+        all_editions,
+    };
+    browse::read(&state.db, &campaign, viewer, &kind, &key)
+        .await
+        .map_err(compendium_unavailable)?
+        .map(Json)
+        .ok_or_else(|| {
+            ApiFailure::new(
+                StatusCode::NOT_FOUND,
+                "compendium_entry_not_found",
+                "no such compendium entry in this game",
+            )
+        })
 }
