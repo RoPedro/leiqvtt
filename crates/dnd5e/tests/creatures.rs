@@ -2,7 +2,9 @@
 //!
 //! `lich_like` is a made-up stat block with the same structure and numbers as the 2024
 //! Lich (the reference NPC sheet), written for this test: no 5etools content ships in the
-//! repo. `real_bestiary` checks the real data when `LEIQVTT_5ETOOLS_DATA` points to a
+//! repo. `classic_lich_like` does the same for the 2014 Lich (MM p.202): 2014 tags
+//! (`{@atk ms}`, "{@dc 18} Constitution saving throw"), spell slots by level, legendary
+//! actions with costs, and immunities that only apply to nonmagical attacks. `real_bestiary` checks the real data when `LEIQVTT_5ETOOLS_DATA` points to a
 //! 5etools `data/` folder.
 
 use std::path::PathBuf;
@@ -212,6 +214,187 @@ fn sheet_round_trips_as_json() {
     assert_eq!(
         derived["initiative"],
         json!({"bonus": {"value": 17}, "score": 27, "advantage": false})
+    );
+}
+
+/// The 2014 Lich's structure and numbers, with made-up names and text.
+fn classic_lich_like() -> Value {
+    json!({
+        "name": "Grave Scholar", "source": "TEST14", "page": 3,
+        "size": ["M"], "type": "undead", "alignment": ["L", "NX", "C", "E"],
+        "ac": [{"ac": 17, "from": ["natural armor"]}],
+        "hp": {"average": 135, "formula": "18d8 + 54"}, "speed": {"walk": 30},
+        "str": 11, "dex": 16, "con": 16, "int": 20, "wis": 14, "cha": 16,
+        "save": {"con": "+10", "int": "+12", "wis": "+9"},
+        "skill": {"arcana": "+19", "history": "+12", "insight": "+9", "perception": "+9"},
+        "senses": ["truesight 120 ft."], "passive": 19,
+        "resist": ["cold", "lightning", "necrotic"],
+        "immune": ["poison", {"immune": ["bludgeoning", "piercing", "slashing"],
+                              "note": "from nonmagical attacks", "cond": true}],
+        "conditionImmune": ["charmed", "exhaustion", "frightened", "paralyzed", "poisoned"],
+        "languages": ["Common and five others"],
+        "cr": {"cr": "21", "lair": "22"},
+        "spellcasting": [{
+            "name": "Spellcasting", "type": "spellcasting",
+            "headerEntries": ["It casts with Intelligence (spell save {@dc 20}, {@hit 12} to hit with spell attacks):"],
+            "spells": {
+                "0": {"spells": ["{@spell mage hand}", "{@spell ray of frost}"]},
+                "1": {"slots": 4, "spells": ["{@spell magic missile}", "{@spell shield}"]},
+                "3": {"slots": 3, "spells": ["{@spell counterspell}"]},
+                "9": {"slots": 1, "spells": ["{@spell power word kill}"]}
+            }
+        }],
+        "trait": [
+            {"name": "Legendary Resistance (3/Day)", "entries": ["It can turn a failed save into a success."]},
+            {"name": "Rejuvenation", "entries": ["It returns in {@dice 1d10} days."]}
+        ],
+        "action": [
+            {"name": "Paralyzing Touch", "entries": ["{@atk ms} {@hit 12} to hit, reach 5 ft., one creature. {@h}10 ({@damage 3d6}) cold damage. The target makes a {@dc 18} Constitution saving throw or is paralyzed."]}
+        ],
+        "legendary": [
+            {"name": "Cantrip", "entries": ["It casts a cantrip."]},
+            {"name": "Paralyzing Touch (Costs 2 Actions)", "entries": ["It uses Paralyzing Touch."]},
+            {"name": "Disrupt Life (Costs 3 Actions)", "entries": ["Each living creature nearby makes a {@dc 18} Constitution saving throw, taking 21 ({@damage 6d6}) necrotic damage on a failure, or half on a success."]}
+        ]
+    })
+}
+
+#[test]
+fn classic_npc_sheet_matches_the_printed_stat_block() {
+    let conversion = fivetools::monster(&classic_lich_like()).unwrap();
+    assert!(conversion.warnings.is_empty(), "{:?}", conversion.warnings);
+    let lich = conversion.creature;
+    let d = derive(&lich, &Overrides::default());
+
+    assert_eq!(d.armor_class.map(|s| s.value), Some(17));
+    assert_eq!(lich.armor_class[0].from, ["natural armor"]);
+    assert_eq!(d.hit_points_max.map(|s| s.value), Some(135));
+    // 2014 has no initiative line: the Dexterity modifier.
+    assert_eq!(d.initiative.bonus.value, 3);
+    assert_eq!(d.proficiency_bonus.value, 7);
+    assert_eq!((d.xp, d.xp_lair), (Some(33_000), Some(41_000)));
+    assert_eq!(d.passive_perception.value, 19);
+    assert_eq!(lich.resistances[0].types.len(), 3);
+    let nonmagical = &lich.immunities[1];
+    assert_eq!(
+        nonmagical.types,
+        [
+            DamageType::Bludgeoning,
+            DamageType::Piercing,
+            DamageType::Slashing
+        ]
+    );
+    assert!(nonmagical.conditional);
+    assert_eq!(nonmagical.note.as_deref(), Some("from nonmagical attacks"));
+    assert!(lich.vulnerabilities.is_empty());
+
+    let printed = [
+        (Ability::Str, 0, 0),
+        (Ability::Dex, 3, 3),
+        (Ability::Con, 3, 10),
+        (Ability::Int, 5, 12),
+        (Ability::Wis, 2, 9),
+        (Ability::Cha, 3, 3),
+    ];
+    for (ability, modifier, save) in printed {
+        assert_eq!(d.abilities[&ability].modifier, modifier, "{ability:?} mod");
+        assert_eq!(d.saves[&ability].bonus.value, save, "{ability:?} save");
+    }
+    assert_eq!(d.skills[&Skill::Arcana].bonus.value, 19);
+    assert_eq!(
+        d.skills[&Skill::Arcana].proficiency,
+        Some(Proficiency::Expertise)
+    );
+    assert_eq!(
+        d.skills[&Skill::History].proficiency,
+        Some(Proficiency::Proficient)
+    );
+
+    // Spell slots by level, cantrips without slots.
+    assert_eq!(d.spellcasting[0].save_dc, Some(20));
+    assert_eq!(d.spellcasting[0].attack_bonus, Some(12));
+    let spells = &lich.spellcasting[0];
+    let frequencies: Vec<_> = spells.groups.iter().map(|g| g.frequency.clone()).collect();
+    assert_eq!(
+        frequencies,
+        [
+            SpellFrequency::Level {
+                level: 0,
+                slots: None
+            },
+            SpellFrequency::Level {
+                level: 1,
+                slots: Some(4)
+            },
+            SpellFrequency::Level {
+                level: 3,
+                slots: Some(3)
+            },
+            SpellFrequency::Level {
+                level: 9,
+                slots: Some(1)
+            },
+        ]
+    );
+    assert_eq!(spells.groups[1].spells[0].name, "magic missile");
+
+    let feature = |name: &str| {
+        lich.features
+            .iter()
+            .find(|f| f.name.starts_with(name))
+            .unwrap()
+    };
+    assert_eq!(
+        feature("Legendary Resistance").uses,
+        Some(Uses::Daily {
+            max: 3,
+            max_lair: None,
+            each: false
+        })
+    );
+    // 2014 attack line: {@atk ms}, then the save written out after {@dc}.
+    assert_eq!(
+        feature("Paralyzing Touch").rollables,
+        [
+            Rollable::Attack {
+                bonus: 12,
+                kinds: vec![AttackKind::MeleeSpell]
+            },
+            Rollable::Damage {
+                formula: "3d6".into(),
+                average: Some(10),
+                damage_type: Some(DamageType::Cold)
+            },
+            Rollable::Save {
+                ability: Some(Ability::Con),
+                dc: 18
+            },
+        ]
+    );
+
+    // Legendary actions: three a round, costs from the names.
+    let legendary = lich.legendary.as_ref().unwrap();
+    assert_eq!((legendary.uses, legendary.uses_lair), (3, None));
+    let costs: Vec<_> = lich
+        .features
+        .iter()
+        .filter(|f| f.section == Section::Legendary)
+        .map(|f| f.cost)
+        .collect();
+    assert_eq!(costs, [None, Some(2), Some(3)]);
+    assert_eq!(
+        feature("Disrupt Life").rollables,
+        [
+            Rollable::Save {
+                ability: Some(Ability::Con),
+                dc: 18
+            },
+            Rollable::Damage {
+                formula: "6d6".into(),
+                average: Some(21),
+                damage_type: Some(DamageType::Necrotic)
+            },
+        ]
     );
 }
 

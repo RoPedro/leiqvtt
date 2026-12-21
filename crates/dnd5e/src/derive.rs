@@ -7,7 +7,7 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 
 use crate::checks::{ProficiencyTarget, check_bonus, check_proficiency, proficiency_bonus};
-use crate::core::{Ability, Proficiency, Skill, clamp_proficiency_bonus};
+use crate::core::{Ability, ChallengeRating, Proficiency, Skill, clamp_proficiency_bonus};
 use crate::creature::Creature;
 
 /// Hand-set values that replace derived ones. Missing fields mean "use the derived value".
@@ -235,7 +235,11 @@ pub fn derive(creature: &Creature, overrides: &Overrides) -> Derived {
         armor_class,
         hit_points_max,
         xp: challenge.and_then(|c| c.xp.or_else(|| c.rating.xp())),
-        xp_lair: challenge.and_then(|c| c.xp_lair),
+        // 2024 prints the lair XP; 2014 gives the CR in the lair ("lair": "22").
+        xp_lair: challenge.and_then(|c| {
+            c.xp_lair
+                .or_else(|| c.lair_rating.as_ref().and_then(ChallengeRating::xp))
+        }),
         spellcasting,
     }
 }
