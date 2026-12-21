@@ -249,6 +249,52 @@ impl Expr {
         }
     }
 
+    /// The same expression with every dice count multiplied by `factor` and constants
+    /// left alone: a critical hit's damage (`2d6 + 3` → `4d6 + 3`). Keep/drop counts
+    /// scale too, so `2d20kh1` becomes `4d20kh2`. Counts saturate; parse the printed
+    /// result to enforce [`MAX_DICE`].
+    pub fn multiply_dice(&self, factor: u32) -> Expr {
+        self.map(&|e| match e {
+            Expr::Dice(d) => Some(Expr::Dice(Dice {
+                count: d.count.saturating_mul(factor),
+                sides: d.sides,
+                keep: d.keep.map(|k| scale_keep(k, factor)),
+            })),
+            _ => None,
+        })
+    }
+
+    /// The same expression `factor` times over, dice and constants alike: damage added
+    /// per spell slot level (`1d6 + 1` per level, two levels up → `2d6 + 2`).
+    pub fn repeat(&self, factor: u32) -> Expr {
+        let factor_i = i64::from(factor);
+        self.map(&|e| match e {
+            Expr::Number(n) => Some(Expr::Number(n.saturating_mul(factor_i))),
+            Expr::Dice(_) => Some(e.multiply_dice(factor)),
+            // A product or quotient already scales with one of its operands.
+            Expr::Mul(..) | Expr::Div(..) => Some(Expr::Mul(
+                Box::new(e.clone()),
+                Box::new(Expr::Number(factor_i)),
+            )),
+            _ => None,
+        })
+    }
+
+    /// Rebuilds the tree, replacing each node `f` returns `Some` for.
+    fn map(&self, f: &dyn Fn(&Expr) -> Option<Expr>) -> Expr {
+        if let Some(replaced) = f(self) {
+            return replaced;
+        }
+        match self {
+            Expr::Number(_) | Expr::Dice(_) => self.clone(),
+            Expr::Neg(e) => Expr::Neg(Box::new(e.map(f))),
+            Expr::Add(a, b) => Expr::Add(Box::new(a.map(f)), Box::new(b.map(f))),
+            Expr::Sub(a, b) => Expr::Sub(Box::new(a.map(f)), Box::new(b.map(f))),
+            Expr::Mul(a, b) => Expr::Mul(Box::new(a.map(f)), Box::new(b.map(f))),
+            Expr::Div(a, d) => Expr::Div(Box::new(a.map(f)), *d),
+        }
+    }
+
     /// Operator precedence, for printing with the fewest parentheses.
     fn precedence(&self) -> u8 {
         match self {
@@ -257,6 +303,15 @@ impl Expr {
             Expr::Neg(_) => 3,
             Expr::Number(_) | Expr::Dice(_) => 4,
         }
+    }
+}
+
+fn scale_keep(keep: Keep, factor: u32) -> Keep {
+    match keep {
+        Keep::KeepHighest(n) => Keep::KeepHighest(n.saturating_mul(factor)),
+        Keep::KeepLowest(n) => Keep::KeepLowest(n.saturating_mul(factor)),
+        Keep::DropHighest(n) => Keep::DropHighest(n.saturating_mul(factor)),
+        Keep::DropLowest(n) => Keep::DropLowest(n.saturating_mul(factor)),
     }
 }
 
@@ -712,5 +767,20 @@ mod tests {
         let roll = parse("3d6").unwrap().roll(&mut fixed(&[0, 9, 4]));
         let values: Vec<u32> = roll.dice[0].results.iter().map(|d| d.value).collect();
         assert_eq!(values, [1, 6, 4]);
+    }
+
+    #[test]
+    fn critical_dice_and_per_level_repeats() {
+        let print = |s: &str, f: &dyn Fn(&Expr) -> Expr| f(&parse(s).unwrap()).to_string();
+        assert_eq!(print("2d6 + 3", &|e| e.multiply_dice(2)), "4d6 + 3");
+        assert_eq!(
+            print("1d8 + 1d6 - 1", &|e| e.multiply_dice(2)),
+            "2d8 + 2d6 - 1"
+        );
+        assert_eq!(print("2d20kh1", &|e| e.multiply_dice(2)), "4d20kh2");
+        assert_eq!(print("1d6", &|e| e.repeat(3)), "3d6");
+        assert_eq!(print("1d4 + 1", &|e| e.repeat(2)), "2d4 + 2");
+        assert_eq!(print("2d6 * 2", &|e| e.repeat(2)), "2d6 * 2 * 2");
+        assert_eq!(print("1d6", &|e| e.repeat(0)), "0d6");
     }
 }

@@ -4,18 +4,23 @@
 //!   manual mode later).
 //! - [`derive`]: the **derived** layer, computed from the definition plus hand-set
 //!   overrides.
+//! - [`actions`]: a character's attacks and spells: attack bonus, save DC, damage with
+//!   critical hits, cantrip and spell slot scaling.
 //! - [`checks`]: saving throws, skill checks and the one proficiency check every sheet
 //!   uses.
 //! - [`rollable`]: roll buttons and limited uses, read from 5etools text tags.
+//! - [`drafts`]: attacks and spells filled in from compendium weapons and spells.
 //! - [`fivetools`]: converts compendium monster entries into creatures.
 //!
 //! Pure: no I/O, clock or RNG (AGENTS.md rule 6). Compiles to `wasm32-unknown-unknown`
 //! so the web app can run the same rules.
 
+pub mod actions;
 pub mod checks;
 pub mod core;
 pub mod creature;
 pub mod derive;
+pub mod drafts;
 pub mod fivetools;
 pub mod rollable;
 
