@@ -12,6 +12,7 @@ pub mod documents;
 pub mod invites;
 pub mod live;
 pub mod rolls;
+pub mod sheet_actions;
 pub mod sheets;
 pub mod storage;
 pub mod transport;

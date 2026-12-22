@@ -13,6 +13,7 @@ import type {
 import { For, Show } from "solid-js";
 import { formatSigned } from "../layout/RollBreakdown";
 import { m } from "../paraglide/messages.js";
+import { ActionsBox } from "./ActionsBox";
 import type { SheetStore } from "./sheetStore";
 import { abilityName, abilityShort, checkName, skillName } from "./sheetText";
 
@@ -20,6 +21,10 @@ function errorText(code: string): string {
   switch (code) {
     case "sheet_value_invalid":
       return m.sheet_error_value();
+    case "sheet_slot_level_invalid":
+      return m.sheet_error_slot_level();
+    case "sheet_action_not_found":
+      return m.action_editor_error_gone();
     case "forbidden":
       return m.sheet_error_forbidden();
     case "network":
@@ -261,6 +266,8 @@ export function ClassicSheet(props: { store: SheetStore }) {
                 <span class="sheet-stat__value">{sheet().passive_perception}</span>
                 <span class="sheet-stat__label">{m.sheet_passive_perception()}</span>
               </div>
+
+              <ActionsBox store={props.store} sheet={sheet()} />
             </div>
           </div>
         );

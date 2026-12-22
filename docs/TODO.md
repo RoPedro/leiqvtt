@@ -977,8 +977,33 @@ for both. What differs is where the numbers come from:
      `POST …/sheet/rolls` (the server adds the sheet's bonus and posts the roll to the
      chat with a label). `sheet_changed` frames refresh open sheets. The web reads and
      edits through one store (`web/apps/vtt/src/sheet/sheetStore.ts`); `ClassicSheet`
-     only lays it out. Not yet: HP, AC, speed, attacks, inventory, the other pages;
+     only lays it out. Not yet: HP, AC, speed, inventory, the other pages;
      expertise and half proficiency are stored and shown but not settable in the UI.
+   - **Attacks and spells (2026-12-21, `actions.rs`, `drafts.rs`):** the "Attacks &
+     Spellcasting" box, with an Attacks tab and a Spells tab (the spell list of page 3
+     comes later and is separate). Each action has an optional attack roll (ability,
+     including "finesse" and "spellcasting", proficiency, magic bonus, critical range
+     2–20), up to two damage parts (dice + ability + bonus, a type, extra dice on a
+     crit), an optional save (spell DC or a fixed one, half damage on a success, other
+     effect), range and description. Rules: a critical hit doubles the dice (not the
+     modifiers) and adds the crit dice; cantrips use dice by character level; a leveled
+     spell cast with a higher slot adds its per-level dice; the sheet has one
+     spellcasting ability (spell DC 8 + PB + mod, spell attack PB + mod).
+     API: `POST/PUT/DELETE …/sheet/actions[/{id}]`, `POST …/actions/{id}/rolls` (the
+     server rolls and posts a `sheet_action` chat card; with "roll damage with the
+     attack" off, the card carries a button that rolls the damage later with
+     `damage_for`, taking the crit and slot from that card) and `POST …/actions/draft`
+     (a compendium weapon or spell as a ready-to-edit action, read with the asker's
+     compendium visibility). Real data: 2,920 of 2,922 weapons and 403 of 412 damaging
+     spells come with their damage; the other 9 deal flat damage with no dice.
+     UI: click a name to roll; a leveled spell that grows with its slot asks for the
+     level first; "+ New" (hover) opens Attack or Spell in an editor window (the same
+     floating frame as documents); saving switches the box to that kind's tab; "Edit"
+     mode turns clicks into "open the editor" until turned off.
+     Not yet: advantage/disadvantage, versatile damage (weapons fill in one-handed),
+     linking attacks to inventory items, spending spell slots, sheet rolls are always
+     public; the compendium search for attacks lists every item, and non-weapons are
+     refused when picked.
 2. **Storage and REST:** `actors` table, create / read / edit / delete / export,
    NPC from compendium, PC in manual mode. Integration tests.
 3. **Play state:** the WebSocket commands above, rests, conditions, counters, and rolls

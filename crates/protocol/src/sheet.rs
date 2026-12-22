@@ -114,6 +114,22 @@ pub struct Sheet {
     pub skills: Vec<SheetSkillValue>,
     pub passive_perception: i32,
     pub initiative: i32,
+    /// The ability spells use; `null` until the player picks one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub spellcasting_ability: Option<SheetAbility>,
+    /// 8 + proficiency bonus + spellcasting modifier.
+    #[serde(default)]
+    pub spell_save_dc: i32,
+    /// Proficiency bonus + spellcasting modifier.
+    #[serde(default)]
+    pub spell_attack_bonus: i32,
+    /// Attacks and spells, in the order they were added (protocol `sheet_action`).
+    #[serde(default)]
+    pub actions: Vec<crate::SheetAction>,
+    /// Damage is rolled right after an attack instead of from a chat button.
+    #[serde(default)]
+    pub auto_damage: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -155,6 +171,12 @@ pub struct UpdateSheetRequest {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     #[ts(as = "Option<Vec<SkillProficiencyChange>>", optional)]
     pub skill_proficiencies: Vec<SkillProficiencyChange>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub spellcasting_ability: Option<SheetAbility>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub auto_damage: Option<bool>,
 }
 
 /// What a sheet roll is for.
@@ -238,6 +260,11 @@ mod tests {
             }],
             passive_perception: 9,
             initiative: 2,
+            spellcasting_ability: Some(SheetAbility::Int),
+            spell_save_dc: 12,
+            spell_attack_bonus: 4,
+            actions: Vec::new(),
+            auto_damage: false,
         };
         let value = serde_json::to_value(&sheet)?;
         assert_eq!(value["skills"][0]["skill"], "animal_handling");

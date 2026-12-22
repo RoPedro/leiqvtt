@@ -55,13 +55,14 @@ struct Table {
     bia: String,
     /// Ana's sheet: `/api/v1/campaigns/{game}/documents/{ana's PC}/sheet`.
     ana_sheet: String,
+    db: sqlx::SqlitePool,
     _dir: tempfile::TempDir,
 }
 
 /// A game with two players, Ana and Bia, each with the PC document registration made.
 async fn table() -> Res<Table> {
     let dir = tempfile::tempdir()?;
-    let (app, _db, gm) = common::app_with_admin(dir.path()).await?;
+    let (app, db, gm) = common::app_with_admin(dir.path()).await?;
     let (_, game) = send(
         &app,
         Method::POST,
@@ -113,6 +114,7 @@ async fn table() -> Res<Table> {
         ana,
         bia,
         ana_sheet,
+        db,
         _dir: dir,
     })
 }
@@ -424,4 +426,362 @@ where
         Ok(Some(Ok(Message::Text(text)))) => Ok(serde_json::from_str(&text)?),
         other => Err(format!("no frame: {other:?}").into()),
     }
+}
+
+// ── Attacks and spells (protocol `sheet_action`) ──
+
+fn longsword() -> Value {
+    json!({
+        "kind": "attack", "name": "Longsword",
+        "attack": {"ability": "str", "proficient": true, "bonus": 1, "crit_threshold": 20},
+        "damage": [{"dice": "1d8", "ability": "str", "bonus": 1, "damage_type": "slashing",
+                    "crit_dice": "", "level_dice": [], "upcast_dice": ""}],
+        "range": "", "description": ""
+    })
+}
+
+fn fireball() -> Value {
+    json!({
+        "kind": "spell", "name": "Fireball", "spell_level": 3,
+        "damage": [{"dice": "8d6", "ability": "none", "bonus": 0, "damage_type": "fire",
+                    "upcast_dice": "1d6"}],
+        "save": {"ability": "dex", "dc": {"type": "spellcasting"}, "half_on_success": true},
+        "range": "150 ft.", "description": ""
+    })
+}
+
+/// Ana at level 5 (proficiency +3) with Str 16 and Int 14, casting with Int.
+async fn fighter_mage(t: &Table) -> Res<()> {
+    let (status, sheet) = send(
+        &t.app,
+        Method::PATCH,
+        &t.ana_sheet,
+        &t.ana,
+        Some(json!({
+            "level": 5,
+            "abilities": [{"ability": "str", "score": 16}, {"ability": "int", "score": 14}],
+            "spellcasting_ability": "int"
+        })),
+    )
+    .await?;
+    assert_eq!(status, StatusCode::OK, "{sheet}");
+    assert_eq!(
+        (
+            sheet["spell_save_dc"].clone(),
+            sheet["spell_attack_bonus"].clone()
+        ),
+        (json!(13), json!(5))
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn sheet_actions_are_created_edited_and_deleted() -> TestResult {
+    let t = table().await?;
+    fighter_mage(&t).await?;
+    let actions = format!("{}/actions", t.ana_sheet);
+
+    let (status, sheet) = send(&t.app, Method::POST, &actions, &t.ana, Some(longsword())).await?;
+    assert_eq!(status, StatusCode::OK, "{sheet}");
+    let sword = &sheet["actions"][0];
+    assert_eq!(sword["definition"]["name"], "Longsword");
+    assert_eq!(sword["attack_bonus"], 3 + 3 + 1);
+    assert_eq!(sword["damage_formulas"], json!(["1d8 + 4"]));
+    let sword_id = sword["id"].as_str().ok_or("no id")?.to_owned();
+
+    let (_, sheet) = send(&t.app, Method::POST, &actions, &t.gm, Some(fireball())).await?;
+    let spell = &sheet["actions"][1];
+    assert_eq!(spell["save_dc"], 13, "the GM may add to a player's sheet");
+    assert_eq!(spell["damage_formulas"], json!(["8d6"]));
+
+    // Edits replace the definition and keep the place in the list.
+    let mut renamed = longsword();
+    renamed["name"] = json!("Old Longsword");
+    renamed["attack"]["ability"] = json!("finesse");
+    let one = format!("{actions}/{sword_id}");
+    let (status, sheet) = send(&t.app, Method::PUT, &one, &t.ana, Some(renamed)).await?;
+    assert_eq!(status, StatusCode::OK, "{sheet}");
+    assert_eq!(sheet["actions"][0]["definition"]["name"], "Old Longsword");
+    assert_eq!(sheet["actions"][0]["attack_bonus"], 3 + 3 + 1);
+
+    // Refused: bad dice, bad limits, other players, unknown actions.
+    let mut broken = longsword();
+    broken["damage"][0]["dice"] = json!("1d");
+    let (status, body) = send(&t.app, Method::POST, &actions, &t.ana, Some(broken)).await?;
+    assert_eq!(
+        (status, code(&body)),
+        (StatusCode::UNPROCESSABLE_ENTITY, "sheet_action_invalid")
+    );
+    let mut broken = longsword();
+    broken["attack"]["crit_threshold"] = json!(1);
+    let (status, body) = send(&t.app, Method::POST, &actions, &t.ana, Some(broken)).await?;
+    assert_eq!(
+        (status, code(&body)),
+        (StatusCode::UNPROCESSABLE_ENTITY, "sheet_action_invalid")
+    );
+    let (status, body) = send(&t.app, Method::POST, &actions, &t.bia, Some(longsword())).await?;
+    assert_eq!((status, code(&body)), (StatusCode::FORBIDDEN, "forbidden"));
+    let (status, body) = send(&t.app, Method::DELETE, &one, &t.bia, None).await?;
+    assert_eq!((status, code(&body)), (StatusCode::FORBIDDEN, "forbidden"));
+    let missing = format!("{actions}/nope");
+    let (status, body) = send(&t.app, Method::PUT, &missing, &t.ana, Some(longsword())).await?;
+    assert_eq!(
+        (status, code(&body)),
+        (StatusCode::NOT_FOUND, "sheet_action_not_found")
+    );
+
+    let (status, sheet) = send(&t.app, Method::DELETE, &one, &t.ana, None).await?;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(sheet["actions"].as_array().map(Vec::len), Some(1));
+    assert_eq!(sheet["actions"][0]["definition"]["name"], "Fireball");
+    let (status, body) = send(&t.app, Method::DELETE, &one, &t.ana, None).await?;
+    assert_eq!(
+        (status, code(&body)),
+        (StatusCode::NOT_FOUND, "sheet_action_not_found")
+    );
+
+    // Bia reads Ana's actions with the numbers.
+    let (_, sheet) = send(&t.app, Method::GET, &t.ana_sheet, &t.bia, None).await?;
+    assert_eq!(sheet["actions"][0]["save_dc"], 13);
+    Ok(())
+}
+
+#[tokio::test]
+async fn sheet_actions_roll_attacks_then_damage_into_the_chat() -> TestResult {
+    let t = table().await?;
+    fighter_mage(&t).await?;
+    let actions = format!("{}/actions", t.ana_sheet);
+    let (_, sheet) = send(&t.app, Method::POST, &actions, &t.ana, Some(longsword())).await?;
+    let sword = format!(
+        "{actions}/{}/rolls",
+        sheet["actions"][0]["id"].as_str().ok_or("id")?
+    );
+    let (_, sheet) = send(&t.app, Method::POST, &actions, &t.ana, Some(fireball())).await?;
+    let spell = format!(
+        "{actions}/{}/rolls",
+        sheet["actions"][1]["id"].as_str().ok_or("id")?
+    );
+
+    // Without automatic damage: the attack only, and the card asks for damage.
+    let (status, card) = send(&t.app, Method::POST, &sword, &t.ana, Some(json!({}))).await?;
+    assert_eq!(status, StatusCode::OK, "{card}");
+    assert_eq!(card["attack"]["bonus"], 7);
+    let natural = card["attack"]["natural"].as_i64().ok_or("natural")?;
+    assert_eq!(card["attack"]["total"], natural + 7);
+    assert_eq!(card["damage_pending"], true);
+    assert_eq!(card["damage"], json!([]));
+
+    let history = format!("/api/v1/campaigns/{}/chat", t.game);
+    let (_, chat) = send(&t.app, Method::GET, &history, &t.bia, None).await?;
+    let entry = chat["entries"]
+        .as_array()
+        .and_then(|e| e.last())
+        .ok_or("no chat entry")?
+        .clone();
+    assert_eq!(entry["body"]["type"], "sheet_action");
+    assert_eq!(entry["body"]["data"]["card"]["action_name"], "Longsword");
+    let entry_id = entry["id"].as_str().ok_or("entry id")?.to_owned();
+
+    // Make that attack a critical hit, as if the d20 had rolled 20.
+    sqlx::query(
+        "UPDATE chat_entries SET body = json_set(body, '$.data.card.attack.critical', json('true'))
+         WHERE id = ?",
+    )
+    .bind(&entry_id)
+    .execute(&t.db)
+    .await?;
+    let (status, damage) = send(
+        &t.app,
+        Method::POST,
+        &sword,
+        &t.ana,
+        Some(json!({"damage_for": entry_id})),
+    )
+    .await?;
+    assert_eq!(status, StatusCode::OK, "{damage}");
+    assert!(damage["attack"].is_null());
+    assert_eq!(damage["critical"], true);
+    assert_eq!(damage["damage"][0]["formula"], "2d8 + 4");
+    assert_eq!(damage["damage"][0]["damage_type"], "slashing");
+    let dice: i64 = damage["damage"][0]["dice"][0]["values"]
+        .as_array()
+        .ok_or("dice")?
+        .iter()
+        .filter_map(Value::as_i64)
+        .sum();
+    assert_eq!(damage["damage"][0]["total"], dice + 4);
+
+    // `damage_for` must be an attack card of this action.
+    let (status, body) = send(
+        &t.app,
+        Method::POST,
+        &spell,
+        &t.ana,
+        Some(json!({"damage_for": entry_id})),
+    )
+    .await?;
+    assert_eq!(
+        (status, code(&body)),
+        (StatusCode::NOT_FOUND, "sheet_roll_not_found")
+    );
+
+    // A save spell rolls its damage at once; a higher slot adds the upcast dice.
+    let (status, card) = send(
+        &t.app,
+        Method::POST,
+        &spell,
+        &t.ana,
+        Some(json!({"slot_level": 5})),
+    )
+    .await?;
+    assert_eq!(status, StatusCode::OK, "{card}");
+    assert_eq!(card["slot_level"], 5);
+    assert_eq!(card["damage"][0]["formula"], "8d6 + 2d6");
+    assert_eq!(
+        card["save"],
+        json!({"ability": "dex", "dc": 13, "half_on_success": true, "effect": ""})
+    );
+    assert_eq!(card["damage_pending"], false);
+    let (status, body) = send(
+        &t.app,
+        Method::POST,
+        &spell,
+        &t.ana,
+        Some(json!({"slot_level": 2})),
+    )
+    .await?;
+    assert_eq!(
+        (status, code(&body)),
+        (StatusCode::UNPROCESSABLE_ENTITY, "sheet_slot_level_invalid")
+    );
+
+    // With automatic damage, the attack and its damage come together.
+    send(
+        &t.app,
+        Method::PATCH,
+        &t.ana_sheet,
+        &t.ana,
+        Some(json!({"auto_damage": true})),
+    )
+    .await?;
+    let (_, card) = send(&t.app, Method::POST, &sword, &t.ana, Some(json!({}))).await?;
+    assert_eq!(card["damage_pending"], false);
+    assert_eq!(card["damage"].as_array().map(Vec::len), Some(1));
+    let expected = if card["attack"]["critical"] == true {
+        "2d8 + 4"
+    } else {
+        "1d8 + 4"
+    };
+    assert_eq!(card["damage"][0]["formula"], expected);
+
+    let (status, body) = send(&t.app, Method::POST, &sword, &t.bia, Some(json!({}))).await?;
+    assert_eq!((status, code(&body)), (StatusCode::FORBIDDEN, "forbidden"));
+    Ok(())
+}
+
+struct Files(std::collections::HashMap<&'static str, &'static str>);
+
+impl leiqvtt_compendium::DataFiles for Files {
+    fn read(&self, path: &str) -> Result<Option<Vec<u8>>, leiqvtt_compendium::FilesError> {
+        Ok(self.0.get(path).map(|text| text.as_bytes().to_vec()))
+    }
+
+    fn list(&self) -> Result<Vec<String>, leiqvtt_compendium::FilesError> {
+        Ok(self.0.keys().map(|k| k.to_string()).collect())
+    }
+}
+
+#[tokio::test]
+async fn sheet_actions_are_drafted_from_the_compendium() -> TestResult {
+    let t = table().await?;
+    let files = Files(std::collections::HashMap::from([
+        (
+            "books.json",
+            r#"{"book": [{"id": "PHB", "source": "PHB", "name": "Player's Handbook (2014)",
+                "group": "core", "published": "2014-08-19"}]}"#,
+        ),
+        (
+            "items-base.json",
+            r#"{"baseitem": [
+                {"name": "Test Rapier", "source": "PHB", "type": "M", "rarity": "none",
+                 "dmg1": "1d8", "dmgType": "P", "property": ["F"], "weapon": true},
+                {"name": "Test Rope", "source": "PHB", "type": "G", "rarity": "none"}]}"#,
+        ),
+        ("spells/index.json", r#"{"PHB": "spells-phb.json"}"#),
+        (
+            "spells/spells-phb.json",
+            r#"{"spell": [{"name": "Test Flame", "source": "PHB", "level": 0, "school": "V",
+                "spellAttack": ["R"], "scalingLevelDice": {"scaling": {"1": "1d10", "5": "2d10"}},
+                "entries": ["The target takes {@damage 1d10} fire damage."]}]}"#,
+        ),
+    ]));
+    let catalog = leiqvtt_compendium::fivetools::load(&files)?;
+    leiqvtt_server::compendium::store::store(&t.db, &catalog, &[], |_| {}).await?;
+    let draft = format!("{}/actions/draft", t.ana_sheet);
+
+    let (status, rapier) = send(
+        &t.app,
+        Method::POST,
+        &draft,
+        &t.ana,
+        Some(json!({"kind": "item", "key": "test rapier|phb"})),
+    )
+    .await?;
+    assert_eq!(status, StatusCode::OK, "{rapier}");
+    assert_eq!(rapier["kind"], "attack");
+    assert_eq!(rapier["attack"]["ability"], "finesse");
+    assert_eq!(rapier["damage"][0]["damage_type"], "piercing");
+    assert_eq!(
+        rapier["source"],
+        json!({"kind": "item", "key": "test rapier|phb"})
+    );
+
+    let (status, flame) = send(
+        &t.app,
+        Method::POST,
+        &draft,
+        &t.ana,
+        Some(json!({"kind": "spell", "key": "test flame|phb"})),
+    )
+    .await?;
+    assert_eq!(status, StatusCode::OK, "{flame}");
+    assert_eq!(flame["spell_level"], 0);
+    assert_eq!(
+        flame["damage"][0]["level_dice"][1],
+        json!({"level": 5, "dice": "2d10"})
+    );
+
+    // A draft is stored only when saved; then it scales with the character.
+    let (_, sheet) = send(&t.app, Method::GET, &t.ana_sheet, &t.ana, None).await?;
+    assert_eq!(sheet["actions"], json!([]));
+    send(
+        &t.app,
+        Method::PATCH,
+        &t.ana_sheet,
+        &t.ana,
+        Some(json!({"level": 5})),
+    )
+    .await?;
+    let actions = format!("{}/actions", t.ana_sheet);
+    let (_, sheet) = send(&t.app, Method::POST, &actions, &t.ana, Some(flame)).await?;
+    assert_eq!(sheet["actions"][0]["damage_formulas"], json!(["2d10"]));
+
+    for (request, expected) in [
+        (
+            json!({"kind": "item", "key": "test rope|phb"}),
+            "compendium_entry_not_actionable",
+        ),
+        (
+            json!({"kind": "monster", "key": "test rapier|phb"}),
+            "compendium_entry_not_actionable",
+        ),
+        (
+            json!({"kind": "item", "key": "nothing|phb"}),
+            "compendium_entry_not_found",
+        ),
+    ] {
+        let (_, body) = send(&t.app, Method::POST, &draft, &t.ana, Some(request)).await?;
+        assert_eq!(code(&body), expected);
+    }
+    Ok(())
 }

@@ -2499,24 +2499,29 @@ button.sheet-list__item:hover {
   width: 4.5em;
 }
 
-/* Abilities | saves and skills | combat; the combat column moves below on narrow windows. */
+/* As on the WotC sheet: abilities | saves and skills | combat, with the attacks and
+   spells box under combat in the middle column. Narrow windows stack it all. */
 .classic-sheet__grid {
   display: grid;
-  grid-template-columns: 100px minmax(0, 1fr) 96px;
+  grid-template-columns: 100px minmax(0, 1fr) minmax(0, 1.35fr);
   grid-template-areas:
     "abilities checks combat"
-    "passive passive .";
+    "abilities checks actions"
+    "passive passive actions";
+  grid-template-rows: auto 1fr auto;
   gap: 10px;
   align-items: start;
 }
 
-@container (max-width: 420px) {
+@container (max-width: 640px) {
   .classic-sheet__grid {
     grid-template-columns: 100px minmax(0, 1fr);
+    grid-template-rows: none;
     grid-template-areas:
       "combat combat"
       "abilities checks"
-      "passive passive";
+      "passive passive"
+      "actions actions";
   }
 }
 
@@ -2979,4 +2984,374 @@ button.sheet-list__item:hover {
   :root:not([data-motion="full"]) .ability-box .ability-icon * {
     animation: none;
   }
+}
+
+/* ── Attacks & Spellcasting box (docs/TODO.md §6) ── */
+
+.actions-box {
+  grid-area: actions;
+  align-self: stretch;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-bottom: 8px;
+}
+
+/* <sword> Attacks | Spells <staff> */
+.actions-box__tabs {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+}
+
+.actions-box__divider {
+  color: var(--border);
+  font-size: 1.3rem;
+  line-height: 1;
+}
+
+.actions-box__tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: none;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 1rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    color var(--transition),
+    border-color var(--transition);
+}
+
+.actions-box__tab[aria-selected="true"] {
+  color: var(--text);
+  border-bottom-color: var(--accent);
+}
+
+.actions-box__tab:hover {
+  color: var(--text);
+}
+
+.actions-box__auto {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.8rem;
+  color: var(--text-muted);
+}
+
+.actions-box__casting {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 14px;
+  font-size: 0.8rem;
+  color: var(--text-muted);
+}
+
+.actions-box__casting-ability {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.actions-box__casting-value {
+  font-variant-numeric: tabular-nums;
+}
+
+.actions-box__head,
+.actions-box__row {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(3.2em, 0.7fr) minmax(0, 1.6fr);
+  gap: 6px;
+  align-items: center;
+}
+
+.actions-box__head {
+  font-size: 0.68rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--text-muted);
+  text-align: center;
+}
+
+.actions-box__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.actions-box__cell {
+  min-height: 28px;
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: var(--bg-input);
+  font-size: 0.82rem;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+  display: flex;
+  align-items: center;
+}
+
+.actions-box__name {
+  border: 1px solid transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 0.82rem;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    border-color var(--transition),
+    color var(--transition);
+}
+
+.actions-box__name:hover,
+.actions-box__name:focus-visible {
+  border-color: var(--accent);
+  color: var(--accent);
+  outline: none;
+}
+
+.actions-box--editing .actions-box__name {
+  border-style: dashed;
+  border-color: var(--accent);
+}
+
+.actions-box__number {
+  justify-content: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.actions-box__damage {
+  font-variant-numeric: tabular-nums;
+}
+
+.actions-box__empty {
+  padding: 6px 2px;
+  font-size: 0.82rem;
+}
+
+.actions-box__slots {
+  grid-column: 1 / -1;
+  margin: 0;
+  border: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 0 4px;
+}
+
+.actions-box__slots-label {
+  float: left;
+  padding: 0;
+  font-size: 0.78rem;
+  color: var(--text-muted);
+  margin-right: 4px;
+}
+
+.actions-box__footer {
+  margin-top: auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 6px;
+}
+
+.actions-box__menu {
+  top: auto;
+  bottom: 100%;
+  left: 0;
+  right: auto;
+  min-width: 140px;
+}
+
+.actions-box__hint {
+  flex: 1;
+  font-size: 0.78rem;
+  text-align: center;
+}
+
+/* ── Attack and spell editor ── */
+
+.action-editor__search {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-bottom: 8px;
+}
+
+.action-editor__results {
+  list-style: none;
+  margin: 0;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  max-height: 220px;
+  overflow-y: auto;
+}
+
+.action-editor__result {
+  width: 100%;
+  padding: 5px 8px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.action-editor__result:hover,
+.action-editor__result:focus-visible {
+  background: var(--accent-soft);
+}
+
+.action-editor__form {
+  gap: 10px;
+}
+
+.action-editor__group {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 4px 10px 10px;
+  margin: 0;
+}
+
+.action-editor__fields {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.action-editor__line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 8px;
+}
+
+.field--grow {
+  flex: 1 1 8em;
+}
+
+.field--narrow {
+  width: 6em;
+}
+
+.action-editor__plus {
+  padding-bottom: 0.6rem;
+  color: var(--text-muted);
+}
+
+.action-editor__toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.action-editor__buttons {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.action-editor__spacer {
+  flex: 1;
+}
+
+.action-editor__confirm {
+  font-size: 0.82rem;
+}
+
+/* ── Attack and spell cards in the chat ── */
+
+.action-card {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 6px 8px;
+  border-left: 3px solid var(--border);
+  border-radius: 4px;
+  background: var(--bg-input);
+}
+
+.action-card--critical {
+  border-left-color: var(--accent);
+}
+
+.action-card--fumble {
+  border-left-color: var(--bad);
+}
+
+.action-card__title {
+  margin: 0;
+  font-size: 0.85rem;
+}
+
+.action-card__line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px;
+  margin: 0;
+  font-size: 0.85rem;
+}
+
+.action-card__damage {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.action-card__label {
+  font-size: 0.72rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--text-muted);
+}
+
+.action-card__total {
+  font-size: 1.05rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.action-card__type {
+  font-weight: 600;
+}
+
+.action-card__detail {
+  font-size: 0.78rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.action-card__badge {
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  font-size: 0.72rem;
+  font-weight: 600;
+}
+
+.action-card__badge--critical {
+  background: var(--accent);
+  color: var(--bg-panel);
 }

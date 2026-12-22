@@ -1,16 +1,21 @@
 //! Character sheets (protocol `sheet` module): under `/campaigns/{campaign_id}`,
-//! `documents/{id}/sheet` (read, edit) and `documents/{id}/sheet/rolls`.
+//! `documents/{id}/sheet` (read, edit), `documents/{id}/sheet/rolls`, and the sheet's
+//! attacks and spells under `documents/{id}/sheet/actions`.
 
 use axum::extract::rejection::JsonRejection;
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
-use axum::routing::{get, post};
+use axum::routing::{get, post, put};
 use axum::{Json, Router};
-use leiqvtt_protocol::{RollResult, Sheet, SheetRollRequest, UpdateSheetRequest};
+use leiqvtt_protocol::{
+    RollResult, Sheet, SheetActionCard, SheetActionDefinition, SheetActionDraftRequest,
+    SheetActionRollRequest, SheetRollRequest, UpdateSheetRequest,
+};
 
 use super::auth::{Auth, who};
 use super::error::ApiFailure;
 use crate::AppState;
+use crate::sheet_actions;
 use crate::sheets::{self, SheetError};
 
 pub fn campaign_router() -> Router<AppState> {
@@ -23,6 +28,22 @@ pub fn campaign_router() -> Router<AppState> {
             "/{campaign_id}/documents/{document_id}/sheet/rolls",
             post(roll),
         )
+        .route(
+            "/{campaign_id}/documents/{document_id}/sheet/actions",
+            post(create_action),
+        )
+        .route(
+            "/{campaign_id}/documents/{document_id}/sheet/actions/draft",
+            post(draft_action),
+        )
+        .route(
+            "/{campaign_id}/documents/{document_id}/sheet/actions/{action_id}",
+            put(update_action).delete(delete_action),
+        )
+        .route(
+            "/{campaign_id}/documents/{document_id}/sheet/actions/{action_id}/rolls",
+            post(roll_action),
+        )
 }
 
 impl From<SheetError> for ApiFailure {
@@ -30,12 +51,19 @@ impl From<SheetError> for ApiFailure {
         let status = match error {
             SheetError::Document(e) => return e.into(),
             SheetError::Roll(e) => return e.into(),
+            SheetError::Chat(e) => return ApiFailure::internal(e),
             SheetError::Corrupt(e) => return ApiFailure::internal(e),
             SheetError::Database(e) => return ApiFailure::internal(e),
             SheetError::NotFound => StatusCode::NOT_FOUND,
             SheetError::Forbidden => StatusCode::FORBIDDEN,
             SheetError::ValueInvalid => StatusCode::UNPROCESSABLE_ENTITY,
             SheetError::Busy => StatusCode::CONFLICT,
+            SheetError::ActionNotFound | SheetError::RollNotFound | SheetError::EntryNotFound => {
+                StatusCode::NOT_FOUND
+            }
+            SheetError::ActionInvalid(_)
+            | SheetError::TooManyActions
+            | SheetError::NotActionable => StatusCode::UNPROCESSABLE_ENTITY,
         };
         ApiFailure::new(status, error.code(), error.to_string())
     }
@@ -95,5 +123,108 @@ async fn roll(
             &request,
         )
         .await?,
+    ))
+}
+
+async fn create_action(
+    State(state): State<AppState>,
+    auth: Auth,
+    Path((campaign_id, document_id)): Path<(String, String)>,
+    body: Result<Json<SheetActionDefinition>, JsonRejection>,
+) -> Result<Json<Sheet>, ApiFailure> {
+    auth.require_game(&campaign_id)?;
+    let Json(definition) = body.map_err(ApiFailure::bad_request)?;
+    let sheet = sheet_actions::create(
+        &state.db,
+        &state.hub,
+        &campaign_id,
+        &document_id,
+        &auth.user,
+        &definition,
+    )
+    .await?;
+    tracing::debug!("{} added an action to sheet {document_id}", who(&auth.user));
+    Ok(Json(sheet))
+}
+
+async fn update_action(
+    State(state): State<AppState>,
+    auth: Auth,
+    Path((campaign_id, document_id, action_id)): Path<(String, String, String)>,
+    body: Result<Json<SheetActionDefinition>, JsonRejection>,
+) -> Result<Json<Sheet>, ApiFailure> {
+    auth.require_game(&campaign_id)?;
+    let Json(definition) = body.map_err(ApiFailure::bad_request)?;
+    let sheet = sheet_actions::update(
+        &state.db,
+        &state.hub,
+        &campaign_id,
+        &document_id,
+        &auth.user,
+        &action_id,
+        &definition,
+    )
+    .await?;
+    tracing::debug!(
+        "{} edited an action of sheet {document_id}",
+        who(&auth.user)
+    );
+    Ok(Json(sheet))
+}
+
+async fn delete_action(
+    State(state): State<AppState>,
+    auth: Auth,
+    Path((campaign_id, document_id, action_id)): Path<(String, String, String)>,
+) -> Result<Json<Sheet>, ApiFailure> {
+    auth.require_game(&campaign_id)?;
+    let sheet = sheet_actions::delete(
+        &state.db,
+        &state.hub,
+        &campaign_id,
+        &document_id,
+        &auth.user,
+        &action_id,
+    )
+    .await?;
+    tracing::debug!(
+        "{} deleted an action of sheet {document_id}",
+        who(&auth.user)
+    );
+    Ok(Json(sheet))
+}
+
+async fn roll_action(
+    State(state): State<AppState>,
+    auth: Auth,
+    Path((campaign_id, document_id, action_id)): Path<(String, String, String)>,
+    body: Result<Json<SheetActionRollRequest>, JsonRejection>,
+) -> Result<Json<SheetActionCard>, ApiFailure> {
+    auth.require_game(&campaign_id)?;
+    let Json(request) = body.map_err(ApiFailure::bad_request)?;
+    Ok(Json(
+        sheet_actions::roll(
+            &state.db,
+            &state.hub,
+            &campaign_id,
+            &document_id,
+            &auth.user,
+            &action_id,
+            &request,
+        )
+        .await?,
+    ))
+}
+
+async fn draft_action(
+    State(state): State<AppState>,
+    auth: Auth,
+    Path((campaign_id, _document_id)): Path<(String, String)>,
+    body: Result<Json<SheetActionDraftRequest>, JsonRejection>,
+) -> Result<Json<SheetActionDefinition>, ApiFailure> {
+    auth.require_game(&campaign_id)?;
+    let Json(request) = body.map_err(ApiFailure::bad_request)?;
+    Ok(Json(
+        sheet_actions::draft(&state.db, &campaign_id, &auth.user, &request).await?,
     ))
 }

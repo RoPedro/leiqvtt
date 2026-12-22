@@ -97,6 +97,9 @@ pub fn monster(entry: &Value) -> Result<Conversion, ConvertError> {
         }),
         mythic_header: m.get("mythicHeader").cloned(),
         spellcasting: spellcasting(m.get("spellcasting"), &mut w),
+        spellcasting_ability: None,
+        actions: Vec::new(),
+        auto_damage: false,
         name,
     };
     Ok(Conversion {

@@ -12,6 +12,7 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+use crate::actions::Action;
 use crate::core::{
     Ability, AbilityScores, ChallengeRating, Condition, DamageType, Proficiency, Size, Skill,
 };
@@ -91,6 +92,15 @@ pub struct Creature {
     pub mythic_header: Option<Value>,
     #[serde(default)]
     pub spellcasting: Vec<Spellcasting>,
+    /// The ability spells on the sheet use (PCs): spell save DC and attack bonus.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub spellcasting_ability: Option<Ability>,
+    /// Attacks and spells on the sheet (PCs).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub actions: Vec<Action>,
+    /// Roll damage right after a hit instead of offering a button in the chat.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub auto_damage: bool,
 }
 
 impl Creature {
@@ -133,6 +143,9 @@ impl Creature {
             legendary: None,
             mythic_header: None,
             spellcasting: Vec::new(),
+            spellcasting_ability: None,
+            actions: Vec::new(),
+            auto_damage: false,
         }
     }
 }

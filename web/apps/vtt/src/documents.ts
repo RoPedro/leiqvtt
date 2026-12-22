@@ -30,6 +30,12 @@ export function sheetChangeCount(documentId: string): number {
   return sheetChanges()[documentId] ?? 0;
 }
 
+/** A stacking order above every open window (document windows and sheet editors share it). */
+export function raiseZ(): number {
+  topZ += 1;
+  return topZ;
+}
+
 export { loadFailed as documentsLoadFailed, open as openDocuments, summaries as documents };
 
 const collator = () => new Intl.Collator(undefined, { sensitivity: "base", numeric: true });

@@ -41,7 +41,7 @@ impl RollError {
 }
 
 /// The operating system's random source, through `rand`'s thread-local generator.
-struct OsDice;
+pub(crate) struct OsDice;
 
 impl DiceRng for OsDice {
     fn roll_die(&mut self, sides: u32) -> u32 {

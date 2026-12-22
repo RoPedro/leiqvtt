@@ -32,6 +32,23 @@ pub enum SheetError {
     ValueInvalid,
     #[error("the sheet changed too many times at once; try again")]
     Busy,
+    #[error("this sheet has no such attack or spell")]
+    ActionNotFound,
+    #[error("{0}")]
+    ActionInvalid(#[from] leiqvtt_dnd5e::actions::ActionError),
+    #[error(
+        "a sheet holds at most {} attacks and spells",
+        leiqvtt_dnd5e::actions::ACTIONS_MAX
+    )]
+    TooManyActions,
+    #[error("that roll isn't an attack of this action")]
+    RollNotFound,
+    #[error("no such compendium entry in this game")]
+    EntryNotFound,
+    #[error("only weapons and spells can be added as attacks or spells")]
+    NotActionable,
+    #[error(transparent)]
+    Chat(#[from] crate::chat::ChatError),
     #[error(transparent)]
     Document(#[from] DocumentError),
     #[error(transparent)]
@@ -49,6 +66,15 @@ impl SheetError {
             SheetError::Forbidden => "forbidden",
             SheetError::ValueInvalid => "sheet_value_invalid",
             SheetError::Busy => "sheet_busy",
+            SheetError::ActionNotFound => "sheet_action_not_found",
+            SheetError::ActionInvalid(leiqvtt_dnd5e::actions::ActionError::SlotLevel) => {
+                "sheet_slot_level_invalid"
+            }
+            SheetError::ActionInvalid(_) | SheetError::TooManyActions => "sheet_action_invalid",
+            SheetError::RollNotFound => "sheet_roll_not_found",
+            SheetError::EntryNotFound => "compendium_entry_not_found",
+            SheetError::NotActionable => "compendium_entry_not_actionable",
+            SheetError::Chat(e) => e.code(),
             SheetError::Document(e) => e.code(),
             SheetError::Roll(e) => e.code(),
             SheetError::Corrupt(_) | SheetError::Database(_) => "internal",
@@ -60,17 +86,17 @@ impl SheetError {
 const UPDATE_ATTEMPTS: usize = 5;
 
 /// The sheet behind a document, as stored.
-struct Stored {
-    document_id: String,
-    actor_id: String,
-    kind: ActorKind,
-    name: String,
-    can_edit: bool,
-    creature: Creature,
-    version: i64,
+pub(crate) struct Stored {
+    pub(crate) document_id: String,
+    pub(crate) actor_id: String,
+    pub(crate) kind: ActorKind,
+    pub(crate) name: String,
+    pub(crate) can_edit: bool,
+    pub(crate) creature: Creature,
+    pub(crate) version: i64,
 }
 
-async fn load(
+pub(crate) async fn load(
     pool: &SqlitePool,
     campaign_id: &str,
     document_id: &str,
@@ -131,12 +157,29 @@ pub async fn update(
     request: &UpdateSheetRequest,
 ) -> Result<Sheet, SheetError> {
     validate(request)?;
+    modify(pool, hub, campaign_id, document_id, editor, |creature| {
+        apply(creature, request);
+        Ok(())
+    })
+    .await
+}
+
+/// Changes the stored sheet with `change`, as its owner or the GM. Retries on the latest
+/// sheet when another edit landed in between, then tells open sheets it changed.
+pub(crate) async fn modify(
+    pool: &SqlitePool,
+    hub: &Hub,
+    campaign_id: &str,
+    document_id: &str,
+    editor: &User,
+    change: impl Fn(&mut Creature) -> Result<(), SheetError>,
+) -> Result<Sheet, SheetError> {
     for _ in 0..UPDATE_ATTEMPTS {
         let mut stored = load(pool, campaign_id, document_id, editor).await?;
         if !stored.can_edit {
             return Err(SheetError::Forbidden);
         }
-        apply(&mut stored.creature, request);
+        change(&mut stored.creature)?;
         let changed = sqlx::query(
             "UPDATE actors SET definition = ?, sheet_version = sheet_version + 1,
                  updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
@@ -229,6 +272,12 @@ fn apply(creature: &mut Creature, request: &UpdateSheetRequest) {
             proficiency(change.proficiency),
         );
     }
+    if let Some(a) = request.spellcasting_ability {
+        creature.spellcasting_ability = Some(ability(a));
+    }
+    if let Some(auto) = request.auto_damage {
+        creature.auto_damage = auto;
+    }
 }
 
 /// Stores a proficiency, or removes the entry for "none" so the stored sheet stays small.
@@ -256,7 +305,7 @@ fn check_value(creature: &Creature, check: SheetCheck) -> i32 {
     }
 }
 
-fn to_wire(stored: Stored) -> Sheet {
+pub(crate) fn to_wire(stored: Stored) -> Sheet {
     let derived = derive(&stored.creature, &Overrides::default());
     let abilities = SHEET_ABILITIES
         .into_iter()
@@ -302,6 +351,16 @@ fn to_wire(stored: Stored) -> Sheet {
         skills,
         passive_perception: derived.passive_perception.value,
         initiative: derived.initiative.bonus.value,
+        spellcasting_ability: stored.creature.spellcasting_ability.map(wire_ability),
+        spell_save_dc: leiqvtt_dnd5e::actions::spell_save_dc(&stored.creature),
+        spell_attack_bonus: leiqvtt_dnd5e::actions::spell_attack_bonus(&stored.creature),
+        actions: stored
+            .creature
+            .actions
+            .iter()
+            .map(|a| crate::sheet_actions::wire_action(&stored.creature, a))
+            .collect(),
+        auto_damage: stored.creature.auto_damage,
     }
 }
 
@@ -338,7 +397,7 @@ const SHEET_SKILLS: [SheetSkill; 18] = [
     SheetSkill::Survival,
 ];
 
-fn ability(a: SheetAbility) -> Ability {
+pub(crate) fn ability(a: SheetAbility) -> Ability {
     match a {
         SheetAbility::Str => Ability::Str,
         SheetAbility::Dex => Ability::Dex,
@@ -349,7 +408,7 @@ fn ability(a: SheetAbility) -> Ability {
     }
 }
 
-fn wire_ability(a: Ability) -> SheetAbility {
+pub(crate) fn wire_ability(a: Ability) -> SheetAbility {
     match a {
         Ability::Str => SheetAbility::Str,
         Ability::Dex => SheetAbility::Dex,

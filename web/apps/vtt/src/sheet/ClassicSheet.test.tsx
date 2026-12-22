@@ -40,17 +40,24 @@ function sheet(canEdit: boolean): Sheet {
     })),
     passive_perception: 10,
     initiative: 0,
+    spell_save_dc: 11,
+    spell_attack_bonus: 3,
+    actions: [],
+    auto_damage: false,
   };
 }
 
 function fakeStore(initial: Sheet) {
   const [current] = createSignal<Sheet | undefined>(initial);
   const store: SheetStore = {
+    gameId: "game-1",
+    documentId: "doc-1",
     sheet: current,
     failed: () => false,
     error: () => undefined,
     update: vi.fn(async () => {}),
     roll: vi.fn(async () => {}),
+    rollAction: vi.fn(async () => {}),
   };
   return store;
 }
