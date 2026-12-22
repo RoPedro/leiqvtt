@@ -86,6 +86,19 @@ pub(crate) fn class_ref(value: &Value, is_subclass: bool) -> ClassRef {
     }
 }
 
+/// The kind of action a Foundry entry's first usable activity takes: `action`, `bonus` or
+/// `reaction`. Its other values (rests, "special", triggers) aren't costs on a turn.
+pub(crate) fn activation(value: &Value) -> Option<&'static str> {
+    value.get("activities")?.as_array()?.iter().find_map(|a| {
+        match a.get("activation")?.get("type")?.as_str()? {
+            "action" => Some("action"),
+            "bonus" => Some("bonus"),
+            "reaction" => Some("reaction"),
+            _ => None,
+        }
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -106,6 +119,27 @@ mod tests {
             class_feature_key(&jack).unwrap(),
             "jack of all trades|bard|phb|2|phb"
         );
+    }
+
+    #[test]
+    fn activation_is_the_first_one_that_costs_something() {
+        let activities = |types: &[&str]| {
+            let list: Vec<Value> = types
+                .iter()
+                .map(|t| json!({"activation": {"type": t}}))
+                .collect();
+            json!({"activities": list})
+        };
+        assert_eq!(
+            activation(&activities(&["special", "bonus", "action"])),
+            Some("bonus")
+        );
+        assert_eq!(activation(&activities(&["shortRest", ""])), None);
+        assert_eq!(
+            activation(&json!({"activities": [{}, {"activation": {"type": "reaction"}}]})),
+            Some("reaction")
+        );
+        assert_eq!(activation(&json!({})), None);
     }
 
     #[test]
