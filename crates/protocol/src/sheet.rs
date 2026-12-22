@@ -113,6 +113,8 @@ pub struct Sheet {
     /// All 18, in alphabetical order of their codes.
     pub skills: Vec<SheetSkillValue>,
     pub passive_perception: i32,
+    #[serde(default)]
+    pub passive_insight: i32,
     pub initiative: i32,
     /// The ability spells use; `null` until the player picks one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -259,6 +261,7 @@ mod tests {
                 proficiency: SheetProficiency::None,
             }],
             passive_perception: 9,
+            passive_insight: 9,
             initiative: 2,
             spellcasting_ability: Some(SheetAbility::Int),
             spell_save_dc: 12,

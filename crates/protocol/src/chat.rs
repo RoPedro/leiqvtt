@@ -59,6 +59,10 @@ pub enum ChatBody {
     SheetAction {
         card: crate::SheetActionCard,
     },
+    /// A class feature shared from a sheet, with its text.
+    SheetFeature {
+        shared: crate::SheetFeatureText,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]

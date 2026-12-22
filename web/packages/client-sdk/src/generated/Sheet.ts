@@ -21,7 +21,7 @@ abilities: Array<SheetAbilityValue>,
 /**
  * All 18, in alphabetical order of their codes.
  */
-skills: Array<SheetSkillValue>, passive_perception: number, initiative: number, 
+skills: Array<SheetSkillValue>, passive_perception: number, passive_insight: number, initiative: number, 
 /**
  * The ability spells use; `null` until the player picks one.
  */
