@@ -1,0 +1,172 @@
+import type { CompendiumEntrySummary, SheetFeature, SheetFeatures } from "@leiqvtt/client-sdk";
+import { render } from "@solidjs/web";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { api } from "../api";
+import { ClassPicker, withCurrent } from "./ClassPicker";
+import { FeaturesBox } from "./FeaturesBox";
+import type { FeatureStore } from "./featureStore";
+
+vi.mock("../api", () => ({
+  api: { compendiumSearch: vi.fn(), compendiumEntry: vi.fn() },
+}));
+
+const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+const feature = (name: string, more: Partial<SheetFeature> = {}): SheetFeature => ({
+  kind: "class_feature",
+  key: `${name.toLowerCase()}|tester|phb|1|phb`,
+  name,
+  origin: "Tester",
+  level: 1,
+  status: "shown",
+  added: false,
+  ...more,
+});
+
+const TESTER = { key: "tester|phb", name: "Tester", source: "PHB" };
+const LIST: SheetFeatures = {
+  document_id: "doc-1",
+  level: 3,
+  class: TESTER,
+  subclass_level: 3,
+  features: [
+    feature("Fury", { action: "bonus" }),
+    feature("Tough", { level: 2 }),
+    feature("Second Look", { status: "optional" }),
+    feature("Old Trick", { status: "hidden" }),
+  ],
+};
+
+function fakeStore(list: SheetFeatures) {
+  const store: FeatureStore = {
+    gameId: "game-1",
+    documentId: "doc-1",
+    list: () => list,
+    error: () => undefined,
+    setClass: vi.fn(async () => {}),
+    update: vi.fn(async () => {}),
+    share: vi.fn(async () => {}),
+    open: vi.fn(),
+  };
+  return store;
+}
+
+describe("features column", () => {
+  let host: HTMLDivElement;
+  let dispose: (() => void) | undefined;
+
+  beforeEach(() => {
+    host = document.createElement("div");
+    document.body.append(host);
+    vi.mocked(api.compendiumSearch).mockResolvedValue({ entries: [], more: false });
+  });
+  afterEach(() => {
+    dispose?.();
+    host.remove();
+  });
+
+  const mount = async (list: SheetFeatures, canEdit = true) => {
+    const store = fakeStore(list);
+    dispose = render(() => <FeaturesBox features={store} canEdit={canEdit} />, host);
+    await flush();
+    return store;
+  };
+  const button = (text: string) =>
+    [...host.querySelectorAll("button")].find((b) => b.textContent?.trim() === text);
+
+  it("shows title, action type, origin and level", async () => {
+    await mount(LIST);
+    const rows = [...host.querySelectorAll(".feature")];
+    expect(rows).toHaveLength(2);
+    expect(rows[0]?.querySelector(".feature__name")?.textContent).toBe("Fury");
+    expect(rows[0]?.querySelector(".feature__action")?.textContent).toBe("Ação bônus");
+    expect(rows[0]?.querySelector(".feature__origin")?.textContent).toBe("Tester, nível 1");
+    // No label when it needs no action.
+    expect(rows[1]?.querySelector(".feature__action")).toBeNull();
+    // Level 3 without a subclass: say so.
+    expect(host.textContent).toContain("Escolha uma subclasse");
+  });
+
+  it("opens the description on click, and shares only from the icon", async () => {
+    const store = await mount(LIST);
+    host.querySelector<HTMLButtonElement>(".feature__open")?.click();
+    expect(store.open).toHaveBeenCalledWith(LIST.features[0], "Fury");
+    expect(store.share).not.toHaveBeenCalled();
+    host.querySelector<HTMLButtonElement>(".feature__share")?.click();
+    expect(store.share).toHaveBeenCalledWith(LIST.features[0]);
+    expect(store.open).toHaveBeenCalledTimes(1);
+  });
+
+  it("hides, takes and relabels features in edit mode", async () => {
+    const store = await mount(LIST);
+    expect(host.textContent).not.toContain("Second Look");
+    button("Editar")?.click();
+    await flush();
+    button("Ocultar")?.click();
+    expect(store.update).toHaveBeenLastCalledWith({
+      kind: "class_feature",
+      key: "fury|tester|phb|1|phb",
+      shown: false,
+    });
+    button("Adicionar")?.click();
+    expect(store.update).toHaveBeenLastCalledWith(
+      expect.objectContaining({ key: "second look|tester|phb|1|phb", shown: true }),
+    );
+    button("Mostrar")?.click();
+    expect(store.update).toHaveBeenLastCalledWith(
+      expect.objectContaining({ key: "old trick|tester|phb|1|phb", shown: true }),
+    );
+    const select = host.querySelector<HTMLSelectElement>(".feature select");
+    if (!select) throw new Error("no action type");
+    expect(select.value).toBe("bonus");
+    select.value = "reaction";
+    select.dispatchEvent(new Event("change", { bubbles: true }));
+    expect(store.update).toHaveBeenLastCalledWith({
+      kind: "class_feature",
+      key: "fury|tester|phb|1|phb",
+      action: "reaction",
+    });
+  });
+
+  it("only lets viewers read", async () => {
+    await mount(LIST, false);
+    expect(host.querySelectorAll(".feature__open")).toHaveLength(2);
+    expect(host.querySelector(".feature__share")).toBeNull();
+    expect(button("Editar")).toBeUndefined();
+  });
+
+  it("picks a class, then one of its subclasses", async () => {
+    const entry = (key: string, name: string): CompendiumEntrySummary => ({
+      kind: "class",
+      key,
+      name,
+      source: "PHB",
+    });
+    vi.mocked(api.compendiumSearch).mockResolvedValue({
+      entries: [entry("mender|phb", "Mender"), entry("tester|phb", "Tester")],
+      more: false,
+    });
+    vi.mocked(api.compendiumEntry).mockResolvedValue({
+      ...entry("tester|phb", "Tester"),
+      source_name: "PHB",
+      page: null,
+      data: {},
+      subclasses: [entry("tests|tester|phb|phb", "Path of Tests")],
+    });
+    const store = fakeStore(LIST);
+    dispose = render(() => <ClassPicker features={store} canEdit level={3} />, host);
+    await flush();
+    await flush();
+    const [klass, subclass] = [...host.querySelectorAll("select")];
+    if (!klass || !subclass) throw new Error("two choices");
+    expect(klass.value).toBe("tester|phb");
+    subclass.value = "tests|tester|phb|phb";
+    subclass.dispatchEvent(new Event("change", { bubbles: true }));
+    expect(store.setClass).toHaveBeenLastCalledWith("tester|phb", "tests|tester|phb|phb");
+    klass.value = "mender|phb";
+    klass.dispatchEvent(new Event("change", { bubbles: true }));
+    expect(store.setClass).toHaveBeenLastCalledWith("mender|phb");
+    // A class the compendium stopped listing stays selectable while it's on the sheet.
+    expect(withCurrent([entry("mender|phb", "Mender")], TESTER)[0]).toBe(TESTER);
+  });
+});

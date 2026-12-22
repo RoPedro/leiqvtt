@@ -42,6 +42,11 @@ function sheetSaved(sheet: Sheet): void {
   for (const show of openSheets.get(sheet.document_id) ?? []) show(sheet);
 }
 
+/** Re-reads a sheet shown on screen after something else changed it (its class). */
+export async function reloadSheet(gameId: string, documentId: string): Promise<void> {
+  if (openSheets.get(documentId)?.size) sheetSaved(await api.getSheet(gameId, documentId));
+}
+
 // Which tab (Attacks or Spells) each sheet's actions box shows. Kept here so saving a
 // new spell from its editor window can switch the box to Spells.
 const [actionTabs, setActionTabs] = createSignal<Record<string, SheetActionKind>>({});

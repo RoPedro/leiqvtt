@@ -17,6 +17,7 @@ import { renderMarkdown } from "../markdown";
 import { m } from "../paraglide/messages.js";
 import type { Role } from "../session";
 import { ClassicSheet } from "../sheet/ClassicSheet";
+import { useSheetFeatures } from "../sheet/featureStore";
 import { useSheet } from "../sheet/sheetStore";
 import { ariaBool } from "./aria";
 import { DeleteDocumentDialog, mayDelete } from "./DeleteDocumentDialog";
@@ -64,10 +65,13 @@ function errorText(error: unknown): string {
   }
 }
 
+const SHEET_SIZE = { w: 1040, h: 720 };
+
 /** The Sheet sub-tab: the classic sheet over the shared sheet store. */
 function SheetTab(props: { gameId: string; documentId: string }) {
   const store = useSheet(props.gameId, props.documentId);
-  return <ClassicSheet store={store} />;
+  const features = useSheetFeatures(props.gameId, props.documentId, () => store.sheet()?.level);
+  return <ClassicSheet store={store} features={features} />;
 }
 
 /** A floating document window (docs/TODO.md §8). */
@@ -158,6 +162,8 @@ export function DocumentWindow(props: { window: OpenDocument; gameId: string; ro
     <FloatingWindow
       title={title()}
       storageKey={temporary ? undefined : `document.${id}`}
+      // Wide enough for the sheet's three columns, the first time it opens.
+      size={findDocument(id)?.sheet ? SHEET_SIZE : undefined}
       z={props.window.z}
       class={{ "doc-window--temporary": temporary !== undefined }}
       onFocus={() => focusDocument(props.window)}

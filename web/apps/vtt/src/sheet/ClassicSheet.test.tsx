@@ -3,7 +3,12 @@ import { render } from "@solidjs/web";
 import { createSignal } from "solid-js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ClassicSheet } from "./ClassicSheet";
+import type { FeatureStore } from "./featureStore";
 import type { SheetStore } from "./sheetStore";
+
+vi.mock("../api", () => ({
+  api: { compendiumSearch: vi.fn(async () => ({ entries: [], more: false })) },
+}));
 
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
 
@@ -39,6 +44,7 @@ function sheet(canEdit: boolean): Sheet {
         skill === "athletics" ? "proficient" : skill === "stealth" ? "expertise" : "none",
     })),
     passive_perception: 10,
+    passive_insight: 12,
     initiative: 0,
     spell_save_dc: 11,
     spell_attack_bonus: 3,
@@ -62,13 +68,26 @@ function fakeStore(initial: Sheet) {
   return store;
 }
 
+function fakeFeatures(): FeatureStore {
+  return {
+    gameId: "game-1",
+    documentId: "doc-1",
+    list: () => ({ document_id: "doc-1", level: 5, hit_die: 12, features: [] }),
+    error: () => undefined,
+    setClass: vi.fn(async () => {}),
+    update: vi.fn(async () => {}),
+    share: vi.fn(async () => {}),
+    open: vi.fn(),
+  };
+}
+
 describe("ClassicSheet", () => {
   let host: HTMLDivElement;
   let dispose: (() => void) | undefined;
 
   const mount = async (canEdit: boolean) => {
     const store = fakeStore(sheet(canEdit));
-    dispose = render(() => <ClassicSheet store={store} />, host);
+    dispose = render(() => <ClassicSheet store={store} features={fakeFeatures()} />, host);
     await flush();
     return store;
   };
@@ -84,7 +103,10 @@ describe("ClassicSheet", () => {
   });
 
   const scoreInputs = () => [...host.querySelectorAll<HTMLInputElement>(".ability-box__score")];
-  const bubbles = () => [...host.querySelectorAll<HTMLInputElement>(".sheet-bubble")];
+  const bubbles = () => [
+    ...host.querySelectorAll<HTMLInputElement>(".sheet-bubble:not(.sheet-bubble--small)"),
+  ];
+  const expertise = () => [...host.querySelectorAll<HTMLInputElement>(".sheet-bubble--small")];
 
   it("shows the server's numbers in the sheet's places", async () => {
     await mount(true);
@@ -92,19 +114,71 @@ describe("ClassicSheet", () => {
     expect(scoreInputs().map((input) => input.value)).toEqual(["16", "10", "10", "10", "10", "10"]);
     expect(host.querySelector(".ability-box__modifier")?.textContent).toBe("+3");
     expect(host.querySelector(".sheet-stat__value")?.textContent).toBe("+3");
-    // Six save bubbles, then three skill bubbles; expertise is marked.
+    // Strength: save, Athletics; Dexterity: save, Acrobatics, Stealth; then four saves.
     expect(bubbles().map((b) => b.checked)).toEqual([
       true,
-      false,
-      false,
-      false,
-      false,
+      true,
       false,
       false,
       true,
-      true,
+      false,
+      false,
+      false,
+      false,
     ]);
-    expect(bubbles()[8]?.classList.contains("sheet-bubble--expertise")).toBe(true);
+    // Athletics, Acrobatics, Stealth.
+    expect(expertise().map((b) => b.checked)).toEqual([false, false, true]);
+  });
+
+  it("puts each skill under its ability, after the saving throw", async () => {
+    await mount(true);
+    const groups = [...host.querySelectorAll(".ability-group")].map((group) =>
+      [...group.querySelectorAll(".sheet-row .sheet-roll")].map((name) => name.textContent),
+    );
+    expect(groups).toEqual([
+      ["Resistência", "Atletismo"],
+      ["Resistência", "Acrobacia", "Furtividade"],
+      ["Resistência"],
+      ["Resistência"],
+      ["Resistência"],
+      ["Resistência"],
+    ]);
+  });
+
+  it("keeps the columns in order: skills, actions under combat, features", async () => {
+    await mount(true);
+    const columns = [...(host.querySelector(".classic-sheet__grid")?.children ?? [])];
+    expect(columns.map((column) => column.className)).toEqual([
+      "classic-sheet__skills",
+      "classic-sheet__actions",
+      "classic-sheet__features",
+    ]);
+    const middle = [...(columns[1]?.children ?? [])];
+    expect(middle[0]?.classList.contains("combat-box")).toBe(true);
+    expect(middle[1]?.classList.contains("actions-box")).toBe(true);
+    expect(columns[2]?.querySelector(".features-box")).not.toBeNull();
+    // Only initiative and the hit dice have values; the rest only keep their place.
+    const filled = [...host.querySelectorAll(".combat-stat__value")].map((v) => v.textContent);
+    expect(filled).toEqual(["0", "5d12"]);
+    expect(host.querySelectorAll(".combat-stat--empty")).toHaveLength(5);
+  });
+
+  it("stacks actions first in a narrow window, and remembers another choice", async () => {
+    await mount(true);
+    const grid = () => host.querySelector(".classic-sheet__grid");
+    const buttons = [...host.querySelectorAll<HTMLButtonElement>(".classic-sheet__stacks button")];
+    expect(buttons.map((b) => b.textContent)).toEqual([
+      "Ações primeiro",
+      "Perícias primeiro",
+      "Rolagem livre",
+    ]);
+    expect(grid()?.classList.contains("classic-sheet__grid--actions")).toBe(true);
+    buttons[2]?.click();
+    await flush();
+    expect(grid()?.classList.contains("classic-sheet__grid--free")).toBe(true);
+    expect(localStorage.getItem("leiqvtt.layout.sheet.stack")).toBe("free");
+    buttons[0]?.click();
+    await flush();
   });
 
   it("puts each ability's name on its box's top border", async () => {
@@ -123,11 +197,11 @@ describe("ClassicSheet", () => {
   it("rolls the clicked ability, save or skill", async () => {
     const store = await mount(true);
     const rolls = [...host.querySelectorAll<HTMLButtonElement>(".sheet-roll")];
-    // 6 ability boxes, 6 saves, 3 skills.
+    // 6 ability boxes, 6 saves, 3 skills; Strength's come first.
     expect(rolls).toHaveLength(15);
     rolls[0]?.click();
-    rolls[6]?.click();
-    rolls[13]?.click();
+    rolls[1]?.click();
+    rolls[2]?.click();
     expect(store.roll).toHaveBeenNthCalledWith(1, { type: "ability", data: "str" });
     expect(store.roll).toHaveBeenNthCalledWith(2, { type: "save", data: "str" });
     expect(store.roll).toHaveBeenNthCalledWith(3, { type: "skill", data: "athletics" });
@@ -141,10 +215,18 @@ describe("ClassicSheet", () => {
     dex.dispatchEvent(new Event("change", { bubbles: true }));
     expect(store.update).toHaveBeenLastCalledWith({ abilities: [{ ability: "dex", score: 14 }] });
 
-    const acrobatics = bubbles()[6];
+    const acrobatics = bubbles()[3];
     acrobatics?.click();
     expect(store.update).toHaveBeenLastCalledWith({
       skill_proficiencies: [{ skill: "acrobatics", proficiency: "proficient" }],
+    });
+    expertise()[0]?.click(); // Athletics: proficient → expertise
+    expect(store.update).toHaveBeenLastCalledWith({
+      skill_proficiencies: [{ skill: "athletics", proficiency: "expertise" }],
+    });
+    expertise()[2]?.click(); // Stealth: expertise → proficient
+    expect(store.update).toHaveBeenLastCalledWith({
+      skill_proficiencies: [{ skill: "stealth", proficiency: "proficient" }],
     });
     bubbles()[0]?.click(); // Strength save: on → off
     expect(store.update).toHaveBeenLastCalledWith({

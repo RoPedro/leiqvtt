@@ -61,7 +61,7 @@ export function FloatingWindow(props: {
   /** Where its place is remembered (`document.{id}`); none for short-lived windows. */
   storageKey?: string | undefined;
   /** Size when first opened. */
-  size?: { w: number; h: number };
+  size?: { w: number; h: number } | undefined;
   z: number;
   class?: string | Record<string, boolean>;
   onFocus: () => void;

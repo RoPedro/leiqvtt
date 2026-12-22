@@ -95,6 +95,7 @@ function sheet(canEdit: boolean): Sheet {
     abilities: [],
     skills: [],
     passive_perception: 10,
+    passive_insight: 10,
     initiative: 0,
     spellcasting_ability: "int",
     spell_save_dc: 13,
