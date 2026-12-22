@@ -13,13 +13,14 @@ import {
   type SheetDamageType,
   type SheetLevelDice,
 } from "@leiqvtt/client-sdk";
-import { createSignal, For, onSettled, Show } from "solid-js";
+import { createSignal, For, Show } from "solid-js";
 import { api } from "../api";
 import { allEditionsChoice } from "../compendium";
 import { initialValue } from "../components/initialValue";
 import { FloatingWindow } from "../layout/FloatingWindow";
 import { m } from "../paraglide/messages.js";
 import { type ActionEditor, closeActionEditor, focusActionEditor } from "./actionEditors";
+import { CompendiumPicker } from "./CompendiumPicker";
 import { deleteAction, saveAction, useSheet } from "./sheetStore";
 import {
   ACTION_ABILITIES,
@@ -30,8 +31,6 @@ import {
 } from "./sheetText";
 
 const ABILITIES: readonly SheetAbility[] = ["str", "dex", "con", "int", "wis", "cha"];
-const SEARCH_DELAY_MS = 250;
-const SEARCH_LIMIT = 8;
 
 function errorText(error: unknown): string {
   if (!(error instanceof ApiRequestError)) return m.import_error_network();
@@ -217,7 +216,17 @@ export function ActionEditorWindow(props: { editor: ActionEditor }) {
       onClose={close}
     >
       <div class="doc-window__body">
-        <CompendiumFill gameId={editor.gameId} kind={editor.kind} onPick={(e) => void fill(e)} />
+        <CompendiumPicker
+          gameId={editor.gameId}
+          kinds={[editor.kind === "spell" ? "spell" : "item"]}
+          label={m.action_editor_search()}
+          placeholder={
+            editor.kind === "spell"
+              ? m.action_editor_search_placeholder_spell()
+              : m.action_editor_search_placeholder_attack()
+          }
+          onPick={(entry) => void fill(entry)}
+        />
         <Show when={filled()}>
           {(name) => (
             <p class="field__hint" role="status">
@@ -269,77 +278,6 @@ export function ActionEditorWindow(props: { editor: ActionEditor }) {
         </Show>
       </div>
     </FloatingWindow>
-  );
-}
-
-/** The compendium search: weapons for attacks, spells for spells. */
-function CompendiumFill(props: {
-  gameId: string;
-  kind: SheetActionDefinition["kind"];
-  onPick: (entry: CompendiumEntrySummary) => void;
-}) {
-  const [results, setResults] = createSignal<CompendiumEntrySummary[] | undefined>();
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  onSettled(() => () => clearTimeout(timer));
-
-  const search = (text: string) => {
-    clearTimeout(timer);
-    if (text.trim().length < 2) {
-      setResults(undefined);
-      return;
-    }
-    timer = setTimeout(async () => {
-      try {
-        const page = await api.compendiumSearch(props.gameId, {
-          q: text.trim(),
-          kinds: [props.kind === "spell" ? "spell" : "item"],
-          allEditions: allEditionsChoice(),
-          limit: SEARCH_LIMIT,
-        });
-        setResults(page.entries);
-      } catch {
-        setResults([]);
-      }
-    }, SEARCH_DELAY_MS);
-  };
-
-  return (
-    <div class="action-editor__search">
-      <label class="field">
-        <span class="field__label">{m.action_editor_search()}</span>
-        <input
-          type="search"
-          placeholder={
-            props.kind === "spell"
-              ? m.action_editor_search_placeholder_spell()
-              : m.action_editor_search_placeholder_attack()
-          }
-          onInput={(event) => search(event.currentTarget.value)}
-        />
-      </label>
-      <Show when={results()}>
-        {(list) => (
-          <ul class="action-editor__results">
-            <For each={list()} fallback={<li class="muted">{m.action_editor_search_none()}</li>}>
-              {(entry) => (
-                <li>
-                  <button
-                    type="button"
-                    class="action-editor__result"
-                    onClick={() => {
-                      setResults(undefined);
-                      props.onPick(entry);
-                    }}
-                  >
-                    {entry.name} <span class="muted">({entry.source})</span>
-                  </button>
-                </li>
-              )}
-            </For>
-          </ul>
-        )}
-      </Show>
-    </div>
   );
 }
 
