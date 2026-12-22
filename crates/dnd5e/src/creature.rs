@@ -101,6 +101,12 @@ pub struct Creature {
     /// Roll damage right after a hit instead of offering a button in the chat.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub auto_damage: bool,
+    /// The class and subclass whose features the sheet lists (PCs).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub class: Option<crate::class_features::ClassChoice>,
+    /// Class features hidden, added or relabelled by hand (PCs).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub feature_choices: Vec<crate::class_features::FeatureChoice>,
 }
 
 impl Creature {
@@ -146,6 +152,8 @@ impl Creature {
             spellcasting_ability: None,
             actions: Vec::new(),
             auto_damage: false,
+            class: None,
+            feature_choices: Vec::new(),
         }
     }
 }
