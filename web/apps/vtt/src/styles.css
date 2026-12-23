@@ -1265,7 +1265,7 @@ textarea {
   transition:
     opacity var(--transition-panel),
     transform var(--transition-panel),
-    visibility 0s linear var(--transition-panel);
+    visibility var(--transition-panel); /* stays visible until the end */
 }
 
 .dice-panel--open {
