@@ -73,6 +73,12 @@ textarea {
   height: 20px;
 }
 
+/* Finer lines than the others: it needs the room. */
+.icon--race {
+  width: 26px;
+  height: 26px;
+}
+
 .muted {
   color: var(--text-muted);
 }
@@ -2464,6 +2470,7 @@ button.sheet-list__item:hover {
 
 .classic-sheet__name {
   margin: 0;
+  min-width: 6em;
   font-size: 1.2rem;
   overflow-wrap: anywhere;
 }
@@ -2519,6 +2526,11 @@ button.sheet-list__item:hover {
 .classic-sheet__class-choice {
   max-width: 15em;
   font-size: 0.85rem;
+}
+
+.classic-sheet__missing {
+  align-self: flex-end;
+  font-size: 0.82rem;
 }
 
 /* Three fixed columns: skills | actions | features (docs/CLASS_SHEETS.md §6.5). */
@@ -2688,6 +2700,74 @@ button.sheet-list__item:hover {
   text-transform: uppercase;
   letter-spacing: 0.05em;
   color: var(--text-muted);
+}
+
+/* ── Other proficiencies and languages ── */
+
+.proficiencies-box {
+  padding-bottom: 8px;
+  font-size: 0.85rem;
+}
+
+.proficiencies-box__title {
+  margin: 0;
+  padding: 4px 0;
+  text-align: center;
+  font-size: 0.9rem;
+}
+
+.proficiencies-box__none {
+  margin: 0;
+  text-align: center;
+  font-size: 0.82rem;
+}
+
+.proficiencies-box__list {
+  margin: 0;
+}
+
+.proficiencies-box__list dt,
+.proficiencies-box__picks legend {
+  padding: 0;
+  font-size: 0.72rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--text-muted);
+}
+
+.proficiencies-box__list dd {
+  margin: 0 0 6px;
+}
+
+.proficiencies-box__values {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.proficiencies-box__values li:not(:last-child)::after {
+  content: ",";
+}
+
+.proficiencies-box__picks {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  margin: 0;
+  padding: 6px 0 0;
+  border: 0;
+  border-top: 1px solid var(--border);
+}
+
+.proficiencies-box__pick {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 0.8rem;
 }
 
 /* ── Features column ── */
@@ -3456,6 +3536,28 @@ button.sheet-list__item:hover {
 /* Three columns in a small window: tighter cells, and the longer combat labels get the
    wider boxes. */
 @container (max-width: 860px) {
+  /* The name gets a line of its own, and the choices share the next one. */
+  .classic-sheet__header {
+    flex-wrap: wrap;
+  }
+
+  .classic-sheet__name {
+    flex-basis: 100%;
+  }
+
+  .classic-sheet__classes {
+    flex: 1 1 0;
+  }
+
+  .classic-sheet__class {
+    flex: 1 1 8em;
+    min-width: 0;
+  }
+
+  .classic-sheet__class-choice {
+    width: 100%;
+  }
+
   .classic-sheet__grid {
     gap: 8px;
   }

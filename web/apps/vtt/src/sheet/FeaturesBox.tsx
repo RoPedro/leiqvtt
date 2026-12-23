@@ -1,5 +1,5 @@
-// The features column (docs/CLASS_SHEETS.md §6.2): one container per feature with its
-// name, action type, origin and level. Click it to read the description; the icon shows
+// The features column (docs/CLASS_SHEETS.md §6.2 and §6.10), split into a Class tab and a
+// Race tab: one container per feature with its name, action type, origin and level. Click it to read the description; the icon shows
 // it in the chat. Edit mode hides, adds and relabels features.
 
 import type {
@@ -8,10 +8,10 @@ import type {
   SheetFeatureStatus,
 } from "@leiqvtt/client-sdk";
 import { createSignal, For, Show } from "solid-js";
-import { EditIcon, MessageCircleIcon } from "../layout/icons";
+import { ClassIcon, EditIcon, MessageCircleIcon, RaceIcon } from "../layout/icons";
 import { m } from "../paraglide/messages.js";
 import { CompendiumPicker } from "./CompendiumPicker";
-import type { FeatureStore } from "./featureStore";
+import { type FeatureStore, type FeatureTab, featureTab, showFeatureTab } from "./featureStore";
 import { featureActionName, featureErrorText, featureOrigin } from "./featureText";
 
 const ACTION_CHOICES: readonly SheetFeatureActionChoice[] = [
@@ -36,19 +36,63 @@ function choiceName(choice: SheetFeatureActionChoice): string {
 export function FeaturesBox(props: { features: FeatureStore; canEdit: boolean }) {
   const [editing, setEditing] = createSignal(false);
   const list = () => props.features.list();
+  const tab = () => featureTab(props.features.documentId);
+  /** The open tab's features. Feats and those added by hand are with the class's. */
   const withStatus = (status: SheetFeatureStatus) =>
-    (list()?.features ?? []).filter((feature) => feature.status === status);
+    (list()?.features ?? []).filter(
+      (feature) =>
+        feature.status === status && (feature.kind === "race_trait") === (tab() === "race"),
+    );
   const needsSubclass = () => {
     const current = list();
     return (
+      tab() === "class" &&
       current?.class !== undefined &&
       current.subclass === undefined &&
       current.subclass_level !== undefined &&
       current.level >= current.subclass_level
     );
   };
+  /** What the open tab's "About" button describes: the subclass, or the race. The subrace's
+   *  description includes its race's. */
+  const about = () => {
+    const current = list();
+    if (tab() === "class") {
+      const subclass = current?.subclass;
+      return subclass?.about && { about: subclass.about, name: subclass.name };
+    }
+    const about = current?.subrace?.about ?? current?.race?.about;
+    if (!current?.race || !about) return undefined;
+    const name = current.subrace
+      ? m.sheet_race_full({ race: current.race.name, subrace: current.subrace.name })
+      : current.race.name;
+    return { about, name };
+  };
+  const emptyText = () => {
+    if (tab() === "class") return m.sheet_features_none();
+    return list()?.race ? m.sheet_features_race_empty() : m.sheet_features_race_none();
+  };
   const setShown = (feature: SheetFeature, shown: boolean) =>
     void props.features.update({ kind: feature.kind, key: feature.key, shown });
+
+  const TabButton = (p: { tab: FeatureTab }) => (
+    <button
+      type="button"
+      role="tab"
+      class="actions-box__tab"
+      aria-selected={tab() === p.tab ? "true" : "false"}
+      onClick={() => showFeatureTab(props.features.documentId, p.tab)}
+    >
+      {/* The icons sit on the outer sides, as in the actions box. */}
+      <Show when={p.tab === "class"} fallback={<span>{m.sheet_race()}</span>}>
+        <ClassIcon />
+        <span>{m.sheet_class()}</span>
+      </Show>
+      <Show when={p.tab === "race"}>
+        <RaceIcon />
+      </Show>
+    </button>
+  );
 
   const Feature = (p: { feature: SheetFeature }) => (
     <li class="feature">
@@ -143,19 +187,22 @@ export function FeaturesBox(props: { features: FeatureStore; canEdit: boolean })
   return (
     <section class="sheet-panel features-box">
       <h4 class="features-box__title">{m.sheet_features()}</h4>
-      <Show when={list()?.subclass}>
-        {(subclass) => (
-          <Show when={subclass().about}>
-            {(about) => (
-              <button
-                type="button"
-                class="features-box__about"
-                onClick={() => props.features.open(about(), subclass().name)}
-              >
-                {m.sheet_subclass_about({ name: subclass().name })}
-              </button>
-            )}
-          </Show>
+      <div class="actions-box__tabs" role="tablist">
+        <TabButton tab="class" />
+        <span class="actions-box__divider" aria-hidden="true">
+          |
+        </span>
+        <TabButton tab="race" />
+      </div>
+      <Show when={about()}>
+        {(current) => (
+          <button
+            type="button"
+            class="features-box__about"
+            onClick={() => props.features.open(current().about, current().name)}
+          >
+            {m.sheet_subclass_about({ name: current().name })}
+          </button>
         )}
       </Show>
       <Show when={props.features.error()}>
@@ -171,7 +218,7 @@ export function FeaturesBox(props: { features: FeatureStore; canEdit: boolean })
           <p class="features-box__note">{m.sheet_subclass_choose()}</p>
         </Show>
         <Show when={list() && withStatus("shown").length === 0 && !needsSubclass()}>
-          <p class="muted features-box__note">{m.sheet_features_none()}</p>
+          <p class="muted features-box__note">{emptyText()}</p>
         </Show>
         <ul class="features-box__list">
           <For each={withStatus("shown")} keyed={(f: SheetFeature) => `${f.kind}:${f.key}`}>
@@ -189,15 +236,18 @@ export function FeaturesBox(props: { features: FeatureStore; canEdit: boolean })
             status="hidden"
             button={m.sheet_features_show()}
           />
-          <CompendiumPicker
-            gameId={props.features.gameId}
-            kinds={["feat", "class_feature", "subclass_feature", "optional_feature"]}
-            label={m.sheet_features_add()}
-            placeholder={m.sheet_features_add_placeholder()}
-            onPick={(entry) =>
-              void props.features.update({ kind: entry.kind, key: entry.key, shown: true })
-            }
-          />
+          {/* A race's traits only come with the race. */}
+          <Show when={tab() === "class"}>
+            <CompendiumPicker
+              gameId={props.features.gameId}
+              kinds={["feat", "class_feature", "subclass_feature", "optional_feature"]}
+              label={m.sheet_features_add()}
+              placeholder={m.sheet_features_add_placeholder()}
+              onPick={(entry) =>
+                void props.features.update({ kind: entry.kind, key: entry.key, shown: true })
+              }
+            />
+          </Show>
         </Show>
       </div>
 

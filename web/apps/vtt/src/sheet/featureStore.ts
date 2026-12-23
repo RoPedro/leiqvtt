@@ -1,10 +1,11 @@
-// A sheet's class and features, shared by every sheet front end like sheetStore.ts. The
-// server decides which features the class gives; this only reads and sends changes.
+// A sheet's class, race and features, shared by every sheet front end like sheetStore.ts. The
+// server decides what the class and race give; this only reads and sends changes.
 
 import {
   ApiRequestError,
   type SheetFeatureRef,
   type SheetFeatures,
+  type SheetGrant,
   type UpdateSheetFeatureRequest,
 } from "@leiqvtt/client-sdk";
 import { createEffect, createSignal } from "solid-js";
@@ -15,6 +16,20 @@ import { openEntryWindow } from "./entryWindows";
 import { featureOrigin } from "./featureText";
 import { reloadSheet } from "./sheetStore";
 
+export type FeatureTab = "class" | "race";
+
+// Which tab each sheet's features column shows, kept while the page is open like the
+// actions box's (sheetStore.ts).
+const [featureTabs, setFeatureTabs] = createSignal<Record<string, FeatureTab>>({});
+
+export function featureTab(documentId: string): FeatureTab {
+  return featureTabs()[documentId] ?? "class";
+}
+
+export function showFeatureTab(documentId: string, tab: FeatureTab): void {
+  setFeatureTabs({ ...featureTabs(), [documentId]: tab });
+}
+
 export interface FeatureStore {
   gameId: string;
   documentId: string;
@@ -24,6 +39,9 @@ export interface FeatureStore {
   error: () => string | undefined;
   /** Picks the class and subclass (none to remove them). */
   setClass: (classKey?: string, subclassKey?: string) => Promise<void>;
+  /** Picks the race and subrace (none to remove them). Without `picks`, those that still
+   *  fit are kept. */
+  setRace: (raceKey?: string, subraceKey?: string, picks?: SheetGrant[]) => Promise<void>;
   update: (change: UpdateSheetFeatureRequest) => Promise<void>;
   /** Shows the feature, with its description, in the chat. */
   share: (feature: SheetFeatureRef) => Promise<void>;
@@ -77,6 +95,18 @@ export function useSheetFeatures(
       );
       // The class also changed the saving throws. The live update brings them too, so
       // failing here is fine.
+      if (changed) await reloadSheet(gameId, documentId).catch(() => {});
+    },
+    setRace: async (raceKey, subraceKey, picks) => {
+      const changed = await run(() =>
+        api.setSheetRace(gameId, documentId, {
+          ...(raceKey ? { race_key: raceKey } : {}),
+          ...(raceKey && subraceKey ? { subrace_key: subraceKey } : {}),
+          ...(raceKey && picks ? { picks } : {}),
+          all_editions: allEditionsChoice(),
+        }),
+      );
+      // The race also changed the skills; as above, failing here is fine.
       if (changed) await reloadSheet(gameId, documentId).catch(() => {});
     },
     update: async (change) => {

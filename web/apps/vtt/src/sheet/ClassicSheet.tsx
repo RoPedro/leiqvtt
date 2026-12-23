@@ -22,6 +22,8 @@ import { ClassPicker } from "./ClassPicker";
 import { CombatBox } from "./CombatBox";
 import { FeaturesBox } from "./FeaturesBox";
 import type { FeatureStore } from "./featureStore";
+import { missingPicks, ProficienciesBox } from "./ProficienciesBox";
+import { RacePicker } from "./RacePicker";
 import type { SheetStore } from "./sheetStore";
 import { abilityName, checkName, skillName } from "./sheetText";
 
@@ -97,6 +99,7 @@ export function ClassicSheet(props: { store: SheetStore; features: FeatureStore 
     >
       {(sheet) => {
         const canEdit = () => sheet().can_edit;
+        let proficiencies: HTMLElement | undefined;
         const roll = (check: SheetCheck) => void props.store.roll(check);
 
         /** Commits a number field, or puts the current value back if it's out of range. */
@@ -258,7 +261,10 @@ export function ClassicSheet(props: { store: SheetStore; features: FeatureStore 
           <div class="classic-sheet">
             <header class="classic-sheet__header">
               <h3 class="classic-sheet__name">{sheet().name}</h3>
-              <ClassPicker features={props.features} canEdit={canEdit()} level={sheet().level} />
+              <div class="classic-sheet__classes">
+                <RacePicker features={props.features} canEdit={canEdit()} />
+                <ClassPicker features={props.features} canEdit={canEdit()} level={sheet().level} />
+              </div>
               <label class="classic-sheet__level">
                 <span>{m.sheet_level()}</span>
                 <input
@@ -289,6 +295,16 @@ export function ClassicSheet(props: { store: SheetStore; features: FeatureStore 
                   {errorText(code())}
                 </p>
               )}
+            </Show>
+
+            <Show when={canEdit() && missingPicks(props.features.list()) > 0}>
+              <button
+                type="button"
+                class="link-button classic-sheet__missing"
+                onClick={() => proficiencies?.scrollIntoView({ block: "center" })}
+              >
+                {m.sheet_race_choices_missing()}
+              </button>
             </Show>
 
             {/* Shown only when the columns don't fit (styles.css). */}
@@ -322,6 +338,13 @@ export function ClassicSheet(props: { store: SheetStore; features: FeatureStore 
                   label={m.sheet_passive_perception()}
                 />
                 <Stat value={String(sheet().passive_insight)} label={m.sheet_passive_insight()} />
+                <ProficienciesBox
+                  features={props.features}
+                  canEdit={canEdit()}
+                  ref={(element) => {
+                    proficiencies = element;
+                  }}
+                />
               </div>
 
               <div class="classic-sheet__actions">
