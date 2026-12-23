@@ -9,6 +9,9 @@
 //! - [`checks`]: saving throws, skill checks and the one proficiency check every sheet
 //!   uses.
 //! - [`class_features`]: the features a class and subclass give at a level.
+//! - [`races`]: races with their subraces, and the skills they put on a sheet.
+//! - [`race_traits`]: the traits a race gives at a level.
+//! - [`proficiencies`]: what a race or class makes a character proficient in.
 //! - [`rollable`]: roll buttons and limited uses, read from 5etools text tags.
 //! - [`drafts`]: attacks and spells filled in from compendium weapons and spells.
 //! - [`fivetools`]: converts compendium monster entries into creatures.
@@ -24,6 +27,9 @@ pub mod creature;
 pub mod derive;
 pub mod drafts;
 pub mod fivetools;
+pub mod proficiencies;
+pub mod race_traits;
+pub mod races;
 pub mod rollable;
 
 pub use crate::checks::{ProficiencyTarget, check_bonus, check_proficiency, proficiency_bonus};
