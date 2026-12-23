@@ -53,6 +53,7 @@ export type { SaveProficiencyChange } from "./generated/SaveProficiencyChange";
 export type { SendChatRequest } from "./generated/SendChatRequest";
 export type { ServerFrame } from "./generated/ServerFrame";
 export type { Session } from "./generated/Session";
+export type { SetSheetClassRequest } from "./generated/SetSheetClassRequest";
 export type { Sheet } from "./generated/Sheet";
 export type { SheetAbility } from "./generated/SheetAbility";
 export type { SheetAbilityValue } from "./generated/SheetAbilityValue";
@@ -68,10 +69,18 @@ export type { SheetActionSource } from "./generated/SheetActionSource";
 export type { SheetAttack } from "./generated/SheetAttack";
 export type { SheetAttackRoll } from "./generated/SheetAttackRoll";
 export type { SheetCheck } from "./generated/SheetCheck";
+export type { SheetClassInfo } from "./generated/SheetClassInfo";
 export type { SheetDamage } from "./generated/SheetDamage";
 export type { SheetDamageRoll } from "./generated/SheetDamageRoll";
 export type { SheetDamageType } from "./generated/SheetDamageType";
 export type { SheetDiceResult } from "./generated/SheetDiceResult";
+export type { SheetFeature } from "./generated/SheetFeature";
+export type { SheetFeatureAction } from "./generated/SheetFeatureAction";
+export type { SheetFeatureActionChoice } from "./generated/SheetFeatureActionChoice";
+export type { SheetFeatureRef } from "./generated/SheetFeatureRef";
+export type { SheetFeatureStatus } from "./generated/SheetFeatureStatus";
+export type { SheetFeatures } from "./generated/SheetFeatures";
+export type { SheetFeatureText } from "./generated/SheetFeatureText";
 export type { SheetLevelDice } from "./generated/SheetLevelDice";
 export type { SheetProficiency } from "./generated/SheetProficiency";
 export type { SheetRollRequest } from "./generated/SheetRollRequest";
@@ -84,6 +93,7 @@ export type { StartImportRequest } from "./generated/StartImportRequest";
 export type { UpdateCampaignRequest } from "./generated/UpdateCampaignRequest";
 export type { UpdateDocumentRequest } from "./generated/UpdateDocumentRequest";
 export type { UpdateProfileRequest } from "./generated/UpdateProfileRequest";
+export type { UpdateSheetFeatureRequest } from "./generated/UpdateSheetFeatureRequest";
 export type { UpdateSheetRequest } from "./generated/UpdateSheetRequest";
 export type { UploadStatus } from "./generated/UploadStatus";
 export type { User } from "./generated/User";
@@ -119,16 +129,21 @@ import type { RollRequest } from "./generated/RollRequest";
 import type { RollResult } from "./generated/RollResult";
 import type { SendChatRequest } from "./generated/SendChatRequest";
 import type { Session } from "./generated/Session";
+import type { SetSheetClassRequest } from "./generated/SetSheetClassRequest";
 import type { Sheet } from "./generated/Sheet";
 import type { SheetActionCard } from "./generated/SheetActionCard";
 import type { SheetActionDefinition } from "./generated/SheetActionDefinition";
 import type { SheetActionDraftRequest } from "./generated/SheetActionDraftRequest";
 import type { SheetActionRollRequest } from "./generated/SheetActionRollRequest";
+import type { SheetFeatureRef } from "./generated/SheetFeatureRef";
+import type { SheetFeatures } from "./generated/SheetFeatures";
+import type { SheetFeatureText } from "./generated/SheetFeatureText";
 import type { SheetRollRequest } from "./generated/SheetRollRequest";
 import type { StartImportRequest } from "./generated/StartImportRequest";
 import type { UpdateCampaignRequest } from "./generated/UpdateCampaignRequest";
 import type { UpdateDocumentRequest } from "./generated/UpdateDocumentRequest";
 import type { UpdateProfileRequest } from "./generated/UpdateProfileRequest";
+import type { UpdateSheetFeatureRequest } from "./generated/UpdateSheetFeatureRequest";
 import type { UpdateSheetRequest } from "./generated/UpdateSheetRequest";
 import type { UploadStatus } from "./generated/UploadStatus";
 import type { User } from "./generated/User";
@@ -357,6 +372,70 @@ export class ApiClient {
       "POST",
       `${documentPath(campaignId, documentId)}/sheet/actions/draft`,
       { json: request },
+    );
+  }
+
+  // ── Class and features (crates/protocol/src/sheet_feature.rs) ──
+
+  /** The sheet's class and the features it gives at the sheet's level. */
+  sheetFeatures(campaignId: string, documentId: string): Promise<SheetFeatures> {
+    return this.request<SheetFeatures>(
+      "GET",
+      `${documentPath(campaignId, documentId)}/sheet/features`,
+    );
+  }
+
+  /** Picks the class and subclass; the class's saving throws come with it. */
+  setSheetClass(
+    campaignId: string,
+    documentId: string,
+    request: SetSheetClassRequest,
+  ): Promise<SheetFeatures> {
+    return this.request<SheetFeatures>(
+      "PUT",
+      `${documentPath(campaignId, documentId)}/sheet/class`,
+      { json: request },
+    );
+  }
+
+  /** Hides, adds or relabels one feature. */
+  updateSheetFeature(
+    campaignId: string,
+    documentId: string,
+    request: UpdateSheetFeatureRequest,
+  ): Promise<SheetFeatures> {
+    return this.request<SheetFeatures>(
+      "PATCH",
+      `${documentPath(campaignId, documentId)}/sheet/features`,
+      { json: request },
+    );
+  }
+
+  /** A feature's full text. */
+  sheetFeatureText(
+    campaignId: string,
+    documentId: string,
+    feature: SheetFeatureRef,
+    allEditions = false,
+  ): Promise<SheetFeatureText> {
+    const params = new URLSearchParams({ kind: feature.kind, key: feature.key });
+    if (allEditions) params.set("all_editions", "true");
+    return this.request<SheetFeatureText>(
+      "GET",
+      `${documentPath(campaignId, documentId)}/sheet/features/text?${params}`,
+    );
+  }
+
+  /** Posts a feature with its text to the chat, for everyone in the game. */
+  shareSheetFeature(
+    campaignId: string,
+    documentId: string,
+    feature: SheetFeatureRef,
+  ): Promise<SheetFeatureText> {
+    return this.request<SheetFeatureText>(
+      "POST",
+      `${documentPath(campaignId, documentId)}/sheet/features/share`,
+      { json: feature },
     );
   }
 

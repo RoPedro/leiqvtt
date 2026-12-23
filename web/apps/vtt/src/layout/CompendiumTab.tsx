@@ -1,11 +1,10 @@
 import type { ClassLevel, CompendiumEntry, CompendiumEntrySummary } from "@leiqvtt/client-sdk";
 import { ApiRequestError } from "@leiqvtt/client-sdk";
-import { createEffect, createMemo, createSignal, For, Match, Show, Switch } from "solid-js";
+import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
 import { api } from "../api";
 import { allEditionsChoice } from "../compendium";
-import { ClassView, SubclassView } from "../compendiumClass";
-import { ItemFacts } from "../compendiumItem";
-import { EntryBlock, type EntryLink, IncludedContext } from "../compendiumText";
+import { EntryBody } from "../compendiumEntry";
+import type { EntryLink } from "../compendiumText";
 import { findGame } from "../games";
 import { m } from "../paraglide/messages.js";
 import type { Role } from "../session";
@@ -255,34 +254,7 @@ export function CompendiumTab(props: { gameId?: string | undefined; role: Role }
                 </p>
               )}
             </Show>
-            <IncludedContext value={findIncluded(entry())}>
-              <div class="entry-text">
-                <Switch
-                  fallback={
-                    <EntrySections data={entry().data} onLink={(link) => void open(link)} />
-                  }
-                >
-                  <Match when={entry().kind === "class"}>
-                    <ClassView
-                      entry={entry()}
-                      find={findIncluded(entry())}
-                      onLink={(link) => void open(link)}
-                    />
-                  </Match>
-                  <Match when={entry().kind === "item"}>
-                    <ItemFacts data={entry().data} onLink={(link) => void open(link)} />
-                    <EntrySections data={entry().data} onLink={(link) => void open(link)} />
-                  </Match>
-                  <Match when={entry().kind === "subclass"}>
-                    <SubclassView
-                      entry={entry()}
-                      find={findIncluded(entry())}
-                      onLink={(link) => void open(link)}
-                    />
-                  </Match>
-                </Switch>
-              </div>
-            </IncludedContext>
+            <EntryBody entry={entry()} onLink={(link) => void open(link)} />
             <Show when={entry().class_levels}>
               {(levels) => (
                 <p class="compendium__gained-at">
@@ -336,50 +308,4 @@ export function gainedAt(levels: ClassLevel[]): { label: string; link: EntryLink
     });
   }
   return out;
-}
-
-/** Looks up the entries the server sent along with `entry` (its features). */
-function findIncluded(entry: CompendiumEntry): (link: EntryLink) => CompendiumEntry | undefined {
-  const byKey = new Map(
-    (entry.included ?? []).map((e) => [`${e.kind}\u0000${e.key.toLowerCase()}`, e] as const),
-  );
-  return (link) => byKey.get(`${link.kind}\u0000${link.key.toLowerCase()}`);
-}
-
-/** The parts of an entry that hold text, in reading order. */
-const TEXT_SECTIONS: readonly (readonly [string, () => string])[] = [
-  ["entries", () => ""],
-  ["entriesHigherLevel", () => ""],
-  ["trait", () => m.compendium_section_traits()],
-  ["spellcasting", () => m.compendium_section_spellcasting()],
-  ["action", () => m.compendium_section_actions()],
-  ["bonus", () => m.compendium_section_bonus()],
-  ["reaction", () => m.compendium_section_reactions()],
-  ["legendary", () => m.compendium_section_legendary()],
-  ["additionalEntries", () => ""],
-];
-
-function EntrySections(props: {
-  data: Record<string, unknown>;
-  onLink: (link: EntryLink) => void;
-}) {
-  return (
-    <>
-      <Show when={Array.isArray(props.data.rows) && !props.data.entries}>
-        <EntryBlock entry={{ type: "table", ...props.data }} onLink={props.onLink} />
-      </Show>
-      <For each={TEXT_SECTIONS.filter(([field]) => Array.isArray(props.data[field]))}>
-        {([field, title]) => (
-          <section>
-            <Show when={title()}>
-              <h4 class="compendium__section">{title()}</h4>
-            </Show>
-            <For each={props.data[field] as unknown[]}>
-              {(entry) => <EntryBlock entry={entry} onLink={props.onLink} depth={1} />}
-            </For>
-          </section>
-        )}
-      </For>
-    </>
-  );
 }

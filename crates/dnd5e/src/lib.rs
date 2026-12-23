@@ -8,6 +8,7 @@
 //!   critical hits, cantrip and spell slot scaling.
 //! - [`checks`]: saving throws, skill checks and the one proficiency check every sheet
 //!   uses.
+//! - [`class_features`]: the features a class and subclass give at a level.
 //! - [`rollable`]: roll buttons and limited uses, read from 5etools text tags.
 //! - [`drafts`]: attacks and spells filled in from compendium weapons and spells.
 //! - [`fivetools`]: converts compendium monster entries into creatures.
@@ -17,6 +18,7 @@
 
 pub mod actions;
 pub mod checks;
+pub mod class_features;
 pub mod core;
 pub mod creature;
 pub mod derive;

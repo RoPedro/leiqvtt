@@ -47,6 +47,12 @@ pub enum SheetError {
     EntryNotFound,
     #[error("only weapons and spells can be added as attacks or spells")]
     NotActionable,
+    #[error("this sheet has no such feature")]
+    FeatureNotFound,
+    #[error("that isn't a class, or the subclass belongs to another class")]
+    ClassInvalid,
+    #[error("that kind of entry isn't a feature, or the sheet has too many feature changes")]
+    FeatureInvalid,
     #[error(transparent)]
     Chat(#[from] crate::chat::ChatError),
     #[error(transparent)]
@@ -74,6 +80,9 @@ impl SheetError {
             SheetError::RollNotFound => "sheet_roll_not_found",
             SheetError::EntryNotFound => "compendium_entry_not_found",
             SheetError::NotActionable => "compendium_entry_not_actionable",
+            SheetError::FeatureNotFound => "sheet_feature_not_found",
+            SheetError::ClassInvalid => "sheet_class_invalid",
+            SheetError::FeatureInvalid => "sheet_feature_invalid",
             SheetError::Chat(e) => e.code(),
             SheetError::Document(e) => e.code(),
             SheetError::Roll(e) => e.code(),
@@ -281,7 +290,7 @@ fn apply(creature: &mut Creature, request: &UpdateSheetRequest) {
 }
 
 /// Stores a proficiency, or removes the entry for "none" so the stored sheet stays small.
-fn set_or_clear<K: Ord>(
+pub(crate) fn set_or_clear<K: Ord>(
     map: &mut std::collections::BTreeMap<K, Proficiency>,
     key: K,
     value: Proficiency,
@@ -350,6 +359,7 @@ pub(crate) fn to_wire(stored: Stored) -> Sheet {
         abilities,
         skills,
         passive_perception: derived.passive_perception.value,
+        passive_insight: derived.passive_insight,
         initiative: derived.initiative.bonus.value,
         spellcasting_ability: stored.creature.spellcasting_ability.map(wire_ability),
         spell_save_dc: leiqvtt_dnd5e::actions::spell_save_dc(&stored.creature),

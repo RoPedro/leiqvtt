@@ -785,3 +785,353 @@ async fn sheet_actions_are_drafted_from_the_compendium() -> TestResult {
     }
     Ok(())
 }
+
+/// A 2014 class with a subclass and an optional feature, and a 2024 feat.
+async fn store_test_class(db: &sqlx::SqlitePool) -> TestResult {
+    let files = Files(std::collections::HashMap::from([
+        (
+            "books.json",
+            r#"{"book": [{"id": "PHB", "source": "PHB", "name": "Player's Handbook (2014)",
+                "group": "core", "published": "2014-08-19"},
+                {"id": "XPHB", "source": "XPHB", "name": "Player's Handbook (2024)",
+                "group": "core", "published": "2024-09-17"}]}"#,
+        ),
+        (
+            "feats.json",
+            r#"{"feat": [{"name": "Test Mind", "source": "XPHB",
+                "entries": ["Take a {@action Magic|XPHB} action to think."]}]}"#,
+        ),
+        ("class/index.json", r#"{"tester": "class-tester.json"}"#),
+        (
+            "class/class-tester.json",
+            r#"{
+            "class": [
+              {"name": "Tester", "source": "PHB", "edition": "classic", "hd": {"number": 1, "faces": 12},
+               "proficiency": ["str", "con"], "subclassTitle": "Test Path",
+               "classFeatures": ["Fury|Tester||1", "Second Look|Tester||2|PHB",
+                 {"classFeature": "Test Path|Tester||3", "gainSubclassFeature": true},
+                 "Ability Score Improvement|Tester||4", "Fury (two uses)|Tester||5"]},
+              {"name": "Mender", "source": "PHB", "edition": "classic", "hd": {"number": 1, "faces": 8},
+               "proficiency": ["wis", "cha"], "spellcastingAbility": "wis",
+               "subclassTitle": "Test Domain", "classFeatures": ["Mend|Mender||1"]}],
+            "subclass": [{"name": "Path of Tests", "shortName": "Tests", "source": "PHB", "edition": "classic",
+               "className": "Tester", "classSource": "PHB",
+               "subclassFeatures": ["Path of Tests|Tester||Tests||3"]}],
+            "classFeature": [
+              {"name": "Fury", "source": "PHB", "className": "Tester", "classSource": "PHB", "level": 1,
+               "entries": ["You can rage as a bonus action."]},
+              {"name": "Second Look", "source": "PHB", "className": "Tester", "classSource": "PHB", "level": 2,
+               "isClassFeatureVariant": true, "entries": ["You look again."]},
+              {"name": "Test Path", "source": "PHB", "className": "Tester", "classSource": "PHB", "level": 3,
+               "entries": ["Choose a path."]},
+              {"name": "Ability Score Improvement", "source": "PHB", "className": "Tester",
+               "classSource": "PHB", "level": 4, "entries": ["Raise a score."]},
+              {"name": "Fury (two uses)", "source": "PHB", "className": "Tester", "classSource": "PHB",
+               "level": 5, "entries": ["You can rage twice."]},
+              {"name": "Mend", "source": "PHB", "className": "Mender", "classSource": "PHB", "level": 1,
+               "entries": ["You mend."]}],
+            "subclassFeature": [
+              {"name": "Path of Tests", "source": "PHB", "className": "Tester", "classSource": "PHB",
+               "subclassShortName": "Tests", "subclassSource": "PHB", "level": 3,
+               "entries": ["The path of testers.",
+                 {"type": "refSubclassFeature", "subclassFeature": "Counter|Tester||Tests||3"}]},
+              {"name": "Counter", "source": "PHB", "className": "Tester", "classSource": "PHB",
+               "subclassShortName": "Tests", "subclassSource": "PHB", "level": 3,
+               "entries": ["You can use your reaction to strike back."]}]}"#,
+        ),
+    ]));
+    let catalog = leiqvtt_compendium::fivetools::load(&files)?;
+    leiqvtt_server::compendium::store::store(db, &catalog, &[], |_| {}).await?;
+    Ok(())
+}
+
+/// Name, level, action and status of each feature.
+fn lines(list: &Value) -> Vec<Value> {
+    list["features"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|f| json!([f["name"], f["level"], f["action"], f["status"]]))
+        .collect()
+}
+
+#[tokio::test]
+async fn a_class_fills_the_sheet_from_the_compendium() -> TestResult {
+    let t = table().await?;
+    store_test_class(&t.db).await?;
+    let features = format!("{}/features", t.ana_sheet);
+    let class = format!("{}/class", t.ana_sheet);
+
+    let (status, empty) = send(&t.app, Method::GET, &features, &t.ana, None).await?;
+    assert_eq!(status, StatusCode::OK, "{empty}");
+    assert_eq!(empty["features"], json!([]));
+
+    let (status, list) = send(
+        &t.app,
+        Method::PUT,
+        &class,
+        &t.ana,
+        Some(json!({"class_key": "tester|phb"})),
+    )
+    .await?;
+    assert_eq!(status, StatusCode::OK, "{list}");
+    assert_eq!(list["class"]["name"], "Tester");
+    assert_eq!(
+        (&list["hit_die"], &list["subclass_level"]),
+        (&json!(12), &json!(3))
+    );
+    assert_eq!(lines(&list), [json!(["Fury", 1, "bonus", "shown"])]);
+    let (_, sheet) = send(&t.app, Method::GET, &t.ana_sheet, &t.ana, None).await?;
+    assert_eq!(ability(&sheet, "str")["save_proficiency"], "proficient");
+    assert_eq!(ability(&sheet, "wis")["save_proficiency"], "none");
+
+    // Raising the level adds features; a repeat improves its line; ASIs and the
+    // subclass's placeholder and introduction aren't features.
+    send(
+        &t.app,
+        Method::PATCH,
+        &t.ana_sheet,
+        &t.ana,
+        Some(json!({"level": 5})),
+    )
+    .await?;
+    let (_, list) = send(
+        &t.app,
+        Method::PUT,
+        &class,
+        &t.ana,
+        Some(json!({"class_key": "tester|phb", "subclass_key": "tests|tester|phb|phb"})),
+    )
+    .await?;
+    assert_eq!(
+        lines(&list),
+        [
+            json!(["Fury (two uses)", 1, "bonus", "shown"]),
+            json!(["Second Look", 2, null, "optional"]),
+            json!(["Counter", 3, "reaction", "shown"]),
+        ]
+    );
+    assert_eq!(list["features"][2]["origin"], "Path of Tests");
+
+    // The full text: both entries of the merged feature, and the subclass's description.
+    let text = format!("{features}/text?kind=class_feature&key=fury%7Ctester%7Cphb%7C1%7Cphb");
+    let (status, fury) = send(&t.app, Method::GET, &text, &t.ana, None).await?;
+    assert_eq!(status, StatusCode::OK, "{fury}");
+    assert_eq!(fury["parts"].as_array().map(Vec::len), Some(2));
+    assert_eq!(
+        fury["parts"][1]["data"]["entries"][0],
+        "You can rage twice."
+    );
+    let about = list["subclass"]["about"]["key"]
+        .as_str()
+        .ok_or("no about")?;
+    let text = format!(
+        "{features}/text?kind=subclass_feature&key={}",
+        about.replace('|', "%7C").replace(' ', "%20")
+    );
+    let (status, about) = send(&t.app, Method::GET, &text, &t.ana, None).await?;
+    assert_eq!(
+        (status, &about["feature"]["name"]),
+        (StatusCode::OK, &json!("Path of Tests"))
+    );
+
+    // Another class takes back the old saves and brings its own, and its casting ability.
+    let (_, list) = send(
+        &t.app,
+        Method::PUT,
+        &class,
+        &t.ana,
+        Some(json!({"class_key": "mender|phb"})),
+    )
+    .await?;
+    assert_eq!(lines(&list), [json!(["Mend", 1, null, "shown"])]);
+    let (_, sheet) = send(&t.app, Method::GET, &t.ana_sheet, &t.ana, None).await?;
+    assert_eq!(ability(&sheet, "str")["save_proficiency"], "none");
+    assert_eq!(ability(&sheet, "wis")["save_proficiency"], "proficient");
+    assert_eq!(sheet["spellcasting_ability"], "wis");
+
+    for (body, expected) in [
+        (
+            json!({"class_key": "nobody|phb"}),
+            "compendium_entry_not_found",
+        ),
+        (
+            json!({"class_key": "mender|phb", "subclass_key": "tests|tester|phb|phb"}),
+            "sheet_class_invalid",
+        ),
+        (
+            json!({"subclass_key": "tests|tester|phb|phb"}),
+            "sheet_class_invalid",
+        ),
+    ] {
+        let (_, refused) = send(&t.app, Method::PUT, &class, &t.ana, Some(body)).await?;
+        assert_eq!(code(&refused), expected);
+    }
+
+    // No class: an empty list again.
+    let (_, list) = send(&t.app, Method::PUT, &class, &t.ana, Some(json!({}))).await?;
+    assert_eq!(
+        (&list["features"], &list["class"]),
+        (&json!([]), &Value::Null)
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn features_are_hidden_added_and_relabelled_by_hand() -> TestResult {
+    let t = table().await?;
+    store_test_class(&t.db).await?;
+    let features = format!("{}/features", t.ana_sheet);
+    send(
+        &t.app,
+        Method::PATCH,
+        &t.ana_sheet,
+        &t.ana,
+        Some(json!({"level": 2})),
+    )
+    .await?;
+    send(
+        &t.app,
+        Method::PUT,
+        &format!("{}/class", t.ana_sheet),
+        &t.ana,
+        Some(json!({"class_key": "tester|phb"})),
+    )
+    .await?;
+    let fury = |change: Value| {
+        let mut body = json!({"kind": "class_feature", "key": "fury|tester|phb|1|phb"});
+        for (key, value) in change.as_object().into_iter().flatten() {
+            body[key] = value.clone();
+        }
+        Some(body)
+    };
+    let feat = json!({"kind": "feat", "key": "test mind|xphb", "shown": true});
+
+    let (_, list) = send(
+        &t.app,
+        Method::PATCH,
+        &features,
+        &t.ana,
+        fury(json!({"shown": false})),
+    )
+    .await?;
+    assert_eq!(lines(&list)[0], json!(["Fury", 1, "bonus", "hidden"]));
+    let (_, list) = send(
+        &t.app,
+        Method::PATCH,
+        &features,
+        &t.ana,
+        fury(json!({"shown": true, "action": "none"})),
+    )
+    .await?;
+    assert_eq!(lines(&list)[0], json!(["Fury", 1, null, "shown"]));
+    let (_, list) = send(
+        &t.app,
+        Method::PATCH,
+        &features,
+        &t.ana,
+        fury(json!({"action": "auto"})),
+    )
+    .await?;
+    assert_eq!(lines(&list)[0], json!(["Fury", 1, "bonus", "shown"]));
+
+    // Taking the optional feature.
+    let look =
+        json!({"kind": "class_feature", "key": "second look|tester|phb|2|phb", "shown": true});
+    let (_, list) = send(&t.app, Method::PATCH, &features, &t.ana, Some(look)).await?;
+    assert_eq!(lines(&list)[1], json!(["Second Look", 2, null, "shown"]));
+
+    // A 2024 feat is hidden in a 2014 game, unless she shows all editions.
+    let (status, refused) =
+        send(&t.app, Method::PATCH, &features, &t.ana, Some(feat.clone())).await?;
+    assert_eq!(
+        (status, code(&refused)),
+        (StatusCode::NOT_FOUND, "compendium_entry_not_found")
+    );
+    let mut allowed = feat.clone();
+    allowed["all_editions"] = json!(true);
+    let (_, list) = send(&t.app, Method::PATCH, &features, &t.ana, Some(allowed)).await?;
+    assert_eq!(
+        lines(&list)[2],
+        json!(["Test Mind", null, "action", "shown"])
+    );
+    assert_eq!(list["features"][2]["added"], true);
+    let removed = json!({"kind": "feat", "key": "test mind|xphb", "shown": false});
+    let (_, list) = send(&t.app, Method::PATCH, &features, &t.ana, Some(removed)).await?;
+    assert_eq!(list["features"].as_array().map(Vec::len), Some(2));
+
+    for (body, expected) in [
+        (
+            json!({"kind": "monster", "key": "x|phb", "shown": true}),
+            "sheet_feature_invalid",
+        ),
+        (
+            json!({"kind": "feat", "key": "test mind|xphb", "shown": false}),
+            "sheet_feature_not_found",
+        ),
+    ] {
+        let (_, refused) = send(&t.app, Method::PATCH, &features, &t.ana, Some(body)).await?;
+        assert_eq!(code(&refused), expected);
+    }
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_shared_feature_is_readable_but_stays_hidden_elsewhere() -> TestResult {
+    let t = table().await?;
+    store_test_class(&t.db).await?;
+    let features = format!("{}/features", t.ana_sheet);
+    let feat = json!({"kind": "feat", "key": "test mind|xphb"});
+    let mut add = feat.clone();
+    add["shown"] = json!(true);
+    add["all_editions"] = json!(true);
+    send(&t.app, Method::PATCH, &features, &t.ana, Some(add)).await?;
+
+    // Bia can't share from Ana's sheet, nor can Ana share what isn't on it.
+    let share = format!("{features}/share");
+    let (status, _) = send(&t.app, Method::POST, &share, &t.bia, Some(feat.clone())).await?;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    let other = json!({"kind": "class_feature", "key": "fury|tester|phb|1|phb"});
+    let (_, refused) = send(&t.app, Method::POST, &share, &t.ana, Some(other)).await?;
+    assert_eq!(code(&refused), "sheet_feature_not_found");
+
+    let (status, shared) = send(&t.app, Method::POST, &share, &t.ana, Some(feat)).await?;
+    assert_eq!(status, StatusCode::OK, "{shared}");
+
+    let chat = format!("/api/v1/campaigns/{}/chat", t.game);
+    let (_, history) = send(&t.app, Method::GET, &chat, &t.bia, None).await?;
+    let entries = history["entries"].as_array().ok_or("no entries")?;
+    assert_eq!(entries.len(), 1, "the refused shares posted nothing");
+    let body = &entries[0]["body"];
+    assert_eq!(body["type"], "sheet_feature");
+    assert_eq!(body["data"]["shared"]["feature"]["name"], "Test Mind");
+    assert!(
+        body["data"]["shared"]["parts"][0]["data"]["entries"][0]
+            .as_str()
+            .is_some_and(|text| text.contains("to think"))
+    );
+
+    // Her compendium still doesn't show it.
+    let entry = format!(
+        "/api/v1/campaigns/{}/compendium/feat/test%20mind%7Cxphb",
+        t.game
+    );
+    let (status, _) = send(&t.app, Method::GET, &entry, &t.bia, None).await?;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    // Ana's sheet is open to the table: Bia sees the list, but not a text her compendium
+    // hides, and she can't change anything.
+    let (status, list) = send(&t.app, Method::GET, &features, &t.bia, None).await?;
+    assert_eq!((status, lines(&list).len()), (StatusCode::OK, 1));
+    let text = format!("{features}/text?kind=feat&key=test%20mind%7Cxphb");
+    let (_, refused) = send(&t.app, Method::GET, &text, &t.bia, None).await?;
+    assert_eq!(code(&refused), "compendium_entry_not_found");
+    let own_choice = format!("{text}&all_editions=true");
+    let (status, _) = send(&t.app, Method::GET, &own_choice, &t.bia, None).await?;
+    assert_eq!(status, StatusCode::OK);
+    let (status, _) = send(&t.app, Method::GET, &text, &t.ana, None).await?;
+    assert_eq!(status, StatusCode::OK, "it's on her sheet");
+    let class = format!("{}/class", t.ana_sheet);
+    let (status, _) = send(&t.app, Method::PUT, &class, &t.bia, Some(json!({}))).await?;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    Ok(())
+}

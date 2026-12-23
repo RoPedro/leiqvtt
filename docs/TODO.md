@@ -757,6 +757,30 @@ XMM p.196), which covers attacks, legendary actions, spellcasting, resistances a
 immunities. Weaknesses (vulnerabilities) are not on the Lich but are in the data
 (`vulnerable`, 146 monsters).
 
+### Class sheets study (2026-12-21; first part built 2026-12-22, CLASS_SHEETS.md §6.8)
+
+From studying the fan-made pt-BR class sheets the GM uses
+([CLASS_SHEETS.md](CLASS_SHEETS.md)):
+
+- **Decided:** saves and skills grouped under their governing ability, all blocks
+  equally tall; one layout for every class, filled from the compendium's class data;
+  abilities open their full text on click and can be shared in the chat (a shared ability
+  is readable from the chat by everyone who gets the message, but stays hidden in their
+  compendium); the Clérigo is modelled on the Druida.
+- **Layout, fixed:** left skills, middle actions, right features. Features never spill into
+  the middle column; their column scrolls. CA, HP, initiative and speed go above the
+  actions, in a container reserved from the first version. Narrow windows get buttons for
+  three modes: actions first (default), skills first, or free scroll in both directions.
+- **Features column:** title, action type, origin and level, and a chat icon that posts
+  title, origin, level and description. The action
+  type isn't a field in the class data; it can be read from the text (2014) and from
+  `class/foundry.json` (2024), with hand-written corrections (CLASS_SHEETS.md §6.2.1).
+- **Focus (2026-12-22):** showing features and importing them automatically from class,
+  subclass and level come first. Everything in a few glances, familiar to WotC sheet
+  users, plus what only a VTT can do; trivial things are automated now, the rest step by
+  step. Layout, import rules and build order: CLASS_SHEETS.md §6.4–6.7.
+- **Archived:** an exclusive layout per class, and its feature cards.
+
 ### What a sheet must hold (minimum)
 
 **Character (from the WotC sheet):**

@@ -170,7 +170,7 @@ pub struct CompendiumEntrySummary {
 }
 
 /// `GET /api/v1/campaigns/{id}/compendium/{kind}/{key}`: one entry, as imported.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct CompendiumEntry {
     pub kind: String,

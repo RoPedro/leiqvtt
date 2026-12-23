@@ -297,22 +297,11 @@ async fn entry_id(pool: &SqlitePool, kind: &str, key: &str) -> Result<Option<i64
     .await
 }
 
-/// One entry, or `None` if it doesn't exist or this viewer may not see it. A class or
-/// subclass comes with the features it lists, and any entry with the features its text
-/// points at (`refClassFeature`, `refSubclassFeature`), recursively, so it can be shown
-/// whole. A class also lists its subclasses.
-pub async fn read(
+/// Adds the entries `entry` is made of, recursively, as its `included`.
+async fn include_referenced(
     pool: &SqlitePool,
-    campaign: &Campaign,
-    viewer: Viewer,
-    kind: &str,
-    key: &str,
-) -> Result<Option<CompendiumEntry>, sqlx::Error> {
-    let rules = rules(pool, campaign, viewer).await?;
-    let Some(mut entry) = read_one(pool, &rules, kind, key).await? else {
-        return Ok(None);
-    };
-
+    entry: &mut CompendiumEntry,
+) -> Result<(), sqlx::Error> {
     let mut queue: VecDeque<Reference> = references::referenced(&entry.kind, &entry.data).into();
     let mut seen: HashSet<Reference> = queue.iter().cloned().collect();
     seen.insert((kind_code(&entry.kind), entry.key.clone()));
@@ -335,6 +324,52 @@ pub async fn read(
     if !included.is_empty() {
         entry.included = Some(included);
     }
+    Ok(())
+}
+
+/// An entry with what it's made of, whatever the game hides. Only for entries something
+/// this viewer may see already points at: a sheet's own class and features.
+pub(crate) async fn read_whole(
+    pool: &SqlitePool,
+    kind: &str,
+    key: &str,
+) -> Result<Option<CompendiumEntry>, sqlx::Error> {
+    let Some(mut entry) = read_one(pool, &Rules::none(), kind, key).await? else {
+        return Ok(None);
+    };
+    include_referenced(pool, &mut entry).await?;
+    Ok(Some(entry))
+}
+
+/// Whether this viewer's compendium shows an entry.
+pub(crate) async fn may_read(
+    pool: &SqlitePool,
+    campaign: &Campaign,
+    viewer: Viewer,
+    kind: &str,
+    key: &str,
+) -> Result<bool, sqlx::Error> {
+    let rules = rules(pool, campaign, viewer).await?;
+    Ok(read_one(pool, &rules, kind, key).await?.is_some())
+}
+
+/// One entry, or `None` if it doesn't exist or this viewer may not see it. A class or
+/// subclass comes with the features it lists, and any entry with the features its text
+/// points at (`refClassFeature`, `refSubclassFeature`), recursively, so it can be shown
+/// whole. A class also lists its subclasses.
+pub async fn read(
+    pool: &SqlitePool,
+    campaign: &Campaign,
+    viewer: Viewer,
+    kind: &str,
+    key: &str,
+) -> Result<Option<CompendiumEntry>, sqlx::Error> {
+    let rules = rules(pool, campaign, viewer).await?;
+    let Some(mut entry) = read_one(pool, &rules, kind, key).await? else {
+        return Ok(None);
+    };
+
+    include_referenced(pool, &mut entry).await?;
 
     if matches!(entry.kind.as_str(), "class_feature" | "subclass_feature")
         && let Some(id) = entry_id(pool, &entry.kind, &entry.key).await?

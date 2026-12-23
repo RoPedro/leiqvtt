@@ -1,7 +1,10 @@
 // The classic sheet (docs/TODO.md §6): the official 5e character sheet's layout, made
 // clickable. Click an ability, save or skill name to roll it (the result goes to the
 // chat); edit scores, the level and proficiencies in place. It only lays out what the
-// shared sheet store gives it: no rules are computed here.
+// shared stores give it: no rules are computed here.
+//
+// Three fixed columns (docs/CLASS_SHEETS.md §6.5): skills | actions | features. When the
+// window is too narrow for them, the reader picks how they stack.
 
 import type {
   SheetAbility,
@@ -10,12 +13,17 @@ import type {
   SheetProficiency,
   SheetSkillValue,
 } from "@leiqvtt/client-sdk";
-import { For, Show } from "solid-js";
+import { createSignal, For, Show } from "solid-js";
+import { loadChoice, save } from "../layout/persist";
 import { formatSigned } from "../layout/RollBreakdown";
 import { m } from "../paraglide/messages.js";
 import { ActionsBox } from "./ActionsBox";
+import { ClassPicker } from "./ClassPicker";
+import { CombatBox } from "./CombatBox";
+import { FeaturesBox } from "./FeaturesBox";
+import type { FeatureStore } from "./featureStore";
 import type { SheetStore } from "./sheetStore";
-import { abilityName, abilityShort, checkName, skillName } from "./sheetText";
+import { abilityName, checkName, skillName } from "./sheetText";
 
 function errorText(code: string): string {
   switch (code) {
@@ -53,7 +61,31 @@ function proficiencyTitle(proficiency: SheetProficiency): string | undefined {
   }
 }
 
-export function ClassicSheet(props: { store: SheetStore }) {
+/** How a narrow window arranges the columns; the first is the default. */
+const STACKS = ["actions", "skills", "free"] as const;
+type Stack = (typeof STACKS)[number];
+const STACK_KEY = "sheet.stack";
+
+function stackName(stack: Stack): string {
+  switch (stack) {
+    case "actions":
+      return m.sheet_stack_actions();
+    case "skills":
+      return m.sheet_stack_skills();
+    case "free":
+      return m.sheet_stack_free();
+  }
+}
+
+// One choice for every sheet in this browser.
+const [stack, setStackSignal] = createSignal<Stack>(loadChoice(STACK_KEY, STACKS, "actions"));
+
+function setStack(value: Stack): void {
+  setStackSignal(value);
+  save(STACK_KEY, value);
+}
+
+export function ClassicSheet(props: { store: SheetStore; features: FeatureStore }) {
   return (
     <Show
       when={props.store.sheet()}
@@ -103,11 +135,17 @@ export function ClassicSheet(props: { store: SheetStore }) {
         const Bubble = (p: {
           proficiency: SheetProficiency;
           name: string;
+          /** Saving throws have a diamond, skills a circle. */
+          save?: boolean;
           onToggle: (proficient: boolean) => void;
         }) => (
           <input
             type="checkbox"
-            class={["sheet-bubble", `sheet-bubble--${p.proficiency}`]}
+            class={[
+              "sheet-bubble",
+              `sheet-bubble--${p.proficiency}`,
+              { "sheet-bubble--save": p.save === true },
+            ]}
             checked={p.proficiency !== "none"}
             disabled={!canEdit()}
             aria-label={m.sheet_proficient_in({ name: p.name })}
@@ -120,15 +158,107 @@ export function ClassicSheet(props: { store: SheetStore }) {
           void props.store.update({
             save_proficiencies: [{ ability, proficiency: proficient ? "proficient" : "none" }],
           });
-        const setSkill = (skill: SheetSkillValue["skill"], proficient: boolean) =>
-          void props.store.update({
-            skill_proficiencies: [{ skill, proficiency: proficient ? "proficient" : "none" }],
-          });
+        const setSkill = (skill: SheetSkillValue["skill"], proficiency: SheetProficiency) =>
+          void props.store.update({ skill_proficiencies: [{ skill, proficiency }] });
+
+        /** An ability with everything it governs: its saving throw, then its skills. */
+        const AbilityGroup = (p: { ability: SheetAbilityValue }) => {
+          const code = () => p.ability.ability;
+          return (
+            <div class="ability-group">
+              {/* The name sits on the box's top border, like a form legend. */}
+              <fieldset class="ability-box">
+                <legend class="ability-box__legend">
+                  <RollName
+                    check={{ type: "ability", data: code() }}
+                    label={abilityName(code())}
+                    class="ability-box__name"
+                  />
+                </legend>
+                <span class="ability-box__modifier">{formatSigned(p.ability.modifier)}</span>
+                <input
+                  class="sheet-number ability-box__score"
+                  type="number"
+                  min="0"
+                  max="30"
+                  step="1"
+                  inputmode="numeric"
+                  value={p.ability.score}
+                  disabled={!canEdit()}
+                  aria-label={m.sheet_score_of({ ability: abilityName(code()) })}
+                  onChange={(event) =>
+                    commitNumber(
+                      event.currentTarget,
+                      p.ability.score,
+                      0,
+                      30,
+                      (score) =>
+                        void props.store.update({ abilities: [{ ability: code(), score }] }),
+                    )
+                  }
+                />
+              </fieldset>
+              <ul class="sheet-list">
+                <li class="sheet-row sheet-row--save">
+                  <Bubble
+                    save
+                    proficiency={p.ability.save_proficiency}
+                    name={checkName({ type: "save", data: code() })}
+                    onToggle={(on) => setSave(code(), on)}
+                  />
+                  <span class="sheet-row__bonus">{formatSigned(p.ability.save_bonus)}</span>
+                  <RollName check={{ type: "save", data: code() }} label={m.sheet_save()} />
+                </li>
+                <For
+                  each={sheet().skills.filter((s) => s.ability === code())}
+                  keyed={(s: SheetSkillValue) => s.skill}
+                >
+                  {(s) => (
+                    <li class="sheet-row">
+                      <Bubble
+                        proficiency={s().proficiency}
+                        name={skillName(s().skill)}
+                        onToggle={(on) => setSkill(s().skill, on ? "proficient" : "none")}
+                      />
+                      <input
+                        type="checkbox"
+                        class="sheet-bubble sheet-bubble--small"
+                        checked={s().proficiency === "expertise"}
+                        disabled={!canEdit()}
+                        aria-label={m.sheet_expertise_in({ name: skillName(s().skill) })}
+                        title={m.sheet_expertise()}
+                        onChange={(event) =>
+                          setSkill(
+                            s().skill,
+                            event.currentTarget.checked ? "expertise" : "proficient",
+                          )
+                        }
+                      />
+                      <span class="sheet-row__bonus">{formatSigned(s().bonus)}</span>
+                      <RollName
+                        check={{ type: "skill", data: s().skill }}
+                        label={skillName(s().skill)}
+                      />
+                    </li>
+                  )}
+                </For>
+              </ul>
+            </div>
+          );
+        };
+
+        const Stat = (p: { value: string; label: string }) => (
+          <div class="sheet-stat">
+            <span class="sheet-stat__value">{p.value}</span>
+            <span class="sheet-stat__label">{p.label}</span>
+          </div>
+        );
 
         return (
           <div class="classic-sheet">
             <header class="classic-sheet__header">
               <h3 class="classic-sheet__name">{sheet().name}</h3>
+              <ClassPicker features={props.features} canEdit={canEdit()} level={sheet().level} />
               <label class="classic-sheet__level">
                 <span>{m.sheet_level()}</span>
                 <input
@@ -161,113 +291,51 @@ export function ClassicSheet(props: { store: SheetStore }) {
               )}
             </Show>
 
-            <div class="classic-sheet__grid">
-              <div class="classic-sheet__abilities">
+            {/* Shown only when the columns don't fit (styles.css). */}
+            <fieldset class="classic-sheet__stacks">
+              <legend class="visually-hidden">{m.sheet_stack_label()}</legend>
+              <For each={STACKS}>
+                {(choice) => (
+                  <button
+                    type="button"
+                    class={["btn btn--small", { "btn--primary": stack() === choice }]}
+                    aria-pressed={stack() === choice ? "true" : "false"}
+                    onClick={() => setStack(choice)}
+                  >
+                    {stackName(choice)}
+                  </button>
+                )}
+              </For>
+            </fieldset>
+
+            <div class={["classic-sheet__grid", `classic-sheet__grid--${stack()}`]}>
+              <div class="classic-sheet__skills">
+                <Stat
+                  value={formatSigned(sheet().proficiency_bonus)}
+                  label={m.sheet_proficiency_bonus()}
+                />
                 <For each={sheet().abilities} keyed={(a: SheetAbilityValue) => a.ability}>
-                  {(a) => (
-                    // The name sits on the box's top border, like a form legend.
-                    <fieldset class="ability-box">
-                      <legend class="ability-box__legend">
-                        <RollName
-                          check={{ type: "ability", data: a().ability }}
-                          label={abilityName(a().ability)}
-                          class="ability-box__name"
-                        />
-                      </legend>
-                      <span class="ability-box__modifier">{formatSigned(a().modifier)}</span>
-                      <input
-                        class="sheet-number ability-box__score"
-                        type="number"
-                        min="0"
-                        max="30"
-                        step="1"
-                        inputmode="numeric"
-                        value={a().score}
-                        disabled={!canEdit()}
-                        aria-label={m.sheet_score_of({ ability: abilityName(a().ability) })}
-                        onChange={(event) =>
-                          commitNumber(
-                            event.currentTarget,
-                            a().score,
-                            0,
-                            30,
-                            (score) =>
-                              void props.store.update({
-                                abilities: [{ ability: a().ability, score }],
-                              }),
-                          )
-                        }
-                      />
-                    </fieldset>
-                  )}
+                  {(a) => <AbilityGroup ability={a()} />}
                 </For>
+                <Stat
+                  value={String(sheet().passive_perception)}
+                  label={m.sheet_passive_perception()}
+                />
+                <Stat value={String(sheet().passive_insight)} label={m.sheet_passive_insight()} />
               </div>
 
-              <div class="classic-sheet__checks">
-                <div class="sheet-stat">
-                  <span class="sheet-stat__value">{formatSigned(sheet().proficiency_bonus)}</span>
-                  <span class="sheet-stat__label">{m.sheet_proficiency_bonus()}</span>
-                </div>
-
-                <section class="sheet-panel">
-                  <ul class="sheet-list">
-                    <For each={sheet().abilities} keyed={(a: SheetAbilityValue) => a.ability}>
-                      {(a) => (
-                        <li class="sheet-row">
-                          <Bubble
-                            proficiency={a().save_proficiency}
-                            name={checkName({ type: "save", data: a().ability })}
-                            onToggle={(on) => setSave(a().ability, on)}
-                          />
-                          <span class="sheet-row__bonus">{formatSigned(a().save_bonus)}</span>
-                          <RollName
-                            check={{ type: "save", data: a().ability }}
-                            label={abilityName(a().ability)}
-                          />
-                        </li>
-                      )}
-                    </For>
-                  </ul>
-                  <h4 class="sheet-panel__title">{m.sheet_saving_throws()}</h4>
-                </section>
-
-                <section class="sheet-panel">
-                  <ul class="sheet-list">
-                    <For each={sheet().skills} keyed={(s: SheetSkillValue) => s.skill}>
-                      {(s) => (
-                        <li class="sheet-row">
-                          <Bubble
-                            proficiency={s().proficiency}
-                            name={skillName(s().skill)}
-                            onToggle={(on) => setSkill(s().skill, on)}
-                          />
-                          <span class="sheet-row__bonus">{formatSigned(s().bonus)}</span>
-                          <RollName
-                            check={{ type: "skill", data: s().skill }}
-                            label={skillName(s().skill)}
-                          />
-                          <span class="sheet-row__ability">({abilityShort(s().ability)})</span>
-                        </li>
-                      )}
-                    </For>
-                  </ul>
-                  <h4 class="sheet-panel__title">{m.sheet_skills()}</h4>
-                </section>
+              <div class="classic-sheet__actions">
+                <CombatBox
+                  initiative={sheet().initiative}
+                  level={sheet().level}
+                  hitDie={props.features.list()?.hit_die}
+                />
+                <ActionsBox store={props.store} sheet={sheet()} />
               </div>
 
-              <div class="classic-sheet__combat">
-                <div class="sheet-shield">
-                  <span class="sheet-shield__value">{formatSigned(sheet().initiative)}</span>
-                  <span class="sheet-shield__label">{m.sheet_initiative()}</span>
-                </div>
+              <div class="classic-sheet__features">
+                <FeaturesBox features={props.features} canEdit={canEdit()} />
               </div>
-
-              <div class="sheet-stat classic-sheet__passive">
-                <span class="sheet-stat__value">{sheet().passive_perception}</span>
-                <span class="sheet-stat__label">{m.sheet_passive_perception()}</span>
-              </div>
-
-              <ActionsBox store={props.store} sheet={sheet()} />
             </div>
           </div>
         );

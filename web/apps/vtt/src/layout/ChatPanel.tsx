@@ -6,6 +6,7 @@ import { useGameChat } from "../chat";
 import { formatTime } from "../components/format";
 import { m } from "../paraglide/messages.js";
 import { ActionCard } from "./ActionCard";
+import { FeatureCard } from "./FeatureCard";
 import { RollBreakdown, rolledText, visibilityLabel } from "./RollBreakdown";
 
 const TEXT_MAX = 2000;
@@ -135,6 +136,13 @@ function ChatLine(props: { entry: ChatEntry; gameId: string }) {
               mayRollDamage={author().user_id === user()?.id || user()?.role === "admin"}
             />
           )}
+        </Match>
+        <Match
+          when={
+            props.entry.body.type === "sheet_feature" ? props.entry.body.data.shared : undefined
+          }
+        >
+          {(shared) => <FeatureCard shared={shared()} gameId={props.gameId} />}
         </Match>
       </Switch>
     </article>

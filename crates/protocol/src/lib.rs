@@ -15,6 +15,7 @@ mod invite;
 mod roll;
 mod sheet;
 mod sheet_action;
+mod sheet_feature;
 
 pub use actor::{ActorKind, ActorList, ActorSummary};
 pub use auth::{
@@ -59,6 +60,11 @@ pub use sheet_action::{
     SheetActionDefinition, SheetActionDraftRequest, SheetActionKind, SheetActionRollRequest,
     SheetActionSave, SheetActionSource, SheetAttack, SheetAttackRoll, SheetDamage, SheetDamageRoll,
     SheetDamageType, SheetDiceResult, SheetLevelDice, SheetSaveCall, SheetSaveDc,
+};
+pub use sheet_feature::{
+    SetSheetClassRequest, SheetClassInfo, SheetFeature, SheetFeatureAction,
+    SheetFeatureActionChoice, SheetFeatureRef, SheetFeatureStatus, SheetFeatureText, SheetFeatures,
+    UpdateSheetFeatureRequest,
 };
 
 /// Major protocol version. Also appears in the URL prefix (`/api/v1`).

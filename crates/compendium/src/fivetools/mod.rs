@@ -752,7 +752,36 @@ fn load_classes(loader: &mut Loader<'_>, entries: &mut Vec<Entry>) -> Result<(),
             list.extend(list_of(Some(&file), path, prop));
         }
     }
-    let [class_list, subclasses, features, subclass_features] = lists;
+    let [class_list, subclasses, mut features, mut subclass_features] = lists;
+    // The one fact taken from the Foundry automation data: which kind of action a feature
+    // takes. Its text doesn't always say so in words.
+    let foundry_path = "class/foundry.json";
+    let foundry = loader.json(foundry_path)?;
+    for (list, prop, key) in [
+        (
+            &mut features,
+            "classFeature",
+            classes::class_feature_key as KeyFn,
+        ),
+        (
+            &mut subclass_features,
+            "subclassFeature",
+            classes::subclass_feature_key as KeyFn,
+        ),
+    ] {
+        let activations: HashMap<String, &'static str> =
+            list_of(foundry.as_ref(), foundry_path, prop)
+                .iter()
+                .filter_map(|(_, value)| Some((key(value)?, classes::activation(value)?)))
+                .collect();
+        for (_, feature) in list {
+            if let Some(activation) = key(feature).and_then(|k| activations.get(&k))
+                && let Some(object) = feature.as_object_mut()
+            {
+                object.insert("activationType".into(), Value::from(*activation));
+            }
+        }
+    }
     push_list(
         loader,
         entries,
@@ -1128,6 +1157,12 @@ mod tests {
     /// The sample plus one of each newer kind, and files that should be skipped.
     fn full_sample() -> Files {
         let mut files = sample().0;
+        files.insert(
+            "class/foundry.json",
+            r#"{"classFeature": [{"name": "Jack of All Trades", "source": "TST", "className": "Bard",
+                "classSource": "TST", "level": 2, "activities": [{"activation": {"type": "bonus"}}]}]}"#
+                .into(),
+        );
         files.insert("class/index.json", r#"{"bard": "class-bard.json"}"#.into());
         files.insert("class/class-bard.json", r#"{
             "class": [{"name": "Bard", "source": "TST", "hd": {"number": 1, "faces": 8}}],
@@ -1191,6 +1226,7 @@ mod tests {
         assert_eq!(asi.len(), 2);
         let jack = find(&catalog, EntryKind::ClassFeature, "Jack of All Trades");
         assert_eq!(jack[0].key, "jack of all trades|bard|tst|2|tst");
+        assert_eq!(jack[0].data["activationType"], "bonus", "from foundry.json");
         match &jack[0].details {
             Details::ClassRefs(r) => {
                 assert_eq!((r[0].class_name.as_str(), r[0].level), ("Bard", Some(2)))

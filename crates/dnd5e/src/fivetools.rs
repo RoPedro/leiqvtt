@@ -100,6 +100,8 @@ pub fn monster(entry: &Value) -> Result<Conversion, ConvertError> {
         spellcasting_ability: None,
         actions: Vec::new(),
         auto_damage: false,
+        class: None,
+        feature_choices: Vec::new(),
         name,
     };
     Ok(Conversion {
