@@ -779,6 +779,11 @@ From studying the fan-made pt-BR class sheets the GM uses
   subclass and level come first. Everything in a few glances, familiar to WotC sheet
   users, plus what only a VTT can do; trivial things are automated now, the rest step by
   step. Layout, import rules and build order: CLASS_SHEETS.md §6.4–6.7.
+- **Race (built 2026-12-23):** race and subrace selection, their skills, and a box with
+  armor, weapon, tool and language proficiencies. Rules and what's left: CLASS_SHEETS.md
+  §6.9.
+- **Class and race tabs (built 2026-12-23):** the features column has a tab for each, and
+  racial traits are features. Rules: CLASS_SHEETS.md §6.10.
 - **Archived:** an exclusive layout per class, and its feature cards.
 
 ### What a sheet must hold (minimum)
