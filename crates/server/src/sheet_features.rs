@@ -10,6 +10,8 @@
 use leiqvtt_dnd5e::class_features::{
     self, ClassChoice, Entry, FEATURE_CHOICES_MAX, FeatureAction, FeatureChoice, action_of,
 };
+use leiqvtt_dnd5e::proficiencies;
+use leiqvtt_dnd5e::race_traits::RACE_TRAIT;
 use leiqvtt_dnd5e::{Ability, Creature, Proficiency};
 use leiqvtt_protocol::{
     ChatBody, CompendiumEntry, RollVisibility, SetSheetClassRequest, SheetClassInfo, SheetFeature,
@@ -21,20 +23,24 @@ use sqlx::SqlitePool;
 
 use crate::compendium::browse::{self, Viewer};
 use crate::live::Hub;
+use crate::sheet_race::{self, LoadedRace};
 use crate::sheets::{self, SheetError, Stored};
 
 /// Entries that can stand on a sheet as features.
-const FEATURE_KINDS: [&str; 4] = [
+const FEATURE_KINDS: [&str; 5] = [
     "class_feature",
     "subclass_feature",
     "optional_feature",
     "feat",
+    RACE_TRAIT,
 ];
 
-/// A feature with the keys of the entries that describe it.
+/// A feature with the keys of the entries that describe it, or the text itself for a
+/// race's trait, which has no entry of its own.
 struct Line {
     feature: SheetFeature,
     parts: Vec<String>,
+    text: Option<CompendiumEntry>,
 }
 
 /// Everything a sheet's features are made from.
@@ -42,6 +48,7 @@ struct Loaded {
     stored: Stored,
     class: Option<CompendiumEntry>,
     subclass: Option<CompendiumEntry>,
+    race: Option<LoadedRace>,
     lines: Vec<Line>,
 }
 
@@ -119,12 +126,14 @@ async fn load(
                     added: false,
                 },
                 parts: f.parts,
+                text: None,
             }
         })
         .collect();
 
     for choice in &creature.feature_choices {
         if choice.shown != Some(true)
+            || choice.kind == RACE_TRAIT
             || class_features::belongs(&choice.kind, &choice.key, &class_entries, &subclass_entries)
         {
             continue;
@@ -154,13 +163,40 @@ async fn load(
                 key: entry.key.clone(),
             },
             parts: vec![entry.key],
+            text: None,
         });
     }
     drop((class_entries, subclass_entries));
+    let race = sheet_race::load(pool, creature).await?;
+    for (race, given) in race
+        .iter()
+        .flat_map(|race| race.traits(level).into_iter().map(move |t| (race, t)))
+    {
+        let choice = choice_for(creature, RACE_TRAIT, &given.key);
+        lines.push(Line {
+            feature: SheetFeature {
+                kind: RACE_TRAIT.to_owned(),
+                origin: race.origin(&given),
+                level: Some(given.level),
+                action: wire_action(choice.and_then(|c| c.action).or(given.action)),
+                status: if choice.and_then(|c| c.shown) == Some(false) {
+                    SheetFeatureStatus::Hidden
+                } else {
+                    SheetFeatureStatus::Shown
+                },
+                added: false,
+                key: given.key.clone(),
+                name: given.name.clone(),
+            },
+            parts: Vec::new(),
+            text: Some(race.trait_text(&given)),
+        });
+    }
     Ok(Loaded {
         stored,
         class,
         subclass,
+        race,
         lines,
     })
 }
@@ -192,7 +228,7 @@ fn to_wire(loaded: Loaded) -> SheetFeatures {
         }),
     };
     let class = loaded.class.as_ref();
-    SheetFeatures {
+    let mut out = SheetFeatures {
         document_id: loaded.stored.document_id,
         level: loaded.stored.creature.level.unwrap_or(1),
         class: class.map(|c| info(c, None)),
@@ -204,8 +240,20 @@ fn to_wire(loaded: Loaded) -> SheetFeatures {
         hit_die: class
             .and_then(|c| c.data.get("hd")?.get("faces")?.as_i64())
             .and_then(|f| i32::try_from(f).ok()),
+        race: None,
+        subrace: None,
+        race_choices: Vec::new(),
+        proficiencies: Vec::new(),
         features: loaded.lines.into_iter().map(|l| l.feature).collect(),
+    };
+    if let Some(race) = &loaded.race {
+        race.describe(&mut out);
     }
+    if let Some(class) = class {
+        let grants = proficiencies::class(&class.data);
+        sheet_race::add_lines(&mut out.proficiencies, &grants, &class.name);
+    }
+    out
 }
 
 /// The sheet's class and features, as `viewer` sees them.
@@ -219,7 +267,7 @@ pub async fn list(
 }
 
 /// Whether `user`'s compendium shows an entry, checked before it goes on a sheet.
-async fn check_visible(
+pub(crate) async fn check_visible(
     pool: &SqlitePool,
     campaign_id: &str,
     user: &User,
@@ -370,7 +418,8 @@ pub async fn update(
         .iter()
         .find(|l| l.feature.kind == kind && l.feature.key == key);
     if line.is_none() {
-        if request.shown != Some(true) {
+        // A race's trait comes only with its race.
+        if request.shown != Some(true) || kind == RACE_TRAIT {
             return Err(SheetError::FeatureNotFound);
         }
         check_visible(pool, campaign_id, editor, request.all_editions, kind, &key).await?;
@@ -419,7 +468,7 @@ pub async fn update(
     list(pool, campaign_id, document_id, editor).await
 }
 
-/// A feature on the sheet with its full text, or the subclass's description.
+/// A feature on the sheet with its full text, or the subclass's or race's description.
 pub async fn text(
     pool: &SqlitePool,
     campaign_id: &str,
@@ -476,10 +525,28 @@ async fn text_of(
                     added: false,
                 },
                 parts: vec![key.clone()],
+                text: None,
+            })
+        })
+        .or_else(|| {
+            let race = loaded.race.as_ref()?.whole();
+            (wanted.kind == "race" && race.key == key).then(|| Line {
+                feature: SheetFeature {
+                    kind: race.kind.clone(),
+                    key: key.clone(),
+                    name: race.name.clone(),
+                    origin: race.source_name.clone(),
+                    level: None,
+                    action: None,
+                    status: SheetFeatureStatus::Shown,
+                    added: false,
+                },
+                parts: vec![key.clone()],
+                text: None,
             })
         })
         .ok_or(SheetError::FeatureNotFound)?;
-    let mut parts = Vec::with_capacity(line.parts.len());
+    let mut parts: Vec<_> = line.text.into_iter().collect();
     for part in &line.parts {
         parts.extend(browse::read_whole(pool, &line.feature.kind, part).await?);
     }

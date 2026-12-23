@@ -51,6 +51,8 @@ pub enum SheetError {
     FeatureNotFound,
     #[error("that isn't a class, or the subclass belongs to another class")]
     ClassInvalid,
+    #[error("that subrace belongs to another race, or the race doesn't offer that choice")]
+    RaceInvalid,
     #[error("that kind of entry isn't a feature, or the sheet has too many feature changes")]
     FeatureInvalid,
     #[error(transparent)]
@@ -82,6 +84,7 @@ impl SheetError {
             SheetError::NotActionable => "compendium_entry_not_actionable",
             SheetError::FeatureNotFound => "sheet_feature_not_found",
             SheetError::ClassInvalid => "sheet_class_invalid",
+            SheetError::RaceInvalid => "sheet_race_invalid",
             SheetError::FeatureInvalid => "sheet_feature_invalid",
             SheetError::Chat(e) => e.code(),
             SheetError::Document(e) => e.code(),

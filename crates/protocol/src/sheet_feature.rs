@@ -9,7 +9,7 @@
 //! - `PATCH …/features` with [`UpdateSheetFeatureRequest`] → [`SheetFeatures`]: hides,
 //!   adds or relabels one feature.
 //! - `GET …/features/text?kind=…&key=…` → [`SheetFeatureText`]: a feature's full text. Also
-//!   takes [`SheetClassInfo::about`], the subclass's description. Someone who may only look
+//!   takes [`SheetClassInfo::about`], the subclass's or race's description. Someone who may only look
 //!   at the sheet gets `compendium_entry_not_found` for a text their compendium hides
 //!   (`all_editions=true`: their own "show all editions" choice).
 //! - `POST …/features/share` with [`SheetFeatureRef`] → [`SheetFeatureText`], posted to the
@@ -24,7 +24,7 @@
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
-use crate::CompendiumEntry;
+use crate::{CompendiumEntry, SheetGrantChoice, SheetGrantLine};
 
 /// What using a feature costs on a turn.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -64,11 +64,12 @@ pub enum SheetFeatureStatus {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct SheetFeature {
-    /// `class_feature`, `subclass_feature`, `optional_feature` or `feat`.
+    /// `class_feature`, `subclass_feature`, `optional_feature`, `feat` or `race_trait`.
+    /// A race's trait isn't a compendium entry: its key is only good for this sheet.
     pub kind: String,
     pub key: String,
     pub name: String,
-    /// Where it comes from: the class's, subclass's or book's name.
+    /// Where it comes from: the class's, subclass's, race's or book's name.
     pub origin: String,
     /// The level it's gained at; missing for feats and optional features.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -83,14 +84,15 @@ pub struct SheetFeature {
     pub added: bool,
 }
 
-/// A sheet's class or subclass.
+/// A sheet's class or subclass, race or subrace.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct SheetClassInfo {
     pub key: String,
     pub name: String,
     pub source: String,
-    /// A subclass's description, for `…/features/text`.
+    /// A subclass's or race's description, for `…/features/text`. A subrace's includes
+    /// its race's, so only the last one chosen has it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub about: Option<SheetFeatureRef>,
@@ -116,7 +118,21 @@ pub struct SheetFeatures {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub hit_die: Option<i32>,
-    /// By level, the class's before the subclass's, then those added by hand.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub race: Option<SheetClassInfo>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub subrace: Option<SheetClassInfo>,
+    /// What the race lets the player pick.
+    #[serde(default)]
+    pub race_choices: Vec<SheetGrantChoice>,
+    /// Armor, weapons, tools and languages, from the race and then the class. Skills are
+    /// on the sheet itself ([`crate::Sheet::skills`]).
+    #[serde(default)]
+    pub proficiencies: Vec<SheetGrantLine>,
+    /// By level, the class's before the subclass's, then those added by hand, then the
+    /// race's traits.
     pub features: Vec<SheetFeature>,
 }
 
@@ -217,6 +233,10 @@ mod tests {
             subclass: None,
             subclass_level: Some(3),
             hit_die: Some(12),
+            race: None,
+            subrace: None,
+            race_choices: Vec::new(),
+            proficiencies: Vec::new(),
             features: vec![feature],
         };
         let value = serde_json::to_value(&list)?;

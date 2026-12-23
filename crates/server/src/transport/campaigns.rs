@@ -10,8 +10,8 @@ use axum::routing::{get, post};
 use axum::{Json, Router};
 use leiqvtt_protocol::{
     ActorList, COMPENDIUM_PAGE_MAX, Campaign, CampaignList, ChatEntry, ChatHistory,
-    CompendiumEntry, CompendiumSearch, CreateCampaignRequest, RollRequest, RollResult,
-    SendChatRequest, UpdateCampaignRequest,
+    CompendiumEntry, CompendiumRaceList, CompendiumSearch, CreateCampaignRequest, RollRequest,
+    RollResult, SendChatRequest, UpdateCampaignRequest,
 };
 
 use super::auth::who;
@@ -23,6 +23,7 @@ use crate::campaigns::{self, CampaignError};
 use crate::chat::{self, ChatError};
 use crate::compendium::browse::{self, Viewer};
 use crate::rolls::{self, RollError};
+use crate::sheet_race;
 
 pub fn router() -> Router<AppState> {
     Router::new()
@@ -32,6 +33,7 @@ pub fn router() -> Router<AppState> {
         .route("/{campaign_id}/chat", get(chat_history).post(chat_send))
         .route("/{campaign_id}/actors", get(actor_list))
         .route("/{campaign_id}/compendium", get(compendium_search))
+        .route("/{campaign_id}/compendium/races", get(compendium_races))
         .route(
             "/{campaign_id}/compendium/{kind}/{key}",
             get(compendium_read),
@@ -257,6 +259,26 @@ async fn compendium_search(
 struct CompendiumReadQuery {
     #[serde(default)]
     all_editions: bool,
+}
+
+/// The races a sheet of this game can have, each with its subraces.
+async fn compendium_races(
+    State(state): State<AppState>,
+    auth: Auth,
+    Path(id): Path<String>,
+    query: Result<Query<CompendiumReadQuery>, QueryRejection>,
+) -> Result<Json<CompendiumRaceList>, ApiFailure> {
+    auth.require_game(&id)?;
+    let all_editions = query.map(|Query(q)| q.all_editions).unwrap_or(false);
+    let campaign = campaigns::get(&state.db, &id).await?;
+    let viewer = Viewer {
+        is_gm: auth.is_admin(),
+        all_editions,
+    };
+    sheet_race::options(&state.db, &campaign, viewer)
+        .await
+        .map(Json)
+        .map_err(compendium_unavailable)
 }
 
 /// One entry, or `compendium_entry_not_found` when it doesn't exist or is hidden.
