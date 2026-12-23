@@ -143,8 +143,14 @@ describe("ActionsBox", () => {
     host.remove();
   });
 
+  /** What the open tab shows; the closed one stays mounted. */
+  const pane = () => {
+    const open = host.querySelectorAll('[role="tabpanel"]:not([inert])');
+    if (open.length !== 1 || !open[0]) throw new Error(`${open.length} open panes`);
+    return open[0];
+  };
   const names = () =>
-    [...host.querySelectorAll(".actions-box__row")].map(
+    [...pane().querySelectorAll(".actions-box__row")].map(
       (row) => row.querySelector(".actions-box__cell")?.textContent,
     );
   const button = (text: string) =>
@@ -158,14 +164,31 @@ describe("ActionsBox", () => {
     button("Magias")?.click();
     await flush();
     expect(names()).toEqual(["Fireball", "Fire Bolt"]);
-    expect(host.querySelector(".actions-box__casting")?.textContent).toContain("13");
+    expect(pane().querySelector(".actions-box__casting")?.textContent).toContain("13");
+  });
+
+  it("slides back and forth between panes that stay mounted", async () => {
+    await mount();
+    const strip = host.querySelector(".sheet-panes__strip");
+    const [attacks, spells] = [...(strip?.children ?? [])];
+    const slid = () => strip?.classList.contains("sheet-panes__strip--second");
+    expect([slid(), pane() === attacks]).toEqual([false, true]);
+    button("Magias")?.click();
+    await flush();
+    expect([slid(), pane() === spells]).toEqual([true, true]);
+    // The attacks are still there to be pushed out, but nobody can reach them.
+    expect(attacks?.textContent).toContain("Longsword");
+    expect(attacks?.hasAttribute("inert")).toBe(true);
+    button("Ataques")?.click();
+    await flush();
+    expect([slid(), pane() === attacks]).toEqual([false, true]);
   });
 
   it("titles the box <sword> Ataques | Magias <staff>, with the damage switch below", async () => {
     await mount();
-    const tabs = host.querySelector(".actions-box__tabs");
+    const tabs = host.querySelector(".sheet-tabs");
     expect(tabs?.textContent?.replace(/\s/g, "")).toBe("Ataques|Magias");
-    const [attacks, spells] = [...host.querySelectorAll(".actions-box__tab")];
+    const [attacks, spells] = [...host.querySelectorAll(".sheet-tabs__tab")];
     expect(attacks?.firstElementChild?.tagName).toBe("svg");
     expect(spells?.lastElementChild?.tagName).toBe("svg");
     expect(tabs?.querySelector(".actions-box__auto")).toBeNull();

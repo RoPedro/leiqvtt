@@ -549,6 +549,11 @@ The features column has a **Class** tab and a **Race** tab, working like Attacks
 the actions box. Each has its own "About" button (the subclass's or the race's text) and its
 own hidden features. Feats and anything added by hand are in the Class tab.
 
+Both boxes share `SheetTabs.tsx`: the underline slides between the tabs, and one pane pushes
+the other out at the box's edge, at the speed of the sidebar tabs and the toolbar
+(`--transition-panel`; instant with animations off). Both panes stay mounted, so each keeps
+its scroll position; the closed one is `inert`.
+
 **Race traits** (`crates/dnd5e/src/race_traits.rs`) are the named blocks of the race's entry:
 
 - Left out, because they only describe the race or the sheet shows them elsewhere: Age,

@@ -75,8 +75,15 @@ describe("features column", () => {
     await flush();
     return store;
   };
+  /** The box without its closed tab, which stays mounted. */
+  const open = <E extends Element>(selector: string) =>
+    [...host.querySelectorAll<E>(selector)].filter((each) => !each.closest("[inert]"));
   const button = (text: string) =>
-    [...host.querySelectorAll("button")].find((b) => b.textContent?.trim() === text);
+    open<HTMLButtonElement>("button").find((b) => b.textContent?.trim() === text);
+  const paneText = () =>
+    open('[role="tabpanel"]')
+      .map((pane) => pane.textContent)
+      .join();
 
   it("shows title, action type, origin and level", async () => {
     await mount(LIST);
@@ -132,8 +139,7 @@ describe("features column", () => {
     });
   });
 
-  const names = () =>
-    [...host.querySelectorAll(".feature .feature__name")].map((name) => name.textContent);
+  const names = () => open(".feature .feature__name").map((name) => name.textContent);
   const tab = (text: string) => {
     const found = [...host.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find(
       (each) => each.textContent?.trim() === text,
@@ -172,8 +178,8 @@ describe("features column", () => {
     // Editing hides traits, but only the class tab adds from the compendium.
     button("Editar")?.click();
     await flush();
-    expect(host.textContent).not.toContain("Second Look");
-    expect(host.textContent).not.toContain("Adicionar do compêndio");
+    expect(paneText()).not.toContain("Second Look");
+    expect(paneText()).not.toContain("Adicionar do compêndio");
     button("Ocultar")?.click();
     expect(store.update).toHaveBeenLastCalledWith({
       kind: "race_trait",
@@ -184,11 +190,11 @@ describe("features column", () => {
 
   it("asks for a race only in the race tab", async () => {
     await mount(LIST);
-    expect(host.textContent).not.toContain("Escolha uma raça");
+    expect(paneText()).not.toContain("Escolha uma raça");
     tab("Raça").click();
     await flush();
-    expect(host.textContent).toContain("Escolha uma raça");
-    expect(host.textContent).not.toContain("Escolha uma subclasse");
+    expect(paneText()).toContain("Escolha uma raça");
+    expect(paneText()).not.toContain("Escolha uma subclasse");
   });
 
   it("only lets viewers read", async () => {
