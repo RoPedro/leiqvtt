@@ -284,6 +284,10 @@ An `{@item …}` link may name a group of items ("Holy Symbol") or a generic mag
 ("+1 Weapon"), which are kinds of their own: asked for an `item` that doesn't exist, the
 server answers the `item_group` or `magic_variant` of that key. A group lists its items.
 
+**Middle-click scrolling** is done by the app on Windows Chromium
+(`web/apps/vtt/src/autoscroll.ts`): with the page zoomed, the browser's own looks in the
+wrong place and scrolls nothing, or another panel (seen in Chromium 159, also on a plain page).
+
 **Not yet:** sheets reading the compendium (adding an entry to a sheet), item and spell
 detail headers (level, school, rarity…) above the text, images.
 
