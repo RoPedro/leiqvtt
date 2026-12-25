@@ -1,6 +1,6 @@
 import { render } from "@solidjs/web";
 import { afterEach, describe, expect, it } from "vitest";
-import { ItemFacts, itemFacts, price } from "./compendiumItem";
+import { GroupItems, ItemFacts, itemFacts, price } from "./compendiumItem";
 import { EntryBlock, type EntryLink } from "./compendiumText";
 
 let dispose: (() => void) | undefined;
@@ -81,6 +81,26 @@ describe("item facts", () => {
     );
     versatile?.click();
     expect(links).toEqual([{ kind: "item_property", key: "v|phb" }]);
+  });
+});
+
+describe("item groups", () => {
+  const holySymbol = { name: "Holy Symbol", source: "PHB", items: ["Amulet|phb", "Emblem|phb"] };
+
+  it("lists the group's items as links", () => {
+    const links: EntryLink[] = [];
+    const host = show(() => <GroupItems data={holySymbol} onLink={(l) => links.push(l)} />);
+    const buttons = [...host.querySelectorAll("button")];
+    expect(buttons.map((b) => b.textContent)).toEqual(["Amulet", "Emblem"]);
+    buttons[1]?.click();
+    expect(links).toEqual([{ kind: "item", key: "emblem|phb" }]);
+  });
+
+  it("lists nothing when the text already names them, or for a single item", () => {
+    const hidden = { ...holySymbol, itemsHidden: true };
+    expect(show(() => <GroupItems data={hidden} onLink={() => {}} />).textContent).toBe("");
+    dispose?.();
+    expect(show(() => <GroupItems data={longsword} onLink={() => {}} />).textContent).toBe("");
   });
 });
 

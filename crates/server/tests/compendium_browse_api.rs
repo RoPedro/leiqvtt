@@ -118,6 +118,20 @@ fn data() -> Files {
                 ]
             }"#,
         ),
+        ("items-base.json", r#"{"baseitem": []}"#),
+        (
+            "items.json",
+            r#"{"item": [{"name": "Amulet", "source": "PHB", "type": "SCF", "rarity": "none"}],
+                "itemGroup": [
+                    {"name": "Holy Symbol", "source": "PHB", "type": "SCF", "rarity": "none", "items": ["Amulet|phb"]},
+                    {"name": "Holy Symbol", "source": "XPHB", "type": "SCF", "rarity": "none", "items": ["Amulet|XPHB"]}
+                ]}"#,
+        ),
+        (
+            "magicvariants.json",
+            r#"{"magicvariant": [{"name": "+1 Weapon", "type": "GV", "requires": [{"weapon": true}],
+                "inherits": {"namePrefix": "+1 ", "source": "PHB", "rarity": "uncommon", "bonusWeapon": "+1", "entries": ["Better."]}}]}"#,
+        ),
         ("bestiary/index.json", r#"{"MM": "bestiary-mm.json"}"#),
         (
             "bestiary/bestiary-mm.json",
@@ -544,5 +558,30 @@ async fn repeated_features_are_one_shared_entry() -> Res<()> {
     )
     .await?;
     assert_eq!(tinker["included"][0]["name"], "Ability Score Improvement");
+    Ok(())
+}
+
+#[tokio::test]
+async fn item_links_reach_groups_and_generic_items() -> Res<()> {
+    let table = table().await?;
+    // `{@item holy symbol|phb}` and `{@item +1 weapon|phb}` both ask for an `item`.
+    for (key, kind) in [
+        ("amulet|phb", "item"),
+        ("holy symbol|phb", "item_group"),
+        ("+1 weapon|phb", "magic_variant"),
+    ] {
+        let (status, entry) = table.read(&table.player, "item", key).await?;
+        assert_eq!(status, StatusCode::OK, "{key}: {entry}");
+        assert_eq!(entry["kind"], kind, "{key}");
+    }
+    // Hidden groups stay hidden, and other kinds don't fall back.
+    let (status, _) = table
+        .read(&table.player, "item", "holy symbol|xphb")
+        .await?;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    let (status, _) = table
+        .read(&table.player, "spell", "holy symbol|phb")
+        .await?;
+    assert_eq!(status, StatusCode::NOT_FOUND);
     Ok(())
 }
