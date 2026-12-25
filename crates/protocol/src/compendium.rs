@@ -123,12 +123,14 @@ pub struct CompendiumSource {
 /// How many entries one compendium search returns at most.
 pub const COMPENDIUM_PAGE_MAX: u32 = 100;
 
-/// `GET /api/v1/campaigns/{id}/compendium?q=&kinds=&all_editions=&offset=&limit=`: the
+/// `GET /api/v1/campaigns/{id}/compendium?q=&kinds=&all_editions=&by_book=&offset=&limit=`: the
 /// compendium as this game shows it to the caller (docs/TODO.md §1, "Compendium
 /// visibility"). `q` searches names and text; without it, entries are listed by name.
 /// `kinds` is a comma-separated list of kind codes (`spell,feat`). `all_editions=true`
-/// is the caller's own "show all editions" choice. Content the game hides isn't listed,
-/// and reading it answers `compendium_entry_not_found` (404).
+/// is the caller's own "show all editions" choice. `by_book=true` lists book by book, then
+/// by name: by release date, oldest first in a 2014 game and newest first when 2024 content
+/// shows (the 2024 Player's Handbook before all), with other franchises last; a search by
+/// `q` ignores it. Content the game hides isn't listed, and reading it answers `compendium_entry_not_found` (404).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct CompendiumSearch {
@@ -193,7 +195,7 @@ pub struct CompendiumEntry {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub class_levels: Option<Vec<ClassLevel>>,
-    /// For a class: its subclasses this viewer may see, by name.
+    /// For a class: its subclasses this viewer may see, book by book (as `by_book`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub subclasses: Option<Vec<CompendiumEntrySummary>>,

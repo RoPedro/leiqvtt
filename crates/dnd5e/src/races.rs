@@ -139,9 +139,10 @@ pub struct RaceGroup {
     pub subraces: Vec<RaceEntry>,
 }
 
-/// Puts subraces under their races, keeping the order given. A subrace whose race isn't
+/// Puts subraces under their races. Races, and each race's subraces, go book by book
+/// (`book_place` gives a source's place), then by the name shown. A subrace whose race isn't
 /// in the list (its book is hidden) stands on its own, so it can still be chosen.
-pub fn group(entries: Vec<RaceEntry>) -> Vec<RaceGroup> {
+pub fn group(entries: Vec<RaceEntry>, book_place: impl Fn(&str) -> usize) -> Vec<RaceGroup> {
     let (races, rest): (Vec<_>, Vec<_>) = entries.into_iter().partition(RaceEntry::is_race);
     let (versions, subraces): (Vec<_>, Vec<_>) =
         rest.into_iter().partition(|e| e.version_of.is_some());
@@ -174,10 +175,18 @@ pub fn group(entries: Vec<RaceEntry>) -> Vec<RaceGroup> {
             None => add(&mut groups, &mut places, entry),
         }
     }
-    let order = |e: &RaceEntry| (e.name.to_lowercase(), e.source.clone());
-    groups.sort_by_key(|g| (g.race.race_name().to_lowercase(), g.race.source.clone()));
-    for group in &mut groups {
-        group.subraces.sort_by_key(order);
+    // The source and key only settle ties, so equal places never mix two books.
+    let order = |e: &RaceEntry, name: &str| {
+        (
+            book_place(&e.source),
+            e.source.to_lowercase(),
+            name.to_lowercase(),
+            e.key.clone(),
+        )
+    };
+    groups.sort_by_cached_key(|g| order(&g.race, g.race.race_name()));
+    for RaceGroup { race, subraces } in &mut groups {
+        subraces.sort_by_cached_key(|e| order(e, e.subrace_name(race)));
     }
     groups
 }
@@ -241,6 +250,14 @@ mod tests {
         )
     }
 
+    /// PHB, then EGW, FTD and XPHB.
+    fn by_date(source: &str) -> usize {
+        ["PHB", "EGW", "FTD", "XPHB"]
+            .iter()
+            .position(|s| *s == source)
+            .unwrap_or(usize::MAX)
+    }
+
     /// "Race (SOURCE): subrace (SOURCE), …" for each group.
     fn listed(groups: &[RaceGroup]) -> Vec<String> {
         groups
@@ -263,33 +280,37 @@ mod tests {
 
     #[test]
     fn subraces_and_variants_go_under_their_race() {
-        let groups = group(vec![
-            entry("Dragonborn (Chromatic)", "FTD", json!({})),
-            version(
-                "Dragonborn (Chromatic; Black)",
-                "FTD",
-                "Dragonborn (Chromatic)",
-            ),
-            entry("Elf", "PHB", json!({})),
-            entry("Elf", "XPHB", json!({})),
-            sub("Elf (High)", "PHB", "Elf", Some("High")),
-            sub("Elf (Pallid)", "EGW", "Elf", Some("Pallid")),
-            version("Elf; Drow Lineage", "XPHB", "Elf"),
-            sub("Human", "PHB", "Human", None),
-            entry("Human (Base)", "PHB", json!({"subraceNames": ["Human"]})),
-            sub("Human (Variant)", "PHB", "Human", Some("Variant")),
-        ]);
+        let groups = group(
+            vec![
+                entry("Dragonborn (Chromatic)", "FTD", json!({})),
+                version(
+                    "Dragonborn (Chromatic; Black)",
+                    "FTD",
+                    "Dragonborn (Chromatic)",
+                ),
+                entry("Elf", "PHB", json!({})),
+                entry("Elf", "XPHB", json!({})),
+                sub("Elf (High)", "PHB", "Elf", Some("High")),
+                sub("Elf (Pallid)", "EGW", "Elf", Some("Pallid")),
+                version("Elf; Drow Lineage", "XPHB", "Elf"),
+                sub("Human", "PHB", "Human", None),
+                entry("Human (Base)", "PHB", json!({"subraceNames": ["Human"]})),
+                sub("Human (Variant)", "PHB", "Human", Some("Variant")),
+                sub("Elf (Wood)", "PHB", "Elf", Some("Wood")),
+            ],
+            by_date,
+        );
         assert_eq!(
             listed(&groups),
             [
-                "Dragonborn (Chromatic) (FTD): Black (FTD)",
-                "Elf (PHB): High (PHB), Pallid (EGW)",
-                "Elf (XPHB): Drow Lineage (XPHB)",
+                "Elf (PHB): High (PHB), Wood (PHB), Pallid (EGW)",
                 "Human (PHB): Variant (PHB)",
+                "Dragonborn (Chromatic) (FTD): Black (FTD)",
+                "Elf (XPHB): Drow Lineage (XPHB)",
             ]
         );
         assert_eq!(
-            groups[3].race.key, "human|phb",
+            groups[1].race.key, "human|phb",
             "the plain Human, not the base"
         );
     }
@@ -303,10 +324,13 @@ mod tests {
             Some("x"),
         );
         black.version_of = Some(id("Dragonborn (Draconblood)", "EGW"));
-        let groups = group(vec![
-            black.clone(),
-            sub("Dragonborn (Draconblood)", "EGW", "Dragonborn", Some("x")),
-        ]);
+        let groups = group(
+            vec![
+                black.clone(),
+                sub("Dragonborn (Draconblood)", "EGW", "Dragonborn", Some("x")),
+            ],
+            by_date,
+        );
         assert_eq!(
             listed(&groups),
             ["Dragonborn (Draconblood) (EGW): Black (EGW)"]

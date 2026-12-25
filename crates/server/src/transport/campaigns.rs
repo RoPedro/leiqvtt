@@ -204,6 +204,8 @@ struct CompendiumQuery {
     #[serde(default)]
     all_editions: bool,
     #[serde(default)]
+    by_book: bool,
+    #[serde(default)]
     offset: u32,
     limit: Option<u32>,
 }
@@ -242,10 +244,13 @@ async fn compendium_search(
         &state.db,
         &campaign,
         viewer,
-        text,
-        &kinds,
-        query.offset,
-        limit,
+        browse::Search {
+            text,
+            kinds: &kinds,
+            by_book: query.by_book,
+            offset: query.offset,
+            limit,
+        },
     )
     .await
     .map_err(compendium_unavailable)?;

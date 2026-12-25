@@ -178,9 +178,13 @@ async fn send(
 
 /// A 2014 game with the compendium above and one registered player.
 async fn table() -> Res<Table> {
+    table_with(&data()).await
+}
+
+async fn table_with(files: &Files) -> Res<Table> {
     let dir = tempfile::tempdir()?;
     let (app, db, gm) = common::app_with_admin(dir.path()).await?;
-    let catalog = fivetools::load(&data())?;
+    let catalog = fivetools::load(files)?;
     store::store(&db, &catalog, &[], |_| {}).await?;
     let (_, game) = send(
         &app,
@@ -583,5 +587,87 @@ async fn item_links_reach_groups_and_generic_items() -> Res<()> {
         .read(&table.player, "spell", "holy symbol|phb")
         .await?;
     assert_eq!(status, StatusCode::NOT_FOUND);
+    Ok(())
+}
+
+#[tokio::test]
+async fn classes_and_subclasses_are_listed_book_by_book() -> Res<()> {
+    let class =
+        |name: &str, source: &str| json!({"name": name, "source": source, "classFeatures": []});
+    let subclass = |name: &str, source: &str| {
+        json!({"name": name, "shortName": name, "source": source, "className": "Fighter",
+               "classSource": "PHB", "subclassFeatures": []})
+    };
+    let fighter = json!({
+        "class": [class("Fighter", "PHB"), class("Bard", "WoW"), class("Alchemist", "XGE"),
+                  class("Fighter", "XPHB"), class("Barbarian", "PHB")],
+        "subclass": [subclass("Arcane Archer", "XGE"), subclass("Champion", "PHB"),
+                     subclass("Azeroth Guard", "WoW"), subclass("Samurai", "XGE"),
+                     subclass("Battle Master", "PHB"), subclass("Banneret", "XPHB")],
+    })
+    .to_string();
+    let mut files = data();
+    files.0.insert("class/class-fighter.json", fighter.leak());
+    files
+        .0
+        .insert("class/index.json", r#"{"fighter": "class-fighter.json"}"#);
+    let t = table_with(&files).await?;
+    t.set(json!({"compendium_show_universes_beyond": true}))
+        .await?;
+    let subclasses = async || -> Res<Vec<String>> {
+        let (status, entry) = t.read(&t.player, "class", "fighter|phb").await?;
+        assert_eq!(status, StatusCode::OK, "{entry}");
+        Ok(entry["subclasses"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|e| e["name"].as_str().map(str::to_owned))
+            .collect())
+    };
+
+    assert_eq!(
+        t.listed(&t.player, "&kinds=class&by_book=true").await?,
+        ["Barbarian|PHB", "Fighter|PHB", "Alchemist|XGE", "Bard|WoW"],
+        "oldest book first"
+    );
+    assert_eq!(
+        t.listed(&t.player, "&kinds=class").await?,
+        ["Alchemist|XGE", "Barbarian|PHB", "Bard|WoW", "Fighter|PHB"],
+        "by name unless asked"
+    );
+    assert_eq!(
+        subclasses().await?,
+        [
+            "Battle Master",
+            "Champion",
+            "Arcane Archer",
+            "Samurai",
+            "Azeroth Guard"
+        ]
+    );
+
+    t.set(json!({"compendium_all_editions": true})).await?;
+    assert_eq!(
+        t.listed(&t.player, "&kinds=class&by_book=true").await?,
+        [
+            "Fighter|XPHB",
+            "Alchemist|XGE",
+            "Barbarian|PHB",
+            "Fighter|PHB",
+            "Bard|WoW"
+        ],
+        "newest book first, the other franchise still last"
+    );
+    assert_eq!(
+        subclasses().await?,
+        [
+            "Banneret",
+            "Arcane Archer",
+            "Samurai",
+            "Battle Master",
+            "Champion",
+            "Azeroth Guard"
+        ]
+    );
     Ok(())
 }

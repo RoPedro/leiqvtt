@@ -2,12 +2,14 @@
 import type { CompendiumEntrySummary } from "./CompendiumEntrySummary";
 
 /**
- * `GET /api/v1/campaigns/{id}/compendium?q=&kinds=&all_editions=&offset=&limit=`: the
+ * `GET /api/v1/campaigns/{id}/compendium?q=&kinds=&all_editions=&by_book=&offset=&limit=`: the
  * compendium as this game shows it to the caller (docs/TODO.md §1, "Compendium
  * visibility"). `q` searches names and text; without it, entries are listed by name.
  * `kinds` is a comma-separated list of kind codes (`spell,feat`). `all_editions=true`
- * is the caller's own "show all editions" choice. Content the game hides isn't listed,
- * and reading it answers `compendium_entry_not_found` (404).
+ * is the caller's own "show all editions" choice. `by_book=true` lists book by book, then
+ * by name: by release date, oldest first in a 2014 game and newest first when 2024 content
+ * shows (the 2024 Player's Handbook before all), with other franchises last; a search by
+ * `q` ignores it. Content the game hides isn't listed, and reading it answers `compendium_entry_not_found` (404).
  */
 export type CompendiumSearch = { entries: Array<CompendiumEntrySummary>, 
 /**

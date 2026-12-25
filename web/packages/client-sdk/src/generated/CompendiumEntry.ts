@@ -25,6 +25,6 @@ included?: Array<CompendiumEntry>,
  */
 class_levels?: Array<ClassLevel>, 
 /**
- * For a class: its subclasses this viewer may see, by name.
+ * For a class: its subclasses this viewer may see, book by book (as `by_book`).
  */
 subclasses?: Array<CompendiumEntrySummary>, };

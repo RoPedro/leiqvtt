@@ -184,6 +184,8 @@ export interface CompendiumQuery {
   kinds?: string[];
   /** The viewer's own "show all editions" choice. */
   allEditions?: boolean;
+  /** Lists book by book, then by name, instead of just by name. */
+  byBook?: boolean;
   offset?: number;
   limit?: number;
 }
@@ -583,6 +585,7 @@ export class ApiClient {
     if (query.q) params.set("q", query.q);
     if (query.kinds?.length) params.set("kinds", query.kinds.join(","));
     if (query.allEditions) params.set("all_editions", "true");
+    if (query.byBook) params.set("by_book", "true");
     if (query.offset) params.set("offset", String(query.offset));
     if (query.limit) params.set("limit", String(query.limit));
     const suffix = params.size > 0 ? `?${params}` : "";
