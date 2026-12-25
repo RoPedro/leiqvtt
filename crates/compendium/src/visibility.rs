@@ -17,6 +17,14 @@ const LEGACY_2014: &[&str] = &["PHB", "DMG", "MM", "Screen", "EEPC", "VGM", "MTF
 /// Content from other franchises, published for 5e.
 const UNIVERSES_BEYOND: &[&str] = &["WoW", "ICC", "XScreenWoW"];
 
+/// The book that comes before all others when 2024 content shows, whatever its date.
+const FIRST_2024: &str = "XPHB";
+
+/// The books that lead when release dates can't tell, for a 2014 game and for one that
+/// shows 2024 content.
+const LEADING_2014: &[&str] = &["PHB", "XGE", "TCE"];
+const LEADING_2024: &[&str] = &["XPHB", "TCE", "XGE"];
+
 /// What kind of publication a source is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SourceCategory {
@@ -109,6 +117,48 @@ impl Filter {
         }
     }
 
+    /// The order in which choices (classes, races, …) show their books, given each
+    /// source's id and release date. By release date: oldest first in a 2014 game, newest
+    /// first when 2024 content shows, after the 2024 Player's Handbook. Undated books come after the dated ones, the best
+    /// known first; then playtest material; other franchises are always last.
+    pub fn book_order(&self, mut sources: Vec<(String, Option<String>)>) -> Vec<String> {
+        let newest_first = self.edition != Some(Edition::Dnd2014);
+        let leading = if newest_first {
+            LEADING_2024
+        } else {
+            LEADING_2014
+        };
+        let place = |id: &str| {
+            let category = match source_category(id) {
+                SourceCategory::Standard => 0,
+                SourceCategory::Playtest => 1,
+                SourceCategory::UniversesBeyond => 2,
+            };
+            let lead = leading
+                .iter()
+                .position(|s| s.eq_ignore_ascii_case(id))
+                .unwrap_or(leading.len());
+            let pinned = newest_first && id.eq_ignore_ascii_case(FIRST_2024);
+            ((category, !pinned), lead, id.to_lowercase())
+        };
+        sources.sort_by(|(a, a_date), (b, b_date)| {
+            let (a_category, a_lead, a_id) = place(a);
+            let (b_category, b_lead, b_id) = place(b);
+            let dated = |date: &Option<String>| date.clone().filter(|d| !d.is_empty());
+            let by_date = match (dated(a_date), dated(b_date)) {
+                (Some(a), Some(b)) if newest_first => b.cmp(&a),
+                (Some(a), Some(b)) => a.cmp(&b),
+                (a, b) => a.is_none().cmp(&b.is_none()),
+            };
+            a_category
+                .cmp(&b_category)
+                .then(by_date)
+                .then(a_lead.cmp(&b_lead))
+                .then(a_id.cmp(&b_id))
+        });
+        sources.into_iter().map(|(id, _)| id).collect()
+    }
+
     /// The full rule for one entry.
     pub fn shows(&self, source_id: &str, published: Option<&str>, data: &Value) -> bool {
         if !self.shows_source_category(source_id) {
@@ -182,6 +232,67 @@ mod tests {
         assert!(PLAIN_2014.shows("XGE", None, &classic));
         assert!(!PLAIN_2014.shows("XGE", None, &one));
         assert!(PLAIN_2014.shows("XPHB", Some("2024-09-17"), &classic));
+    }
+
+    fn ordered(filter: Filter, sources: &[(&str, Option<&str>)]) -> Vec<String> {
+        filter.book_order(
+            sources
+                .iter()
+                .map(|(id, date)| ((*id).to_owned(), date.map(str::to_owned)))
+                .collect(),
+        )
+    }
+
+    #[test]
+    fn books_go_by_release_date_and_other_franchises_last() {
+        let sources = [
+            ("WoW", Some("2013-01-01")),
+            ("UATest", None),
+            ("EEPC", None),
+            ("TCE", Some("2020-11-17")),
+            ("XPHB", Some("2024-09-17")),
+            ("PHB", Some("2014-08-19")),
+            ("EFA", Some("2025-12-09")),
+            ("XGE", Some("2017-11-21")),
+        ];
+        assert_eq!(
+            ordered(PLAIN_2014, &sources),
+            ["PHB", "XGE", "TCE", "XPHB", "EFA", "EEPC", "UATest", "WoW"]
+        );
+        for edition in [Some(Edition::Dnd2024), None] {
+            let filter = Filter {
+                edition,
+                ..PLAIN_2014
+            };
+            assert_eq!(
+                ordered(filter, &sources),
+                ["XPHB", "EFA", "TCE", "XGE", "PHB", "EEPC", "UATest", "WoW"]
+            );
+        }
+    }
+
+    #[test]
+    fn without_release_dates_the_best_known_books_lead() {
+        let sources = [
+            ("AAG", None),
+            ("WoW", None),
+            ("TCE", Some("")),
+            ("XGE", None),
+            ("XPHB", None),
+            ("PHB", None),
+        ];
+        assert_eq!(
+            ordered(PLAIN_2014, &sources),
+            ["PHB", "XGE", "TCE", "AAG", "XPHB", "WoW"]
+        );
+        let all = Filter {
+            edition: None,
+            ..PLAIN_2014
+        };
+        assert_eq!(
+            ordered(all, &sources),
+            ["XPHB", "TCE", "XGE", "AAG", "PHB", "WoW"]
+        );
     }
 
     #[test]

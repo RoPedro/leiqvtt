@@ -500,6 +500,13 @@ Steps 1 to 3 of §6.7 and the layout of §6.5 are in the app:
 The header has a race and, when the race has any, a subrace. Both list only what the
 game's compendium shows that user, each with its source: "Elf (PHB)".
 
+**Order of the choices** (class, subclass, race and subrace; `Filter::book_order` in
+`crates/compendium/src/visibility.rs`): book by book, then alphabetically. Books go by
+release date, oldest first in a 2014 game and newest first when 2024 content shows (a 2024
+game, or "show all editions"), except that the XPHB then comes before every other book.
+Undated books follow, led by PHB, XGE, TCE (or XPHB, TCE, XGE), then playtest material.
+Other franchises (World of Warcraft) are always last.
+
 **Where the proficiencies come from [data].** Not from the prose, and not from hundreds of
 hand-written rules: 5etools already stores them as fields
 (`"skillProficiencies": [{"perception": true}]`), including what the player chooses.

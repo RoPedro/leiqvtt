@@ -1228,15 +1228,15 @@ async fn races_offered_follow_the_games_compendium() -> TestResult {
     assert_eq!(
         offered(&t, "").await?,
         [
-            "Leafling (PHB): Pale (EGW), Tall (PHB)",
+            "Leafling (PHB): Tall (PHB), Pale (EGW)",
             "Plainfolk (PHB): Odd (PHB)"
         ]
     );
     assert_eq!(
         offered(&t, "?all_editions=true").await?,
         [
-            "Leafling (PHB): Pale (EGW), Tall (PHB)",
             "Leafling (XPHB): Night Lineage (XPHB)",
+            "Leafling (PHB): Pale (EGW), Tall (PHB)",
             "Plainfolk (PHB): Odd (PHB)",
         ]
     );

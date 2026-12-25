@@ -67,6 +67,7 @@ export function ClassPicker(props: { features: FeatureStore; canEdit: boolean; l
         .compendiumSearch(gameId, {
           kinds: ["class"],
           allEditions: query.all,
+          byBook: true,
           limit: CLASSES_MAX,
         })
         .then((page) => setClasses(page.entries))

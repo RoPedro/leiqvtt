@@ -5,7 +5,7 @@
 //! other-franchise content, and whether players may see monsters. Hidden entries are
 //! neither listed nor readable.
 
-use std::collections::{HashSet, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 
 use leiqvtt_compendium::references::{self, Reference};
 use leiqvtt_compendium::visibility::{Edition, Filter, SourceCategory, source_category};
@@ -46,6 +46,8 @@ struct Rules {
     hidden_kinds: String,
     /// Optional sources the GM switched on, shown in every edition, as JSON.
     any_edition_sources: String,
+    /// Every source, in the order choices show their books ([`Filter::book_order`]).
+    book_order: Vec<String>,
 }
 
 impl Rules {
@@ -59,6 +61,7 @@ impl Rules {
             other_edition_sources: "[]".into(),
             hidden_kinds: "[]".into(),
             any_edition_sources: "[]".into(),
+            book_order: Vec::new(),
         }
     }
 }
@@ -87,9 +90,11 @@ async fn rules(
     let mut hidden = Vec::new();
     let mut other_edition = Vec::new();
     let mut any_edition = Vec::new();
+    let mut books = Vec::new();
     for row in &sources {
         let id: String = row.try_get("id")?;
         let published: Option<String> = row.try_get("published")?;
+        books.push((id.clone(), published.clone()));
         if !filter.shows_source_category(&id) {
             hidden.push(id);
         } else if source_category(&id) != SourceCategory::Standard {
@@ -112,6 +117,7 @@ async fn rules(
         other_edition_sources: Value::from(other_edition).to_string(),
         hidden_kinds: Value::from(hidden_kinds).to_string(),
         any_edition_sources: Value::from(any_edition).to_string(),
+        book_order: filter.book_order(books),
     })
 }
 
@@ -157,6 +163,30 @@ const LIST_SQL: &str = concat!(
      ORDER BY e.name COLLATE NOCASE, e.source_id LIMIT ?7 OFFSET ?8"
 );
 
+/// Sorts entries book by book, then by name. The parameter is the books' order, a JSON
+/// array of source ids.
+macro_rules! by_book {
+    ($order:literal) => {
+        concat!(
+            " ORDER BY (SELECT b.key FROM json_each(",
+            $order,
+            ") b WHERE b.value = e.source_id COLLATE NOCASE),
+              e.name COLLATE NOCASE, e.key"
+        )
+    };
+}
+
+/// As [`LIST_SQL`], but book by book: ?9 the books' order.
+const LIST_BY_BOOK_SQL: &str = concat!(
+    "SELECT e.kind, e.key, e.name, e.source_id, ",
+    level_column!(),
+    " FROM compendium_entry e WHERE ",
+    visible!(),
+    " AND (?6 = '[]' OR e.kind IN (SELECT value FROM json_each(?6)))",
+    by_book!("?9"),
+    " LIMIT ?7 OFFSET ?8"
+);
+
 /// As [`LIST_SQL`], plus ?9 the full-text query and ?10 the text as typed: exact name
 /// matches come first, then names starting with it, then by relevance.
 const SEARCH_SQL: &str = concat!(
@@ -183,7 +213,8 @@ const READ_SQL: &str = concat!(
     visible!()
 );
 
-/// A class's subclasses (matched on the class's name and source), by name.
+/// A class's subclasses (matched on the class's name and source: ?6 and ?7), book by
+/// book: ?8 the books' order.
 const SUBCLASSES_SQL: &str = concat!(
     "SELECT e.kind, e.key, e.name, e.source_id, ",
     level_column!(),
@@ -193,7 +224,7 @@ const SUBCLASSES_SQL: &str = concat!(
      WHERE e.kind = 'subclass' AND lower(r.class_name) = lower(?6)
        AND lower(r.class_source) = lower(?7) AND ",
     visible!(),
-    " ORDER BY e.name COLLATE NOCASE, e.source_id"
+    by_book!("?8")
 );
 
 /// The races, with only what links a subrace to its race.
@@ -222,20 +253,41 @@ pub struct Page {
     pub more: bool,
 }
 
-/// Searches (`text`) or lists by name, `kinds` empty meaning all kinds.
+/// What to search or list.
+pub struct Search<'a> {
+    /// Searches this text; `None` lists.
+    pub text: Option<&'a str>,
+    /// Empty for all kinds.
+    pub kinds: &'a [String],
+    /// Lists book by book instead of by name. A text search stays by relevance.
+    pub by_book: bool,
+    pub offset: u32,
+    pub limit: u32,
+}
+
+/// One page of the entries this viewer may see.
 pub async fn search(
     pool: &SqlitePool,
     campaign: &Campaign,
     viewer: Viewer,
-    text: Option<&str>,
-    kinds: &[String],
-    offset: u32,
-    limit: u32,
+    search: Search<'_>,
 ) -> Result<Page, sqlx::Error> {
+    let Search {
+        text,
+        kinds,
+        by_book,
+        offset,
+        limit,
+    } = search;
     let rules = rules(pool, campaign, viewer).await?;
     let kinds_json = Value::from(kinds.to_vec()).to_string();
     let fts = text.and_then(fts_query);
-    let mut query = sqlx::query(if fts.is_some() { SEARCH_SQL } else { LIST_SQL })
+    let sql = match (&fts, by_book) {
+        (Some(_), _) => SEARCH_SQL,
+        (None, true) => LIST_BY_BOOK_SQL,
+        (None, false) => LIST_SQL,
+    };
+    let mut query = sqlx::query(sql)
         .bind(&rules.hidden_sources)
         .bind(rules.edition)
         .bind(&rules.other_edition_sources)
@@ -246,6 +298,8 @@ pub async fn search(
         .bind(i64::from(offset));
     if let Some(fts) = fts {
         query = query.bind(fts).bind(text.unwrap_or("").to_owned());
+    } else if by_book {
+        query = query.bind(Value::from(rules.book_order).to_string());
     }
     let rows = query.fetch_all(pool).await?;
     let more = rows.len() > limit as usize;
@@ -265,7 +319,7 @@ pub async fn search(
     Ok(Page { entries, more })
 }
 
-/// The races this viewer may see, each with the subraces they may see.
+/// The races this viewer may see, each with the subraces they may see, book by book.
 pub async fn races(
     pool: &SqlitePool,
     campaign: &Campaign,
@@ -291,7 +345,18 @@ pub async fn races(
             ))
         })
         .collect::<Result<_, sqlx::Error>>()?;
-    Ok(leiqvtt_dnd5e::races::group(entries))
+    let places: HashMap<String, usize> = rules
+        .book_order
+        .iter()
+        .enumerate()
+        .map(|(place, id)| (id.to_lowercase(), place))
+        .collect();
+    Ok(leiqvtt_dnd5e::races::group(entries, |source| {
+        places
+            .get(&source.to_lowercase())
+            .copied()
+            .unwrap_or(usize::MAX)
+    }))
 }
 
 async fn read_one(
@@ -461,6 +526,7 @@ pub async fn read(
             .bind(&rules.any_edition_sources)
             .bind(&entry.name)
             .bind(&entry.source)
+            .bind(Value::from(rules.book_order).to_string())
             .fetch_all(pool)
             .await?;
         let subclasses = rows
