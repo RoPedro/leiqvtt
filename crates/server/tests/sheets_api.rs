@@ -1135,3 +1135,383 @@ async fn a_shared_feature_is_readable_but_stays_hidden_elsewhere() -> TestResult
     assert_eq!(status, StatusCode::FORBIDDEN);
     Ok(())
 }
+
+/// Races of both editions, playtest, and one from a book that isn't tied to an edition
+/// whose parent is. Subraces and a variant, as the 5etools file writes them.
+async fn store_test_races(db: &sqlx::SqlitePool) -> TestResult {
+    let files = Files(std::collections::HashMap::from([
+        (
+            "books.json",
+            r#"{"book": [{"id": "PHB", "source": "PHB", "name": "Player's Handbook (2014)",
+                "group": "core", "published": "2014-08-19"},
+                {"id": "XPHB", "source": "XPHB", "name": "Player's Handbook (2024)",
+                "group": "core", "published": "2024-09-17"},
+                {"id": "EGW", "source": "EGW", "name": "Wildemount", "group": "setting",
+                "published": "2020-03-17"},
+                {"id": "UATest", "source": "UATest", "name": "Unearthed Arcana: Test",
+                "group": "other"}]}"#,
+        ),
+        (
+            "races.json",
+            r#"{"race": [
+              {"name": "Leafling", "source": "PHB", "size": ["M"], "speed": 30,
+               "skillProficiencies": [{"perception": true}],
+               "languageProficiencies": [{"common": true, "elvish": true}],
+               "entries": ["Leaflings are keen.",
+                {"type": "entries", "name": "Age", "entries": ["Old."]},
+                {"type": "entries", "name": "Leaf Step",
+                 "entries": ["As a bonus action, you can step."]},
+                {"type": "entries", "name": "Bloom",
+                 "entries": ["When you reach 5th level, you can bloom."]}]},
+              {"name": "Plainfolk", "source": "PHB", "size": ["M"], "speed": 30,
+               "entries": ["Folk."]},
+              {"name": "Leafling", "source": "XPHB", "edition": "one", "size": ["M"], "speed": 30,
+               "entries": ["New leaflings."],
+               "_versions": [{"name": "Leafling; Night Lineage", "source": "XPHB"}]},
+              {"name": "Testling", "source": "UATest", "size": ["S"], "speed": 30,
+               "entries": ["Playtest."]}],
+             "subrace": [
+              {"name": "Tall", "source": "PHB", "raceName": "Leafling", "raceSource": "PHB",
+               "weaponProficiencies": [{"longsword|phb": true}],
+               "armorProficiencies": [{"light": true}],
+               "entries": ["Tall ones.",
+                {"type": "entries", "name": "Reach", "entries": ["You are tall."]}]},
+              {"name": "Pale", "source": "EGW", "raceName": "Leafling", "raceSource": "PHB",
+               "entries": ["Pale ones."]},
+              {"source": "PHB", "raceName": "Plainfolk", "raceSource": "PHB",
+               "skillProficiencies": [{"any": 2}],
+               "toolProficiencies": [{"choose": {"from": ["smith's tools", "mason's tools"]}}]},
+              {"name": "Odd", "source": "PHB", "raceName": "Plainfolk", "raceSource": "PHB",
+               "toolProficiencies": [{"choose": {"from": ["smith's tools", "mason's tools"]}}],
+               "entries": ["Odd ones."]}]}"#,
+        ),
+    ]));
+    let catalog = leiqvtt_compendium::fivetools::load(&files)?;
+    leiqvtt_server::compendium::store::store(db, &catalog, &[], |_| {}).await?;
+    Ok(())
+}
+
+/// "Race (SOURCE): subrace (SOURCE), …" for each race offered.
+async fn offered(t: &Table, query: &str) -> Res<Vec<String>> {
+    let path = format!("/api/v1/campaigns/{}/compendium/races{query}", t.game);
+    let (status, list) = send(&t.app, Method::GET, &path, &t.ana, None).await?;
+    assert_eq!(status, StatusCode::OK, "{list}");
+    let label = |e: &Value| {
+        format!(
+            "{} ({})",
+            e["name"].as_str().unwrap_or("?"),
+            e["source"].as_str().unwrap_or("?")
+        )
+    };
+    Ok(list["races"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|race| {
+            let subraces: Vec<String> = race["subraces"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .map(label)
+                .collect();
+            format!("{}: {}", label(race), subraces.join(", "))
+        })
+        .collect())
+}
+
+#[tokio::test]
+async fn races_offered_follow_the_games_compendium() -> TestResult {
+    let t = table().await?;
+    store_test_races(&t.db).await?;
+    let game = format!("/api/v1/campaigns/{}", t.game);
+
+    assert_eq!(
+        offered(&t, "").await?,
+        [
+            "Leafling (PHB): Pale (EGW), Tall (PHB)",
+            "Plainfolk (PHB): Odd (PHB)"
+        ]
+    );
+    assert_eq!(
+        offered(&t, "?all_editions=true").await?,
+        [
+            "Leafling (PHB): Pale (EGW), Tall (PHB)",
+            "Leafling (XPHB): Night Lineage (XPHB)",
+            "Plainfolk (PHB): Odd (PHB)",
+        ]
+    );
+
+    // Playtest is hidden until the GM shows it, and can't be chosen by its key either.
+    let race = format!("{}/race", t.ana_sheet);
+    let testling = json!({"race_key": "testling|uatest"});
+    let (status, refused) =
+        send(&t.app, Method::PUT, &race, &t.ana, Some(testling.clone())).await?;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    assert_eq!(code(&refused), "compendium_entry_not_found");
+    let switch = |on: bool| Some(json!({"compendium_show_playtest": on}));
+    send(&t.app, Method::PATCH, &game, &t.gm, switch(true)).await?;
+    assert!(
+        offered(&t, "")
+            .await?
+            .contains(&"Testling (UATest): ".to_owned())
+    );
+    let (status, _) = send(&t.app, Method::PUT, &race, &t.ana, Some(testling.clone())).await?;
+    assert_eq!(status, StatusCode::OK);
+    // Hidden again, the race already on the sheet stays valid.
+    send(&t.app, Method::PATCH, &game, &t.gm, switch(false)).await?;
+    let (status, _) = send(&t.app, Method::PUT, &race, &t.ana, Some(testling)).await?;
+    assert_eq!(status, StatusCode::OK);
+
+    // A 2024 game hides the 2014 race; its subrace from another book stands alone.
+    send(
+        &t.app,
+        Method::PATCH,
+        &game,
+        &t.gm,
+        Some(json!({"rules_edition": "2024"})),
+    )
+    .await?;
+    assert_eq!(
+        offered(&t, "").await?,
+        [
+            "Leafling (XPHB): Night Lineage (XPHB)",
+            "Leafling (Pale) (EGW): "
+        ]
+    );
+    Ok(())
+}
+
+/// `kind:value` of each proficiency listed.
+fn proficiencies(list: &Value) -> Vec<String> {
+    list["proficiencies"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|p| {
+            format!(
+                "{}:{}",
+                p["kind"].as_str().unwrap_or("?"),
+                p["value"].as_str().unwrap_or("?")
+            )
+        })
+        .collect()
+}
+
+#[tokio::test]
+async fn a_race_gives_its_proficiencies_and_takes_them_back() -> TestResult {
+    let t = table().await?;
+    store_test_races(&t.db).await?;
+    let race = format!("{}/race", t.ana_sheet);
+    let set = async |body: Value| send(&t.app, Method::PUT, &race, &t.ana, Some(body)).await;
+    let skill_of = async |code: &str| -> Res<Value> {
+        let (_, sheet) = send(&t.app, Method::GET, &t.ana_sheet, &t.ana, None).await?;
+        Ok(skill(&sheet, code)["proficiency"].clone())
+    };
+
+    let (status, list) = set(json!({"race_key": "leafling|phb"})).await?;
+    assert_eq!(status, StatusCode::OK, "{list}");
+    assert_eq!(list["race"]["name"], "Leafling");
+    assert_eq!(list["race"]["about"]["key"], "leafling|phb");
+    assert_eq!(proficiencies(&list), ["language:common", "language:elvish"]);
+    assert_eq!(skill_of("perception").await?, "proficient");
+
+    // The subrace adds to its race.
+    let tall = json!({"race_key": "leafling|phb", "subrace_key": "leafling (tall)|phb"});
+    let (_, list) = set(tall).await?;
+    assert_eq!(list["subrace"]["name"], "Tall");
+    assert_eq!(
+        list["race"]["about"],
+        Value::Null,
+        "the subrace's covers it"
+    );
+    assert_eq!(
+        proficiencies(&list),
+        [
+            "armor:light",
+            "weapon:longsword",
+            "language:common",
+            "language:elvish"
+        ]
+    );
+    assert_eq!(list["proficiencies"][0]["origin"], "Leafling");
+    assert_eq!(skill_of("perception").await?, "proficient");
+    let text = format!(
+        "{}/features/text?kind=race&key=leafling%20(tall)%7Cphb",
+        t.ana_sheet
+    );
+    let (status, about) = send(&t.app, Method::GET, &text, &t.ana, None).await?;
+    assert_eq!(status, StatusCode::OK, "{about}");
+    let whole = about["parts"][0]["data"]["entries"].to_string();
+    assert!(
+        whole.contains("Leaflings are keen.") && whole.contains("Tall ones."),
+        "{whole}"
+    );
+
+    // Another race: the plain version gives two skills and a tool to pick.
+    let (_, list) = set(json!({"race_key": "plainfolk|phb"})).await?;
+    assert_eq!(skill_of("perception").await?, "none");
+    assert_eq!(list["race_choices"][0]["count"], 2);
+    assert_eq!(list["race_choices"][1]["picked"], json!([]));
+    let arcana = json!({"kind": "skill", "value": "arcana"});
+    let smith = json!({"kind": "tool", "value": "smith's tools"});
+    let (_, list) = set(json!({"race_key": "plainfolk|phb", "picks": [arcana, smith]})).await?;
+    assert_eq!(list["race_choices"][0]["picked"], json!([arcana]));
+    assert_eq!(proficiencies(&list), ["tool:smith's tools"]);
+    assert_eq!(skill_of("arcana").await?, "proficient");
+
+    // Changing only the subrace keeps the picks it also offers.
+    let odd = json!({"race_key": "plainfolk|phb", "subrace_key": "plainfolk (odd)|phb"});
+    let (_, list) = set(odd).await?;
+    assert_eq!(list["race_choices"][0]["picked"], json!([smith]));
+    assert_eq!(skill_of("arcana").await?, "none");
+
+    for (body, expected) in [
+        (
+            json!({"race_key": "nobody|phb"}),
+            "compendium_entry_not_found",
+        ),
+        (
+            json!({"race_key": "plainfolk|phb", "subrace_key": "leafling (tall)|phb"}),
+            "sheet_race_invalid",
+        ),
+        (
+            json!({"race_key": "leafling|phb", "picks": [arcana]}),
+            "sheet_race_invalid",
+        ),
+        (
+            json!({"subrace_key": "leafling (tall)|phb"}),
+            "sheet_race_invalid",
+        ),
+    ] {
+        let (_, refused) = set(body).await?;
+        assert_eq!(code(&refused), expected);
+    }
+    let (status, _) = send(&t.app, Method::PUT, &race, &t.bia, Some(json!({}))).await?;
+    assert_ne!(status, StatusCode::OK, "Bia can't change Ana's sheet");
+
+    let (_, list) = set(json!({})).await?;
+    assert_eq!(
+        (&list["race"], proficiencies(&list).len()),
+        (&Value::Null, 0)
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_races_traits_are_features_at_their_level() -> TestResult {
+    let t = table().await?;
+    store_test_races(&t.db).await?;
+    let race = format!("{}/race", t.ana_sheet);
+    let features = format!("{}/features", t.ana_sheet);
+    let set = async |body: Value| send(&t.app, Method::PUT, &race, &t.ana, Some(body)).await;
+    let change =
+        async |body: Value| send(&t.app, Method::PATCH, &features, &t.ana, Some(body)).await;
+
+    let tall = json!({"race_key": "leafling|phb", "subrace_key": "leafling (tall)|phb"});
+    let (_, list) = set(tall).await?;
+    assert_eq!(
+        lines(&list),
+        [
+            json!(["Leaf Step", 1, "bonus", "shown"]),
+            json!(["Reach", 1, null, "shown"]),
+        ]
+    );
+    assert_eq!(list["features"][0]["kind"], "race_trait");
+    assert_eq!(list["features"][0]["origin"], "Leafling");
+    assert_eq!(list["features"][1]["origin"], "Leafling (Tall)");
+
+    // The next one comes with its level.
+    let level = json!({"level": 5});
+    send(&t.app, Method::PATCH, &t.ana_sheet, &t.ana, Some(level)).await?;
+    let (_, list) = send(&t.app, Method::GET, &features, &t.ana, None).await?;
+    assert_eq!(lines(&list)[2], json!(["Bloom", 5, null, "shown"]));
+
+    // Reading and sharing give only the trait's text.
+    let step = json!({"kind": "race_trait", "key": "leafling (tall)|phb|leaf step"});
+    let share = format!("{features}/share");
+    let (status, shared) = send(&t.app, Method::POST, &share, &t.ana, Some(step.clone())).await?;
+    assert_eq!(status, StatusCode::OK, "{shared}");
+    assert_eq!(shared["parts"][0]["name"], "Leaf Step");
+    assert_eq!(
+        shared["parts"][0]["data"],
+        json!({"entries": ["As a bonus action, you can step."]})
+    );
+    let text = format!("{features}/text?kind=race_trait&key=leafling%20(tall)%7Cphb%7Creach");
+    let (status, reach) = send(&t.app, Method::GET, &text, &t.bia, None).await?;
+    assert_eq!(status, StatusCode::OK, "{reach}");
+    assert_eq!(
+        reach["parts"][0]["data"]["entries"],
+        json!(["You are tall."])
+    );
+
+    // Hidden and relabelled like any feature, but none can be added.
+    let mut hide = step.clone();
+    hide["shown"] = json!(false);
+    hide["action"] = json!("reaction");
+    let (_, list) = change(hide).await?;
+    assert_eq!(
+        lines(&list)[0],
+        json!(["Leaf Step", 1, "reaction", "hidden"])
+    );
+    let foreign = json!({"kind": "race_trait", "key": "plainfolk|phb|luck", "shown": true});
+    let (_, refused) = change(foreign).await?;
+    assert_eq!(code(&refused), "sheet_feature_not_found");
+
+    // Those changes end with the race.
+    set(json!({"race_key": "plainfolk|phb"})).await?;
+    let (_, list) =
+        set(json!({"race_key": "leafling|phb", "subrace_key": "leafling (tall)|phb"})).await?;
+    assert_eq!(lines(&list)[0], json!(["Leaf Step", 1, "bonus", "shown"]));
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_class_lists_its_armor_and_weapons_after_the_races() -> TestResult {
+    let t = table().await?;
+    let files = Files(std::collections::HashMap::from([
+        (
+            "books.json",
+            r#"{"book": [{"id": "PHB", "source": "PHB", "name": "PHB", "group": "core",
+                "published": "2014-08-19"}]}"#,
+        ),
+        (
+            "races.json",
+            r#"{"race": [{"name": "Leafling", "source": "PHB", "size": ["M"], "speed": 30,
+                "weaponProficiencies": [{"longsword|phb": true}], "entries": ["Keen."]}]}"#,
+        ),
+        ("class/index.json", r#"{"tester": "class-tester.json"}"#),
+        (
+            "class/class-tester.json",
+            r#"{"class": [{"name": "Tester", "source": "PHB", "hd": {"number": 1, "faces": 12},
+                "proficiency": ["str"], "classFeatures": [], "startingProficiencies": {
+                "armor": ["light", "shield"],
+                "weapons": ["simple", "{@item longsword|phb|longswords}"]}}]}"#,
+        ),
+    ]));
+    let catalog = leiqvtt_compendium::fivetools::load(&files)?;
+    leiqvtt_server::compendium::store::store(&t.db, &catalog, &[], |_| {}).await?;
+
+    for (path, body) in [
+        ("race", json!({"race_key": "leafling|phb"})),
+        ("class", json!({"class_key": "tester|phb"})),
+    ] {
+        let path = format!("{}/{path}", t.ana_sheet);
+        let (status, answer) = send(&t.app, Method::PUT, &path, &t.ana, Some(body)).await?;
+        assert_eq!(status, StatusCode::OK, "{answer}");
+    }
+    let features = format!("{}/features", t.ana_sheet);
+    let (_, list) = send(&t.app, Method::GET, &features, &t.ana, None).await?;
+    assert_eq!(
+        proficiencies(&list),
+        [
+            "weapon:longsword",
+            "armor:light",
+            "armor:shield",
+            "weapon:simple"
+        ],
+        "the longsword both give is listed once"
+    );
+    assert_eq!(list["proficiencies"][0]["origin"], "Leafling");
+    assert_eq!(list["proficiencies"][1]["origin"], "Tester");
+    Ok(())
+}

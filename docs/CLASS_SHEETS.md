@@ -495,6 +495,79 @@ Steps 1 to 3 of §6.7 and the layout of §6.5 are in the app:
 - **Not built:** the GM's confirmation before sharing something hidden from players, a
   "show upcoming" switch, and everything from step 4 on.
 
+### 6.9 Race and proficiencies (built 2026-12-23)
+
+The header has a race and, when the race has any, a subrace. Both list only what the
+game's compendium shows that user, each with its source: "Elf (PHB)".
+
+**Where the proficiencies come from [data].** Not from the prose, and not from hundreds of
+hand-written rules: 5etools already stores them as fields
+(`"skillProficiencies": [{"perception": true}]`), including what the player chooses.
+Compared with the text of all 393 imported race entries, the fields are right except for
+these:
+
+| Race | The text also gives | What we do |
+|---|---|---|
+| Dhampir, Reborn (VRGR) | two skills of choice | hand-written correction |
+| Khoravar (EFA) | one skill or tool of choice | hand-written correction |
+| Astral Elf, Eladrin, Sea Elf, Shadar-kai, Kalashtar (EFA) | proficiencies that change every rest | not on the sheet; the text says it |
+| Githyanki (MPMM) | the same, but its fields list them as permanent, and as a tool where the text allows a weapon or a tool | follows the fields: one skill and one tool of choice |
+| Human (Keldon) (PSD) | Strength saving throws | not on the sheet; tick it by hand |
+
+New exceptions go in `CORRECTIONS` (`crates/dnd5e/src/proficiencies.rs`). The ones that are
+mistakes in 5etools are logged in [FINDINGS.md](FINDINGS.md). Foundry's race
+data isn't needed for this.
+
+**Rules** (`crates/dnd5e/src/races.rs`):
+
+- The importer stores every subrace merged with its race, so the subrace's entry has
+  everything and only one entry's rules apply. Variants ("Elf; Drow Lineage", the 2024
+  lineages) count as subraces.
+- The plain version of a race is the race: "Human", not "Human (Base)".
+- A subrace whose race is hidden stands on its own ("Elf (Pallid) (EGW)" in a 2024 game).
+- Skills are ticked on the sheet and stay editable. The sheet remembers which ones the race
+  ticked and takes back only those: a skill the character already had, or raised to
+  expertise, is left alone.
+- Changing the subrace keeps the picks that still fit; changing the race clears them.
+
+**On the sheet:** "Other proficiencies & languages" sits under the skills, as on the WotC
+sheet: armor, weapons, tools and languages from the race and the class, with the origin on
+hover. The race's choices are fields in the same box, and a link in the header says when
+some are missing. The features column links to the race's full text.
+
+**API** (`crates/protocol/src/sheet_race.rs`): `GET …/compendium/races`, `PUT …/sheet/race`,
+and new fields in `GET …/sheet/features`.
+
+**Not built:** ability score increases (scores are typed in by hand, so adding to them could
+count twice), speed, darkvision and resistances as sheet values, race spells and feats,
+class skill choices, and backgrounds. Weapon proficiency is only
+shown: attacks keep their own "proficient" box.
+
+### 6.10 Class and race tabs (built 2026-12-23)
+
+The features column has a **Class** tab and a **Race** tab, working like Attacks | Spells in
+the actions box. Each has its own "About" button (the subclass's or the race's text) and its
+own hidden features. Feats and anything added by hand are in the Class tab.
+
+Both boxes share `SheetTabs.tsx`: the underline slides between the tabs, and one pane pushes
+the other out at the box's edge, at the speed of the sidebar tabs and the toolbar
+(`--transition-panel`; instant with animations off). Both panes stay mounted, so each keeps
+its scroll position; the closed one is `inert`.
+
+**Race traits** (`crates/dnd5e/src/race_traits.rs`) are the named blocks of the race's entry:
+
+- Left out, because they only describe the race or the sheet shows them elsewhere: Age,
+  Alignment, Appearance, Creature Type, Language(s), Size, Speed.
+- Origin: "Elf" for the race's own traits, "Elf (High)" for the subrace's.
+- Level 1, unless the text opens with the books' phrase for a later one ("When you reach
+  character level 5, …"): then it appears at that level, as class features do. A level
+  further into the text only improves the trait.
+- The action type comes from the same phrases as class features. The few traits where that
+  misleads (the action belongs to one of several options, as in Giant Ancestry) are in
+  `NO_ACTION`.
+- A trait isn't a compendium entry. On the wire it's a feature of kind `race_trait`, with a
+  key made from the race's; hiding or relabelling it ends when the race or subrace changes.
+
 ## 7. Open questions
 
 1. **Personal summaries.** Should each ability also have a short note the player or GM

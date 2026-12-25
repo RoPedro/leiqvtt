@@ -14,11 +14,17 @@ import { EditIcon, StaffIcon, SwordIcon } from "../layout/icons";
 import { formatSigned } from "../layout/RollBreakdown";
 import { m } from "../paraglide/messages.js";
 import { openActionEditor } from "./actionEditors";
+import { SheetPanes, type SheetTabPair, SheetTabs } from "./SheetTabs";
 import { actionTab, type SheetStore, showActionTab } from "./sheetStore";
 import { abilityShort, damageTypeName } from "./sheetText";
 
 const ABILITIES: readonly SheetAbility[] = ["str", "dex", "con", "int", "wis", "cha"];
 const SPELL_LEVEL_MAX = 9;
+
+const TABS: SheetTabPair<SheetActionKind> = [
+  { id: "attack", label: () => m.sheet_actions_attacks(), icon: () => <SwordIcon /> },
+  { id: "spell", label: () => m.sheet_actions_spells(), icon: () => <StaffIcon /> },
+];
 
 /** "+7", "DC 13 DEX", or both for an attack that also forces a save. */
 export function attackText(action: SheetAction): string {
@@ -63,7 +69,8 @@ export function ActionsBox(props: { store: SheetStore; sheet: Sheet }) {
   /** The spell whose slot level is being picked. */
   const [picking, setPicking] = createSignal<string | undefined>();
   const canEdit = () => props.sheet.can_edit;
-  const listed = () => props.sheet.actions.filter((action) => action.definition.kind === tab());
+  const listed = (kind: SheetActionKind) =>
+    props.sheet.actions.filter((action) => action.definition.kind === kind);
 
   const create = (kind: SheetActionKind) => {
     setNewOpen(false);
@@ -91,47 +98,9 @@ export function ActionsBox(props: { store: SheetStore; sheet: Sheet }) {
     void props.store.rollAction(action.id);
   };
 
-  const TabButton = (p: { kind: SheetActionKind }) => (
-    <button
-      type="button"
-      role="tab"
-      class="actions-box__tab"
-      aria-selected={tab() === p.kind ? "true" : "false"}
-      onClick={() => showActionTab(props.sheet.document_id, p.kind)}
-    >
-      {/* The icons sit on the outer sides: <sword> Attacks | Spells <staff>. */}
-      <Show when={p.kind === "attack"} fallback={<span>{m.sheet_actions_spells()}</span>}>
-        <SwordIcon />
-        <span>{m.sheet_actions_attacks()}</span>
-      </Show>
+  const Pane = (p: { kind: SheetActionKind }) => (
+    <>
       <Show when={p.kind === "spell"}>
-        <StaffIcon />
-      </Show>
-    </button>
-  );
-
-  return (
-    <section class={["sheet-panel actions-box", { "actions-box--editing": editing() }]}>
-      <div class="actions-box__tabs" role="tablist">
-        <TabButton kind="attack" />
-        <span class="actions-box__divider" aria-hidden="true">
-          |
-        </span>
-        <TabButton kind="spell" />
-      </div>
-      <label class="actions-box__auto">
-        <input
-          type="checkbox"
-          checked={props.sheet.auto_damage}
-          disabled={!canEdit()}
-          onChange={(event) =>
-            void props.store.update({ auto_damage: event.currentTarget.checked })
-          }
-        />
-        <span>{m.sheet_actions_auto_damage()}</span>
-      </label>
-
-      <Show when={tab() === "spell"}>
         <div class="actions-box__casting">
           <label class="actions-box__casting-ability">
             <span>{m.sheet_spellcasting_ability()}</span>
@@ -173,11 +142,11 @@ export function ActionsBox(props: { store: SheetStore; sheet: Sheet }) {
       </div>
       <ul class="actions-box__list">
         <For
-          each={listed()}
+          each={listed(p.kind)}
           keyed={(action: SheetAction) => action.id}
           fallback={
             <li class="actions-box__empty muted">
-              {tab() === "attack"
+              {p.kind === "attack"
                 ? m.sheet_actions_empty_attacks()
                 : m.sheet_actions_empty_spells()}
             </li>
@@ -239,6 +208,31 @@ export function ActionsBox(props: { store: SheetStore; sheet: Sheet }) {
           )}
         </For>
       </ul>
+    </>
+  );
+
+  return (
+    <section class={["sheet-panel actions-box", { "actions-box--editing": editing() }]}>
+      <SheetTabs
+        tabs={TABS}
+        active={tab()}
+        onSelect={(kind) => showActionTab(props.sheet.document_id, kind)}
+      />
+      <label class="actions-box__auto">
+        <input
+          type="checkbox"
+          checked={props.sheet.auto_damage}
+          disabled={!canEdit()}
+          onChange={(event) =>
+            void props.store.update({ auto_damage: event.currentTarget.checked })
+          }
+        />
+        <span>{m.sheet_actions_auto_damage()}</span>
+      </label>
+
+      <SheetPanes tabs={TABS} active={tab()}>
+        {(kind) => <Pane kind={kind} />}
+      </SheetPanes>
 
       <Show when={canEdit()}>
         <div class="actions-box__footer">

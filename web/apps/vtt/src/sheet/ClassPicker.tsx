@@ -10,21 +10,19 @@ import type { FeatureStore } from "./featureStore";
 
 const CLASSES_MAX = 100;
 
-interface Choice {
+export interface Choice {
   key: string;
   name: string;
   source: string;
 }
 
 /** The choices, plus the current one when the compendium no longer lists it. */
-export function withCurrent(
-  list: CompendiumEntrySummary[],
-  current: SheetClassInfo | undefined,
-): Choice[] {
+export function withCurrent(list: Choice[], current: SheetClassInfo | undefined): Choice[] {
   return current && !list.some((each) => each.key === current.key) ? [current, ...list] : list;
 }
 
-function ChoiceField(props: {
+/** One labelled choice in the sheet's header, each option with its source. */
+export function ChoiceField(props: {
   label: string;
   choices: Choice[];
   current: string | undefined;
@@ -98,7 +96,7 @@ export function ClassPicker(props: { features: FeatureStore; canEdit: boolean; l
   const tooEarly = () => props.level < (list()?.subclass_level ?? 1) && !list()?.subclass;
 
   return (
-    <div class="classic-sheet__classes">
+    <>
       <ChoiceField
         label={m.sheet_class()}
         choices={withCurrent(classes(), list()?.class)}
@@ -118,6 +116,6 @@ export function ClassPicker(props: { features: FeatureStore; canEdit: boolean; l
           onPick={(key) => void props.features.setClass(list()?.class?.key, key)}
         />
       </Show>
-    </div>
+    </>
   );
 }

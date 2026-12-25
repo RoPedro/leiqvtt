@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "../api";
 import { ClassPicker, withCurrent } from "./ClassPicker";
 import { FeaturesBox } from "./FeaturesBox";
-import type { FeatureStore } from "./featureStore";
+import { type FeatureStore, showFeatureTab } from "./featureStore";
 
 vi.mock("../api", () => ({
   api: { compendiumSearch: vi.fn(), compendiumEntry: vi.fn() },
@@ -29,6 +29,8 @@ const LIST: SheetFeatures = {
   level: 3,
   class: TESTER,
   subclass_level: 3,
+  race_choices: [],
+  proficiencies: [],
   features: [
     feature("Fury", { action: "bonus" }),
     feature("Tough", { level: 2 }),
@@ -44,6 +46,7 @@ function fakeStore(list: SheetFeatures) {
     list: () => list,
     error: () => undefined,
     setClass: vi.fn(async () => {}),
+    setRace: vi.fn(async () => {}),
     update: vi.fn(async () => {}),
     share: vi.fn(async () => {}),
     open: vi.fn(),
@@ -63,6 +66,7 @@ describe("features column", () => {
   afterEach(() => {
     dispose?.();
     host.remove();
+    showFeatureTab("doc-1", "class");
   });
 
   const mount = async (list: SheetFeatures, canEdit = true) => {
@@ -71,8 +75,15 @@ describe("features column", () => {
     await flush();
     return store;
   };
+  /** The box without its closed tab, which stays mounted. */
+  const open = <E extends Element>(selector: string) =>
+    [...host.querySelectorAll<E>(selector)].filter((each) => !each.closest("[inert]"));
   const button = (text: string) =>
-    [...host.querySelectorAll("button")].find((b) => b.textContent?.trim() === text);
+    open<HTMLButtonElement>("button").find((b) => b.textContent?.trim() === text);
+  const paneText = () =>
+    open('[role="tabpanel"]')
+      .map((pane) => pane.textContent)
+      .join();
 
   it("shows title, action type, origin and level", async () => {
     await mount(LIST);
@@ -126,6 +137,64 @@ describe("features column", () => {
       key: "fury|tester|phb|1|phb",
       action: "reaction",
     });
+  });
+
+  const names = () => open(".feature .feature__name").map((name) => name.textContent);
+  const tab = (text: string) => {
+    const found = [...host.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find(
+      (each) => each.textContent?.trim() === text,
+    );
+    if (!found) throw new Error(`no ${text} tab`);
+    return found;
+  };
+
+  it("splits the class's and the race's features and descriptions into tabs", async () => {
+    const aboutRace = { kind: "race", key: "elf (high)|phb" };
+    const aboutSubclass = { kind: "subclass_feature", key: "path of tests" };
+    const store = await mount({
+      ...LIST,
+      subclass: { key: "tests", name: "Path of Tests", source: "PHB", about: aboutSubclass },
+      race: { key: "elf|phb", name: "Elf", source: "PHB" },
+      subrace: { key: "elf (high)|phb", name: "High", source: "PHB", about: aboutRace },
+      features: [
+        ...LIST.features,
+        feature("Darkvision", { kind: "race_trait", key: "elf (high)|phb|darkvision" }),
+      ],
+    });
+    expect(tab("Classe").getAttribute("aria-selected")).toBe("true");
+    expect(names()).toEqual(["Fury", "Tough"]);
+    expect(button("Sobre Elf (High)")).toBeUndefined();
+    button("Sobre Path of Tests")?.click();
+    expect(store.open).toHaveBeenLastCalledWith(aboutSubclass, "Path of Tests");
+
+    tab("Raça").click();
+    await flush();
+    expect(tab("Raça").getAttribute("aria-selected")).toBe("true");
+    expect(names()).toEqual(["Darkvision"]);
+    expect(button("Sobre Path of Tests")).toBeUndefined();
+    button("Sobre Elf (High)")?.click();
+    expect(store.open).toHaveBeenLastCalledWith(aboutRace, "Elf (High)");
+
+    // Editing hides traits, but only the class tab adds from the compendium.
+    button("Editar")?.click();
+    await flush();
+    expect(paneText()).not.toContain("Second Look");
+    expect(paneText()).not.toContain("Adicionar do compêndio");
+    button("Ocultar")?.click();
+    expect(store.update).toHaveBeenLastCalledWith({
+      kind: "race_trait",
+      key: "elf (high)|phb|darkvision",
+      shown: false,
+    });
+  });
+
+  it("asks for a race only in the race tab", async () => {
+    await mount(LIST);
+    expect(paneText()).not.toContain("Escolha uma raça");
+    tab("Raça").click();
+    await flush();
+    expect(paneText()).toContain("Escolha uma raça");
+    expect(paneText()).not.toContain("Escolha uma subclasse");
   });
 
   it("only lets viewers read", async () => {

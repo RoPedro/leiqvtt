@@ -15,7 +15,8 @@
   --shadow: 0 6px 24px rgb(0 0 0 / 0.45);
   --transition: 160ms ease;
   /* Panel collapse/expand and the tools-bar highlight slide. */
-  --transition-panel: 260ms cubic-bezier(0.2, 0, 0, 1);
+  --panel-duration: 260ms;
+  --transition-panel: var(--panel-duration) cubic-bezier(0.2, 0, 0, 1);
   --panel-header-height: 40px;
   --sidebar-rail-width: 44px;
 
@@ -31,13 +32,13 @@
 @media (prefers-reduced-motion: reduce) {
   :root:not([data-motion="full"]) {
     --transition: 0s;
-    --transition-panel: 0s;
+    --panel-duration: 0s;
   }
 }
 :root[data-motion="off"],
 :root[data-motion="reduced"] {
   --transition: 0s;
-  --transition-panel: 0s;
+  --panel-duration: 0s;
 }
 
 *,
@@ -71,6 +72,12 @@ textarea {
 .icon--tabler {
   width: 20px;
   height: 20px;
+}
+
+/* Finer lines than the others: it needs the room. */
+.icon--race {
+  width: 26px;
+  height: 26px;
 }
 
 .muted {
@@ -2464,6 +2471,7 @@ button.sheet-list__item:hover {
 
 .classic-sheet__name {
   margin: 0;
+  min-width: 6em;
   font-size: 1.2rem;
   overflow-wrap: anywhere;
 }
@@ -2519,6 +2527,11 @@ button.sheet-list__item:hover {
 .classic-sheet__class-choice {
   max-width: 15em;
   font-size: 0.85rem;
+}
+
+.classic-sheet__missing {
+  align-self: flex-end;
+  font-size: 0.82rem;
 }
 
 /* Three fixed columns: skills | actions | features (docs/CLASS_SHEETS.md §6.5). */
@@ -2688,6 +2701,74 @@ button.sheet-list__item:hover {
   text-transform: uppercase;
   letter-spacing: 0.05em;
   color: var(--text-muted);
+}
+
+/* ── Other proficiencies and languages ── */
+
+.proficiencies-box {
+  padding-bottom: 8px;
+  font-size: 0.85rem;
+}
+
+.proficiencies-box__title {
+  margin: 0;
+  padding: 4px 0;
+  text-align: center;
+  font-size: 0.9rem;
+}
+
+.proficiencies-box__none {
+  margin: 0;
+  text-align: center;
+  font-size: 0.82rem;
+}
+
+.proficiencies-box__list {
+  margin: 0;
+}
+
+.proficiencies-box__list dt,
+.proficiencies-box__picks legend {
+  padding: 0;
+  font-size: 0.72rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--text-muted);
+}
+
+.proficiencies-box__list dd {
+  margin: 0 0 6px;
+}
+
+.proficiencies-box__values {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.proficiencies-box__values li:not(:last-child)::after {
+  content: ",";
+}
+
+.proficiencies-box__picks {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  margin: 0;
+  padding: 6px 0 0;
+  border: 0;
+  border-top: 1px solid var(--border);
+}
+
+.proficiencies-box__pick {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 0.8rem;
 }
 
 /* ── Features column ── */
@@ -2926,8 +3007,9 @@ button.sheet-list__item:hover {
 
 .sheet-panel {
   border: 2px solid var(--border);
+  --panel-inset: 8px;
   border-radius: 10px;
-  padding: 6px 8px 4px;
+  padding: 6px var(--panel-inset) 4px;
 }
 
 .sheet-list {
@@ -3256,6 +3338,104 @@ button.sheet-list__item:hover {
   }
 }
 
+/* ── Tabs and sliding panes of a sheet box (SheetTabs.tsx) ── */
+
+.sheet-tabs {
+  position: relative; /* for the sliding underline */
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+}
+
+.sheet-tabs__divider {
+  color: var(--border);
+  font-size: 1.3rem;
+  line-height: 1;
+}
+
+.sheet-tabs__tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px 6px;
+  border: 0;
+  background: none;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 1rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: color var(--transition-panel);
+}
+
+.sheet-tabs__tab[aria-selected="true"],
+.sheet-tabs__tab:hover {
+  color: var(--text);
+}
+
+/* slidingIndicator.ts moves it with transform/width. */
+.sheet-tabs__underline {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--accent);
+  pointer-events: none;
+}
+
+.sheet-tabs__underline.sliding-indicator--ready {
+  transition:
+    transform var(--transition-panel),
+    width var(--transition-panel);
+}
+
+/* The window onto the strip. It reaches the box's border (over .sheet-panel's padding), so
+   the panes leave at the edge, and focus rings fit. */
+.sheet-panes {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  margin: -3px calc(-1 * var(--panel-inset));
+  overflow: clip;
+}
+
+.sheet-panes__strip {
+  flex: 1;
+  display: flex;
+  transition: transform var(--transition-panel);
+}
+
+.sheet-panes__strip--second {
+  transform: translateX(-100%);
+}
+
+.sheet-panes__pane {
+  box-sizing: border-box;
+  flex: 0 0 100%;
+  min-width: 0;
+  max-height: 100000px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 3px var(--panel-inset);
+}
+
+/* Once it's out of view, the closed pane no longer makes the box taller. */
+.sheet-panes__pane[inert] {
+  max-height: 0;
+  visibility: hidden;
+  transition:
+    max-height 0s linear var(--panel-duration),
+    visibility 0s linear var(--panel-duration);
+}
+
+/* The features scroll inside their pane. */
+.features-box :is(.sheet-panes, .sheet-panes__strip, .sheet-panes__pane) {
+  min-height: 0;
+}
+
 /* ── Attacks & Spellcasting box (docs/TODO.md §6) ── */
 
 .actions-box {
@@ -3264,47 +3444,6 @@ button.sheet-list__item:hover {
   flex-direction: column;
   gap: 6px;
   padding-bottom: 8px;
-}
-
-/* <sword> Attacks | Spells <staff> */
-.actions-box__tabs {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 4px;
-}
-
-.actions-box__divider {
-  color: var(--border);
-  font-size: 1.3rem;
-  line-height: 1;
-}
-
-.actions-box__tab {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 4px 8px;
-  border: 0;
-  border-bottom: 2px solid transparent;
-  background: none;
-  color: var(--text-muted);
-  font: inherit;
-  font-size: 1rem;
-  font-weight: 600;
-  cursor: pointer;
-  transition:
-    color var(--transition),
-    border-color var(--transition);
-}
-
-.actions-box__tab[aria-selected="true"] {
-  color: var(--text);
-  border-bottom-color: var(--accent);
-}
-
-.actions-box__tab:hover {
-  color: var(--text);
 }
 
 .actions-box__auto {
@@ -3456,6 +3595,28 @@ button.sheet-list__item:hover {
 /* Three columns in a small window: tighter cells, and the longer combat labels get the
    wider boxes. */
 @container (max-width: 860px) {
+  /* The name gets a line of its own, and the choices share the next one. */
+  .classic-sheet__header {
+    flex-wrap: wrap;
+  }
+
+  .classic-sheet__name {
+    flex-basis: 100%;
+  }
+
+  .classic-sheet__classes {
+    flex: 1 1 0;
+  }
+
+  .classic-sheet__class {
+    flex: 1 1 8em;
+    min-width: 0;
+  }
+
+  .classic-sheet__class-choice {
+    width: 100%;
+  }
+
   .classic-sheet__grid {
     gap: 8px;
   }
@@ -3480,7 +3641,7 @@ button.sheet-list__item:hover {
 
   .actions-box,
   .features-box {
-    padding-inline: 5px;
+    --panel-inset: 5px;
   }
 
   .actions-box__head,

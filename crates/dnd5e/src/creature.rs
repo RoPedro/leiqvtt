@@ -107,6 +107,9 @@ pub struct Creature {
     /// Class features hidden, added or relabelled by hand (PCs).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub feature_choices: Vec<crate::class_features::FeatureChoice>,
+    /// The race and subrace, and what they gave (PCs).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub race: Option<crate::races::RaceChoice>,
 }
 
 impl Creature {
@@ -154,6 +157,7 @@ impl Creature {
             auto_damage: false,
             class: None,
             feature_choices: Vec::new(),
+            race: None,
         }
     }
 }

@@ -16,6 +16,7 @@ mod roll;
 mod sheet;
 mod sheet_action;
 mod sheet_feature;
+mod sheet_race;
 
 pub use actor::{ActorKind, ActorList, ActorSummary};
 pub use auth::{
@@ -65,6 +66,10 @@ pub use sheet_feature::{
     SetSheetClassRequest, SheetClassInfo, SheetFeature, SheetFeatureAction,
     SheetFeatureActionChoice, SheetFeatureRef, SheetFeatureStatus, SheetFeatureText, SheetFeatures,
     UpdateSheetFeatureRequest,
+};
+pub use sheet_race::{
+    CompendiumRace, CompendiumRaceList, SetSheetRaceRequest, SheetGrant, SheetGrantChoice,
+    SheetGrantKind, SheetGrantLine,
 };
 
 /// Major protocol version. Also appears in the URL prefix (`/api/v1`).

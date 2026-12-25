@@ -2,10 +2,11 @@
 import type { SheetFeatureRef } from "./SheetFeatureRef";
 
 /**
- * A sheet's class or subclass.
+ * A sheet's class or subclass, race or subrace.
  */
 export type SheetClassInfo = { key: string, name: string, source: string, 
 /**
- * A subclass's description, for `…/features/text`.
+ * A subclass's or race's description, for `…/features/text`. A subrace's includes
+ * its race's, so only the last one chosen has it.
  */
 about?: SheetFeatureRef, };

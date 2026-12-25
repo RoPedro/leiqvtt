@@ -17,6 +17,8 @@ export type { ClassLevel } from "./generated/ClassLevel";
 export type { ClientFrame } from "./generated/ClientFrame";
 export type { CompendiumEntry } from "./generated/CompendiumEntry";
 export type { CompendiumEntrySummary } from "./generated/CompendiumEntrySummary";
+export type { CompendiumRace } from "./generated/CompendiumRace";
+export type { CompendiumRaceList } from "./generated/CompendiumRaceList";
 export type { CompendiumSearch } from "./generated/CompendiumSearch";
 export type { CompendiumSource } from "./generated/CompendiumSource";
 export type { CompendiumSourceList } from "./generated/CompendiumSourceList";
@@ -54,6 +56,7 @@ export type { SendChatRequest } from "./generated/SendChatRequest";
 export type { ServerFrame } from "./generated/ServerFrame";
 export type { Session } from "./generated/Session";
 export type { SetSheetClassRequest } from "./generated/SetSheetClassRequest";
+export type { SetSheetRaceRequest } from "./generated/SetSheetRaceRequest";
 export type { Sheet } from "./generated/Sheet";
 export type { SheetAbility } from "./generated/SheetAbility";
 export type { SheetAbilityValue } from "./generated/SheetAbilityValue";
@@ -81,6 +84,10 @@ export type { SheetFeatureRef } from "./generated/SheetFeatureRef";
 export type { SheetFeatureStatus } from "./generated/SheetFeatureStatus";
 export type { SheetFeatures } from "./generated/SheetFeatures";
 export type { SheetFeatureText } from "./generated/SheetFeatureText";
+export type { SheetGrant } from "./generated/SheetGrant";
+export type { SheetGrantChoice } from "./generated/SheetGrantChoice";
+export type { SheetGrantKind } from "./generated/SheetGrantKind";
+export type { SheetGrantLine } from "./generated/SheetGrantLine";
 export type { SheetLevelDice } from "./generated/SheetLevelDice";
 export type { SheetProficiency } from "./generated/SheetProficiency";
 export type { SheetRollRequest } from "./generated/SheetRollRequest";
@@ -108,6 +115,7 @@ import type { CampaignList } from "./generated/CampaignList";
 import type { ChatEntry } from "./generated/ChatEntry";
 import type { ChatHistory } from "./generated/ChatHistory";
 import type { CompendiumEntry } from "./generated/CompendiumEntry";
+import type { CompendiumRaceList } from "./generated/CompendiumRaceList";
 import type { CompendiumSearch } from "./generated/CompendiumSearch";
 import type { CompendiumSourceList } from "./generated/CompendiumSourceList";
 import type { CreateCampaignRequest } from "./generated/CreateCampaignRequest";
@@ -130,6 +138,7 @@ import type { RollResult } from "./generated/RollResult";
 import type { SendChatRequest } from "./generated/SendChatRequest";
 import type { Session } from "./generated/Session";
 import type { SetSheetClassRequest } from "./generated/SetSheetClassRequest";
+import type { SetSheetRaceRequest } from "./generated/SetSheetRaceRequest";
 import type { Sheet } from "./generated/Sheet";
 import type { SheetActionCard } from "./generated/SheetActionCard";
 import type { SheetActionDefinition } from "./generated/SheetActionDefinition";
@@ -398,6 +407,19 @@ export class ApiClient {
     );
   }
 
+  /** Picks the race, subrace and the race's choices; its skills come with it. */
+  setSheetRace(
+    campaignId: string,
+    documentId: string,
+    request: SetSheetRaceRequest,
+  ): Promise<SheetFeatures> {
+    return this.request<SheetFeatures>(
+      "PUT",
+      `${documentPath(campaignId, documentId)}/sheet/race`,
+      { json: request },
+    );
+  }
+
   /** Hides, adds or relabels one feature. */
   updateSheetFeature(
     campaignId: string,
@@ -567,6 +589,15 @@ export class ApiClient {
     return this.request<CompendiumSearch>(
       "GET",
       `/campaigns/${encodeURIComponent(campaignId)}/compendium${suffix}`,
+    );
+  }
+
+  /** The races a sheet of this game can have, each with its subraces. */
+  compendiumRaces(campaignId: string, allEditions = false): Promise<CompendiumRaceList> {
+    const suffix = allEditions ? "?all_editions=true" : "";
+    return this.request<CompendiumRaceList>(
+      "GET",
+      `/campaigns/${encodeURIComponent(campaignId)}/compendium/races${suffix}`,
     );
   }
 

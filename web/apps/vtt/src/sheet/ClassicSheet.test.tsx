@@ -7,7 +7,10 @@ import type { FeatureStore } from "./featureStore";
 import type { SheetStore } from "./sheetStore";
 
 vi.mock("../api", () => ({
-  api: { compendiumSearch: vi.fn(async () => ({ entries: [], more: false })) },
+  api: {
+    compendiumSearch: vi.fn(async () => ({ entries: [], more: false })),
+    compendiumRaces: vi.fn(async () => ({ races: [] })),
+  },
 }));
 
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
@@ -72,9 +75,17 @@ function fakeFeatures(): FeatureStore {
   return {
     gameId: "game-1",
     documentId: "doc-1",
-    list: () => ({ document_id: "doc-1", level: 5, hit_die: 12, features: [] }),
+    list: () => ({
+      document_id: "doc-1",
+      level: 5,
+      hit_die: 12,
+      race_choices: [],
+      proficiencies: [],
+      features: [],
+    }),
     error: () => undefined,
     setClass: vi.fn(async () => {}),
+    setRace: vi.fn(async () => {}),
     update: vi.fn(async () => {}),
     share: vi.fn(async () => {}),
     open: vi.fn(),

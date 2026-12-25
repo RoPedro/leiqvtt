@@ -9,6 +9,7 @@ use std::collections::{HashSet, VecDeque};
 
 use leiqvtt_compendium::references::{self, Reference};
 use leiqvtt_compendium::visibility::{Edition, Filter, SourceCategory, source_category};
+use leiqvtt_dnd5e::races::{RaceEntry, RaceGroup};
 use leiqvtt_protocol::{
     Campaign, ClassLevel, CompendiumEntry, CompendiumEntrySummary, RulesEdition,
 };
@@ -191,6 +192,19 @@ const SUBCLASSES_SQL: &str = concat!(
     " ORDER BY e.name COLLATE NOCASE, e.source_id"
 );
 
+/// The races, with only what links a subrace to its race.
+const RACES_SQL: &str = concat!(
+    "SELECT e.key, e.name, e.source_id,
+            json_object('baseName', json_extract(e.data, '$.baseName'),
+                        'baseSource', json_extract(e.data, '$.baseSource'),
+                        'subraceName', json_extract(e.data, '$.subraceName'),
+                        'versionOf', json_object(
+                            'name', json_extract(e.data, '$.versionOf.name'),
+                            'source', json_extract(e.data, '$.versionOf.source'))) AS links
+     FROM compendium_entry e WHERE e.kind = 'race' AND ",
+    visible!()
+);
+
 /// Who gains a feature, and at which levels.
 const CLASS_LEVELS_SQL: &str = "SELECT class_name, class_source, subclass_short_name, level
      FROM compendium_class_ref WHERE entry_id = ? AND level IS NOT NULL
@@ -245,6 +259,35 @@ pub async fn search(
         })
         .collect::<Result<_, sqlx::Error>>()?;
     Ok(Page { entries, more })
+}
+
+/// The races this viewer may see, each with the subraces they may see.
+pub async fn races(
+    pool: &SqlitePool,
+    campaign: &Campaign,
+    viewer: Viewer,
+) -> Result<Vec<RaceGroup>, sqlx::Error> {
+    let rules = rules(pool, campaign, viewer).await?;
+    let entries = sqlx::query(RACES_SQL)
+        .bind(&rules.hidden_sources)
+        .bind(rules.edition)
+        .bind(&rules.other_edition_sources)
+        .bind(&rules.hidden_kinds)
+        .bind(&rules.any_edition_sources)
+        .fetch_all(pool)
+        .await?
+        .iter()
+        .map(|row| {
+            let links: String = row.try_get("links")?;
+            Ok(RaceEntry::new(
+                row.try_get("key")?,
+                row.try_get("name")?,
+                row.try_get("source_id")?,
+                &serde_json::from_str(&links).unwrap_or(Value::Null),
+            ))
+        })
+        .collect::<Result<_, sqlx::Error>>()?;
+    Ok(leiqvtt_dnd5e::races::group(entries))
 }
 
 async fn read_one(

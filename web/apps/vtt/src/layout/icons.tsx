@@ -191,6 +191,66 @@ export function SwordIcon() {
   );
 }
 
+/** Crossed tools (drawn for leiqvtt): the sheet's Class features tab. */
+export function ClassIcon() {
+  return (
+    <svg
+      class="icon icon--tabler"
+      viewBox="0 0 32 32"
+      fill="none"
+      stroke="currentColor"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+      aria-hidden="true"
+    >
+      <g stroke-width="2">
+        <path
+          transform="translate(4 4)"
+          d="M24 0L24 6.667L9.333 18.667L4 24L0 20L5.333 14.667L17.333 0L24 0Z"
+        />
+        <path d="M6.667 17.333l8 8" />
+        <circle cx="7.333" cy="7.333" r="4" />
+      </g>
+      <g stroke-width="1">
+        <path d="M8.493 11.16l3.84 3.84" />
+        <path d="M11.16 8.493l3.573 3.573" />
+        <path
+          transform="translate(17 17.267)"
+          d="M0 2.4L7 9.4C7.736 10.136 8.93 10.136 9.667 9.4C10.403 8.664 10.403 7.47 9.667 6.733L2.933 0"
+        />
+      </g>
+    </svg>
+  );
+}
+
+/** A long-eared face (drawn for leiqvtt): the sheet's Race features tab. */
+export function RaceIcon() {
+  return (
+    <svg
+      class="icon icon--tabler icon--race"
+      viewBox="0 0 48 48"
+      fill="none"
+      stroke="currentColor"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+      aria-hidden="true"
+    >
+      <g stroke-width="1">
+        <path transform="translate(7 3)" d="M0 11L3 6L10 0L17 4L24 0L31 6L34 11" />
+        <path transform="translate(7 25)" d="M0 0L1 10L7 19L27 19L33 10L34 0" />
+      </g>
+      <g stroke-width="1.5">
+        <path transform="translate(4 10)" d="M7.6 10L0 0L3 15L8 16" />
+        <path transform="translate(36 10)" d="M0.4 10L8 0L5 15L0 16" />
+        <path
+          transform="translate(11.6 13)"
+          d="M12.4 3L1.4 0L0 7L0.4 13L12.4 20.8L24.4 13L24.8 7L23.4 0L12.4 3Z"
+        />
+      </g>
+    </svg>
+  );
+}
+
 /** A staff (drawn for leiqvtt, filled): the sheet's Spells tab. */
 export function StaffIcon() {
   return (

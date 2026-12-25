@@ -142,6 +142,11 @@ Notes:
 - **Every bug fix and every new feature comes with relevant tests,** unless the
   behavior is highly impractical to test in code (say why in the commit or PR). A bug
   fix's test must fail without the fix: check that before relying on it.
+- **Upstream data mistakes:** every time you find an inconsistency in the 5etools data,
+  check the source JSON and document it in [docs/FINDINGS.md](docs/FINDINGS.md), under
+  "5etools inconsistencies": where it is and how it should look. Only log what you truly
+  believe is human error, not a workaround or a tradeoff for something complex (compare
+  equivalent entries and the 5etools code first).
 - **Commits:** small and focused, imperative subject line. Do not commit
   generated `dist/`, `pkg/`, `target/`, or `data/`.
 

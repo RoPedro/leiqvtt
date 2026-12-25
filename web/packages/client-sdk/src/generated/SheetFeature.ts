@@ -4,11 +4,12 @@ import type { SheetFeatureStatus } from "./SheetFeatureStatus";
 
 export type SheetFeature = { 
 /**
- * `class_feature`, `subclass_feature`, `optional_feature` or `feat`.
+ * `class_feature`, `subclass_feature`, `optional_feature`, `feat` or `race_trait`.
+ * A race's trait isn't a compendium entry: its key is only good for this sheet.
  */
 kind: string, key: string, name: string, 
 /**
- * Where it comes from: the class's, subclass's or book's name.
+ * Where it comes from: the class's, subclass's, race's or book's name.
  */
 origin: string, 
 /**

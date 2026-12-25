@@ -1,7 +1,7 @@
 //! Character sheets (protocol `sheet` module): under `/campaigns/{campaign_id}`,
 //! `documents/{id}/sheet` (read, edit), `documents/{id}/sheet/rolls`, and the sheet's
-//! attacks and spells under `documents/{id}/sheet/actions`, its class under `…/class` and
-//! its features under `…/features`.
+//! attacks and spells under `documents/{id}/sheet/actions`, its class under `…/class`,
+//! its race under `…/race` and its features under `…/features`.
 
 use axum::extract::rejection::JsonRejection;
 use axum::extract::{Path, Query, State};
@@ -9,9 +9,10 @@ use axum::http::StatusCode;
 use axum::routing::{get, post, put};
 use axum::{Json, Router};
 use leiqvtt_protocol::{
-    RollResult, SetSheetClassRequest, Sheet, SheetActionCard, SheetActionDefinition,
-    SheetActionDraftRequest, SheetActionRollRequest, SheetFeatureRef, SheetFeatureText,
-    SheetFeatures, SheetRollRequest, UpdateSheetFeatureRequest, UpdateSheetRequest,
+    RollResult, SetSheetClassRequest, SetSheetRaceRequest, Sheet, SheetActionCard,
+    SheetActionDefinition, SheetActionDraftRequest, SheetActionRollRequest, SheetFeatureRef,
+    SheetFeatureText, SheetFeatures, SheetRollRequest, UpdateSheetFeatureRequest,
+    UpdateSheetRequest,
 };
 
 use super::auth::{Auth, who};
@@ -19,6 +20,7 @@ use super::error::ApiFailure;
 use crate::AppState;
 use crate::sheet_actions;
 use crate::sheet_features;
+use crate::sheet_race;
 use crate::sheets::{self, SheetError};
 
 pub fn campaign_router() -> Router<AppState> {
@@ -50,6 +52,10 @@ pub fn campaign_router() -> Router<AppState> {
         .route(
             "/{campaign_id}/documents/{document_id}/sheet/class",
             put(set_class),
+        )
+        .route(
+            "/{campaign_id}/documents/{document_id}/sheet/race",
+            put(set_race),
         )
         .route(
             "/{campaign_id}/documents/{document_id}/sheet/features",
@@ -84,6 +90,7 @@ impl From<SheetError> for ApiFailure {
             SheetError::ActionInvalid(_)
             | SheetError::TooManyActions
             | SheetError::ClassInvalid
+            | SheetError::RaceInvalid
             | SheetError::FeatureInvalid
             | SheetError::NotActionable => StatusCode::UNPROCESSABLE_ENTITY,
         };
@@ -280,6 +287,27 @@ async fn set_class(
     )
     .await?;
     tracing::debug!("{} set the class of sheet {document_id}", who(&auth.user));
+    Ok(Json(features))
+}
+
+async fn set_race(
+    State(state): State<AppState>,
+    auth: Auth,
+    Path((campaign_id, document_id)): Path<(String, String)>,
+    body: Result<Json<SetSheetRaceRequest>, JsonRejection>,
+) -> Result<Json<SheetFeatures>, ApiFailure> {
+    auth.require_game(&campaign_id)?;
+    let Json(request) = body.map_err(ApiFailure::bad_request)?;
+    let features = sheet_race::set(
+        &state.db,
+        &state.hub,
+        &campaign_id,
+        &document_id,
+        &auth.user,
+        &request,
+    )
+    .await?;
+    tracing::debug!("{} set the race of sheet {document_id}", who(&auth.user));
     Ok(Json(features))
 }
 

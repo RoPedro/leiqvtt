@@ -14,6 +14,7 @@ pub mod live;
 pub mod rolls;
 pub mod sheet_actions;
 pub mod sheet_features;
+pub mod sheet_race;
 pub mod sheets;
 pub mod storage;
 pub mod transport;
