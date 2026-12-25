@@ -475,6 +475,8 @@
   "sheet_race": "Race",
   "sheet_subrace": "Subrace",
   "sheet_race_full": "{race} ({subrace})",
+  "sheet_subrace_empty": "No subrace option",
+  "sheet_subclass_empty": "No subclass option",
   "sheet_race_choices_missing": "Your race still has choices to make",
   "sheet_error_race": "That subrace or choice doesn't belong to that race.",
   "sheet_proficiencies": "Other proficiencies & languages",

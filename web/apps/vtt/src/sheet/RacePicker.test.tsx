@@ -73,21 +73,24 @@ describe("race on the sheet", () => {
     const { store, setList } = fakeStore(EMPTY);
     dispose = render(() => <RacePicker features={store} canEdit />, host);
     await flush();
-    expect(selects()).toHaveLength(1);
+    expect(selects()[1]?.disabled).toBe(true);
+    expect(options(selects()[1])).toEqual(["Nenhuma opção de sub-raça"]);
     expect(options(selects()[0])).toEqual(["Nenhuma", "Dhampir (VRGtR)", "Elf (PHB)"]);
     choose(selects()[0], "elf|phb");
     expect(store.setRace).toHaveBeenLastCalledWith("elf|phb");
 
     setList({ ...EMPTY, race: ELF });
     await flush();
+    expect(selects()[1]?.disabled).toBe(false);
     expect(options(selects()[1])).toEqual(["Nenhuma", "High (PHB)"]);
     choose(selects()[1], HIGH.key);
     expect(store.setRace).toHaveBeenLastCalledWith("elf|phb", HIGH.key);
 
-    // A race without subraces offers none.
+    // A race without subraces says so, in the same place.
     setList({ ...EMPTY, race: { key: "dhampir|vrgr", name: "Dhampir", source: "VRGtR" } });
     await flush();
-    expect(selects()).toHaveLength(1);
+    expect(selects()[1]?.disabled).toBe(true);
+    expect(options(selects()[1])).toEqual(["Nenhuma opção de sub-raça"]);
   });
 
   it("lists proficiencies by kind, translated, with where they come from", async () => {
@@ -184,8 +187,9 @@ describe("race on the sheet", () => {
       host,
     );
     await flush();
-    expect(selects()).toHaveLength(1);
-    expect(selects()[0]?.disabled).toBe(true);
+    // Race and subrace, and no choices to make.
+    expect(selects()).toHaveLength(2);
+    expect(selects().every((select) => select.disabled)).toBe(true);
     expect(selects()[0]?.value).toBe("elf|phb");
   });
 });

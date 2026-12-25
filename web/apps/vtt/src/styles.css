@@ -2473,26 +2473,36 @@ button.sheet-list__item:hover {
   container-type: inline-size;
 }
 
+/* The name and level | two rows of choices. */
 .classic-sheet__header {
   display: flex;
-  align-items: end;
-  justify-content: space-between;
-  gap: 12px;
+  align-items: stretch;
+  gap: 16px;
   border-bottom: 2px solid var(--border);
-  padding-bottom: 8px;
+  padding-bottom: 10px;
+}
+
+.classic-sheet__identity {
+  flex: 0 1 13rem;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+  padding-right: 16px;
+  border-right: 2px solid var(--border);
 }
 
 .classic-sheet__name {
   margin: 0;
-  min-width: 6em;
   font-size: 1.2rem;
   overflow-wrap: anywhere;
 }
 
 .classic-sheet__level {
   display: flex;
-  flex-direction: column;
   align-items: center;
+  gap: 8px;
   font-size: 0.7rem;
   text-transform: uppercase;
   letter-spacing: 0.06em;
@@ -2520,17 +2530,22 @@ button.sheet-list__item:hover {
   width: 4.5em;
 }
 
-.classic-sheet__classes {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 12px;
-  margin-left: auto;
+.classic-sheet__choices {
+  flex: 1;
+  display: grid;
+  grid-auto-flow: column;
+  grid-template-rows: auto auto;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px 12px;
+  min-width: 0;
 }
 
+/* The title sits over the middle of its field, which fills the column. */
 .classic-sheet__class {
   display: flex;
   flex-direction: column;
   align-items: center;
+  min-width: 0;
   font-size: 0.7rem;
   text-transform: uppercase;
   letter-spacing: 0.06em;
@@ -2538,8 +2553,19 @@ button.sheet-list__item:hover {
 }
 
 .classic-sheet__class-choice {
-  max-width: 15em;
+  align-self: stretch;
+  width: 100%;
+  min-width: 0;
   font-size: 0.85rem;
+}
+
+.classic-sheet__class-choice:disabled {
+  cursor: default;
+}
+
+.classic-sheet__class-choice--empty {
+  opacity: 0.5;
+  font-style: italic;
 }
 
 .classic-sheet__missing {
@@ -3605,31 +3631,34 @@ button.sheet-list__item:hover {
   text-align: center;
 }
 
+/* The name and level get a line of their own, above the choices. */
+@container (max-width: 640px) {
+  .classic-sheet__header {
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .classic-sheet__identity {
+    flex: none;
+    flex-direction: row;
+    align-items: center;
+    padding-right: 0;
+    border-right: 0;
+  }
+}
+
+/* Two columns: each choice beside the one that goes with it. */
+@container (max-width: 440px) {
+  .classic-sheet__choices {
+    grid-auto-flow: row;
+    grid-template-rows: none;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
 /* Three columns in a small window: tighter cells, and the longer combat labels get the
    wider boxes. */
 @container (max-width: 860px) {
-  /* The name gets a line of its own, and the choices share the next one. */
-  .classic-sheet__header {
-    flex-wrap: wrap;
-  }
-
-  .classic-sheet__name {
-    flex-basis: 100%;
-  }
-
-  .classic-sheet__classes {
-    flex: 1 1 0;
-  }
-
-  .classic-sheet__class {
-    flex: 1 1 8em;
-    min-width: 0;
-  }
-
-  .classic-sheet__class-choice {
-    width: 100%;
-  }
-
   .classic-sheet__grid {
     gap: 8px;
   }

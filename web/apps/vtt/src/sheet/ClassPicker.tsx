@@ -2,7 +2,7 @@
 // shows. Picking a class fills the features column (docs/CLASS_SHEETS.md §6.6).
 
 import type { CompendiumEntrySummary, SheetClassInfo } from "@leiqvtt/client-sdk";
-import { createEffect, createSignal, For, Show } from "solid-js";
+import { createEffect, createSignal, For } from "solid-js";
 import { api } from "../api";
 import { allEditionsChoice } from "../compendium";
 import { m } from "../paraglide/messages.js";
@@ -28,18 +28,23 @@ export function ChoiceField(props: {
   current: string | undefined;
   disabled: boolean;
   title?: string | undefined;
+  /** Says why there's nothing to choose. The field then stays in its place, greyed out. */
+  empty?: string | undefined;
   onPick: (key: string | undefined) => void;
 }) {
   return (
     <label class="classic-sheet__class" title={props.title}>
       <span>{props.label}</span>
       <select
-        class="settings__select classic-sheet__class-choice"
-        disabled={props.disabled}
+        class={[
+          "settings__select classic-sheet__class-choice",
+          { "classic-sheet__class-choice--empty": props.empty !== undefined },
+        ]}
+        disabled={props.disabled || props.empty !== undefined}
         onChange={(event) => props.onPick(event.currentTarget.value || undefined)}
       >
         <option value="" selected={props.current === undefined}>
-          {m.sheet_class_none()}
+          {props.empty ?? m.sheet_class_none()}
         </option>
         <For each={props.choices}>
           {(choice) => (
@@ -55,7 +60,7 @@ export function ChoiceField(props: {
 
 export function ClassPicker(props: { features: FeatureStore; canEdit: boolean; level: number }) {
   const [classes, setClasses] = createSignal<CompendiumEntrySummary[]>([]);
-  const [subclasses, setSubclasses] = createSignal<CompendiumEntrySummary[]>([]);
+  const [subclasses, setSubclasses] = createSignal<CompendiumEntrySummary[] | undefined>();
   const list = () => props.features.list();
   const gameId = props.features.gameId;
 
@@ -78,14 +83,16 @@ export function ClassPicker(props: { features: FeatureStore; canEdit: boolean; l
     () => ({ key: props.canEdit ? list()?.class?.key : undefined, all: allEditionsChoice() }),
     ({ key, all }) => {
       let current = true;
-      setSubclasses([]);
+      setSubclasses(undefined);
       if (key) {
         api
           .compendiumEntry(gameId, "class", key, all)
           .then((entry) => {
             if (current) setSubclasses(entry.subclasses ?? []);
           })
-          .catch(() => {});
+          .catch(() => {
+            if (current) setSubclasses([]);
+          });
       }
       return () => {
         current = false;
@@ -95,6 +102,9 @@ export function ClassPicker(props: { features: FeatureStore; canEdit: boolean; l
 
   /** Too early to choose one: the class picks it at a later level. */
   const tooEarly = () => props.level < (list()?.subclass_level ?? 1) && !list()?.subclass;
+  /** No class yet, too early, or a class without any. Not said while they load. */
+  const noSubclass = () =>
+    !list()?.class || tooEarly() || (subclasses()?.length === 0 && !list()?.subclass);
 
   return (
     <>
@@ -105,18 +115,19 @@ export function ClassPicker(props: { features: FeatureStore; canEdit: boolean; l
         disabled={!props.canEdit}
         onPick={(key) => void props.features.setClass(key)}
       />
-      <Show when={list()?.class}>
-        <ChoiceField
-          label={m.sheet_subclass()}
-          choices={withCurrent(subclasses(), list()?.subclass)}
-          current={list()?.subclass?.key}
-          disabled={!props.canEdit || tooEarly()}
-          title={
-            tooEarly() ? m.sheet_subclass_at({ level: list()?.subclass_level ?? 1 }) : undefined
-          }
-          onPick={(key) => void props.features.setClass(list()?.class?.key, key)}
-        />
-      </Show>
+      <ChoiceField
+        label={m.sheet_subclass()}
+        choices={withCurrent(subclasses() ?? [], list()?.subclass)}
+        current={list()?.subclass?.key}
+        disabled={!props.canEdit}
+        empty={noSubclass() ? m.sheet_subclass_empty() : undefined}
+        title={
+          list()?.class && tooEarly()
+            ? m.sheet_subclass_at({ level: list()?.subclass_level ?? 1 })
+            : undefined
+        }
+        onPick={(key) => void props.features.setClass(list()?.class?.key, key)}
+      />
     </>
   );
 }

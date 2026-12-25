@@ -475,6 +475,8 @@
   "sheet_race": "Raça",
   "sheet_subrace": "Sub-raça",
   "sheet_race_full": "{race} ({subrace})",
+  "sheet_subrace_empty": "Nenhuma opção de sub-raça",
+  "sheet_subclass_empty": "Nenhuma opção de subclasse",
   "sheet_race_choices_missing": "Sua raça ainda tem escolhas a fazer",
   "sheet_error_race": "Essa sub-raça ou escolha não é dessa raça.",
   "sheet_proficiencies": "Outras proficiências e idiomas",

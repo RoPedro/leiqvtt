@@ -204,6 +204,36 @@ describe("features column", () => {
     expect(button("Editar")).toBeUndefined();
   });
 
+  it("keeps the subclass in its place, greyed out, while there's none to pick", async () => {
+    vi.mocked(api.compendiumEntry).mockResolvedValue({
+      kind: "class",
+      ...TESTER,
+      source_name: "PHB",
+      page: null,
+      data: {},
+      subclasses: [],
+    });
+    const subclass = () => host.querySelectorAll("select")[1];
+    const show = async (list: SheetFeatures) => {
+      dispose?.();
+      dispose = render(
+        () => <ClassPicker features={fakeStore(list)} canEdit level={list.level} />,
+        host,
+      );
+      await flush();
+      await flush();
+    };
+    const { class: _, ...noClass } = LIST;
+    await show(noClass);
+    expect(subclass()?.disabled).toBe(true);
+    expect(subclass()?.textContent).toBe("Nenhuma opção de subclasse");
+
+    await show({ ...LIST, level: 1 });
+    expect(subclass()?.disabled).toBe(true);
+    expect(subclass()?.textContent).toBe("Nenhuma opção de subclasse");
+    expect(subclass()?.closest("label")?.title ?? subclass()?.title).toContain("3");
+  });
+
   it("picks a class, then one of its subclasses", async () => {
     const entry = (key: string, name: string): CompendiumEntrySummary => ({
       kind: "class",
