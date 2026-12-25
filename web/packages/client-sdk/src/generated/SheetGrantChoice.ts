@@ -2,7 +2,7 @@
 import type { SheetGrant } from "./SheetGrant";
 
 /**
- * "Choose `count` of these", from the race.
+ * "Choose `count` of these", from the race or background.
  */
 export type SheetGrantChoice = { count: number, options: Array<SheetGrant>, 
 /**

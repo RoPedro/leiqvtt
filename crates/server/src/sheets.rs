@@ -53,6 +53,8 @@ pub enum SheetError {
     ClassInvalid,
     #[error("that subrace belongs to another race, or the race doesn't offer that choice")]
     RaceInvalid,
+    #[error("the background doesn't offer that choice")]
+    BackgroundInvalid,
     #[error("that kind of entry isn't a feature, or the sheet has too many feature changes")]
     FeatureInvalid,
     #[error(transparent)]
@@ -85,6 +87,7 @@ impl SheetError {
             SheetError::FeatureNotFound => "sheet_feature_not_found",
             SheetError::ClassInvalid => "sheet_class_invalid",
             SheetError::RaceInvalid => "sheet_race_invalid",
+            SheetError::BackgroundInvalid => "sheet_background_invalid",
             SheetError::FeatureInvalid => "sheet_feature_invalid",
             SheetError::Chat(e) => e.code(),
             SheetError::Document(e) => e.code(),

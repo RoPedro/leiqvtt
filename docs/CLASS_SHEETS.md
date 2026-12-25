@@ -552,7 +552,7 @@ shown: attacks keep their own "proficient" box.
 
 ### 6.10 Class and race tabs (built 2026-12-23)
 
-The features column has a **Class** tab and a **Race** tab, working like Attacks | Spells in
+The features column has a **Class** tab and a **Race** tab (now **Origin**, §6.11), working like Attacks | Spells in
 the actions box. Each has its own "About" button (the subclass's or the race's text) and its
 own hidden features. Feats and anything added by hand are in the Class tab.
 
@@ -574,6 +574,36 @@ its scroll position; the closed one is `inert`.
   `NO_ACTION`.
 - A trait isn't a compendium entry. On the wire it's a feature of kind `race_trait`, with a
   key made from the race's; hiding or relabelling it ends when the race or subrace changes.
+
+### 6.11 Background and the header (built 2026-12-25)
+
+**Header.** The name with the level beneath it, a divider, then three columns of two:
+Background, Race / Subrace, Class / Subclass. A choice with nothing to pick (a race
+without subraces, a class before its subclass level) stays in its place, greyed out, saying
+"No subrace option". In a narrow window the name and level go above the choices, and in a very
+narrow one the choices become two columns.
+
+**Background.** It works like the race (§6.9): the sheet stores which one, the player's picks
+and the skills it put there, and reads the rest from the compendium
+(`crates/dnd5e/src/backgrounds.rs`, `crates/server/src/sheet_background.rs`).
+
+- A skill that both the race and the background give belongs to both, so it stays until
+  neither gives it.
+- When the data lists alternative sets ("one of these pairs"), the player picks from
+  everything in them, as many as most sets give. They aren't asked which set.
+- Its features are the blocks titled "Feature: …", plus the Ravnica guilds' spell lists. The
+  Personality, Specialty and similar tables are only in "About".
+- 2024 backgrounds, and some later 2014 ones, give a **feat**, or a choice of feats. It's listed
+  as a feature that came with the background.
+- Not applied, as with the race: ability score increases, starting equipment, and what the
+  feat itself gives.
+
+**Origin tab.** The Race tab is now "Origin", with the race's traits, then the background's
+features and feats. "About <race>" comes first and "About <background>" beneath it. On the wire
+`SheetFeature.given_by` says which choice a feature comes from.
+
+**API** (`crates/protocol/src/sheet_background.rs`): `PUT …/sheet/background`, and `background`
+and `background_choices` in the sheet's features.
 
 ## 7. Open questions
 

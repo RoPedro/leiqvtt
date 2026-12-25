@@ -18,6 +18,7 @@ import { loadChoice, save } from "../layout/persist";
 import { formatSigned } from "../layout/RollBreakdown";
 import { m } from "../paraglide/messages.js";
 import { ActionsBox } from "./ActionsBox";
+import { BackgroundPicker } from "./BackgroundPicker";
 import { ClassPicker } from "./ClassPicker";
 import { CombatBox } from "./CombatBox";
 import { FeaturesBox } from "./FeaturesBox";
@@ -287,6 +288,7 @@ export function ClassicSheet(props: { store: SheetStore; features: FeatureStore 
               </div>
               {/* Three columns of two, each read downwards. */}
               <div class="classic-sheet__choices">
+                <BackgroundPicker features={props.features} canEdit={canEdit()} />
                 <RacePicker features={props.features} canEdit={canEdit()} />
                 <ClassPicker features={props.features} canEdit={canEdit()} level={sheet().level} />
               </div>

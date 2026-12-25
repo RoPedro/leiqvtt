@@ -1465,6 +1465,174 @@ async fn a_races_traits_are_features_at_their_level() -> TestResult {
     Ok(())
 }
 
+/// Two backgrounds of the 2014 book and one of the 2024 book, whose feat is a choice.
+async fn store_test_backgrounds(db: &sqlx::SqlitePool) -> TestResult {
+    let files = Files(std::collections::HashMap::from([
+        (
+            "books.json",
+            r#"{"book": [{"id": "PHB", "source": "PHB", "name": "Player's Handbook (2014)",
+                "group": "core", "published": "2014-08-19"},
+                {"id": "XPHB", "source": "XPHB", "name": "Player's Handbook (2024)",
+                "group": "core", "published": "2024-09-17"}]}"#,
+        ),
+        (
+            "races.json",
+            r#"{"race": [{"name": "Leafling", "source": "PHB", "size": ["M"], "speed": 30,
+                "skillProficiencies": [{"perception": true}], "entries": ["Keen."]}]}"#,
+        ),
+        (
+            "feats.json",
+            r#"{"feat": [
+              {"name": "Steady", "source": "PHB", "entries": ["As a bonus action, you stand."]},
+              {"name": "Dark Eye", "source": "PHB", "category": "DG", "entries": ["You see."]},
+              {"name": "Cold Hand", "source": "PHB", "category": "DG", "entries": ["You touch."]}]}"#,
+        ),
+        (
+            "backgrounds.json",
+            r#"{"background": [
+              {"name": "Scout", "source": "PHB",
+               "skillProficiencies": [{"perception": true, "choose": {"from": ["arcana", "nature"]}}],
+               "toolProficiencies": [{"choose": {"from": ["gaming set", "disguise kit"]}}],
+               "languageProficiencies": [{"giant": true}],
+               "entries": [
+                {"type": "list", "items": [{"type": "item", "name": "Skills:", "entry": "Two"}]},
+                {"type": "entries", "name": "Feature: Trail Sense", "entries": ["You find paths."],
+                 "data": {"isFeature": true}},
+                {"type": "entries", "name": "Suggested Characteristics", "entries": ["Bold."]}]},
+              {"name": "Marked", "source": "PHB", "skillProficiencies": [{"stealth": true}],
+               "feats": [{"steady|phb": true}, {"anyFromCategory": {"category": ["DG"]}}],
+               "entries": ["Something found you."]},
+              {"name": "Drilled", "source": "XPHB", "edition": "one",
+               "feats": [{"steady|phb": true}], "entries": ["New."]}]}"#,
+        ),
+    ]));
+    let catalog = leiqvtt_compendium::fivetools::load(&files)?;
+    leiqvtt_server::compendium::store::store(db, &catalog, &[], |_| {}).await?;
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_background_gives_proficiencies_choices_and_features() -> TestResult {
+    let t = table().await?;
+    store_test_backgrounds(&t.db).await?;
+    let background = format!("{}/background", t.ana_sheet);
+    let race = format!("{}/race", t.ana_sheet);
+    let features = format!("{}/features", t.ana_sheet);
+    let set = async |body: Value| send(&t.app, Method::PUT, &background, &t.ana, Some(body)).await;
+    let change =
+        async |body: Value| send(&t.app, Method::PATCH, &features, &t.ana, Some(body)).await;
+    let skill_of = async |code: &str| -> Res<Value> {
+        let (_, sheet) = send(&t.app, Method::GET, &t.ana_sheet, &t.ana, None).await?;
+        Ok(skill(&sheet, code)["proficiency"].clone())
+    };
+
+    let leafling = json!({"race_key": "leafling|phb"});
+    send(&t.app, Method::PUT, &race, &t.ana, Some(leafling)).await?;
+    let (status, list) = set(json!({"background_key": "Scout|PHB"})).await?;
+    assert_eq!(status, StatusCode::OK, "{list}");
+    assert_eq!(list["background"]["name"], "Scout");
+    assert_eq!(proficiencies(&list), ["language:giant"]);
+    assert_eq!(list["proficiencies"][0]["origin"], "Scout");
+    assert_eq!(
+        list["background_choices"][1]["options"]
+            .as_array()
+            .map(Vec::len),
+        Some(5),
+        "the four gaming sets and the kit"
+    );
+    assert_eq!(lines(&list), [json!(["Trail Sense", null, null, "shown"])]);
+    assert_eq!(list["features"][0]["kind"], "background_feature");
+    assert_eq!(list["features"][0]["given_by"], "background");
+    assert_eq!(list["features"][0]["origin"], "Scout");
+
+    let nature = json!({"kind": "skill", "value": "nature"});
+    let kit = json!({"kind": "tool", "value": "disguise kit"});
+    let scout = json!({"background_key": "scout|phb", "picks": [nature, kit]});
+    let (_, list) = set(scout).await?;
+    assert_eq!(list["background_choices"][0]["picked"], json!([nature]));
+    assert_eq!(
+        proficiencies(&list),
+        ["language:giant", "tool:disguise kit"]
+    );
+    assert_eq!(skill_of("nature").await?, "proficient");
+
+    // The race gave Perception as well: it stays until both are gone.
+    send(&t.app, Method::PUT, &race, &t.ana, Some(json!({}))).await?;
+    assert_eq!(skill_of("perception").await?, "proficient");
+
+    // Reading the background, and only the feature's part of it.
+    let about = format!("{features}/text?kind=background&key=scout%7Cphb");
+    let (status, about) = send(&t.app, Method::GET, &about, &t.ana, None).await?;
+    assert_eq!(status, StatusCode::OK, "{about}");
+    assert!(about.to_string().contains("Suggested Characteristics"));
+    let trail = json!({"kind": "background_feature", "key": "scout|phb|trail sense"});
+    let share = format!("{features}/share");
+    let (_, shared) = send(&t.app, Method::POST, &share, &t.ana, Some(trail.clone())).await?;
+    assert_eq!(
+        shared["parts"][0]["data"],
+        json!({"entries": ["You find paths."]})
+    );
+    let mut hide = trail;
+    hide["shown"] = json!(false);
+    let (_, list) = change(hide).await?;
+    assert_eq!(lines(&list)[0][3], "hidden");
+
+    // Another background: the old skills go, and its feat is a choice.
+    let (_, list) = set(json!({"background_key": "marked|phb"})).await?;
+    assert_eq!(skill_of("perception").await?, "none");
+    assert_eq!(skill_of("nature").await?, "none");
+    assert_eq!(skill_of("stealth").await?, "proficient");
+    assert!(lines(&list).is_empty());
+    let names: Vec<&Value> = list["background_choices"][0]["options"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|o| &o["name"])
+        .collect();
+    assert_eq!(names, ["Steady", "Cold Hand", "Dark Eye"]);
+    let steady = json!({"kind": "feat", "value": "steady|phb"});
+    let picked = json!({"background_key": "marked|phb", "picks": [steady]});
+    let (_, list) = set(picked).await?;
+    assert_eq!(lines(&list), [json!(["Steady", null, "bonus", "shown"])]);
+    assert_eq!(list["features"][0]["given_by"], "background");
+    assert_eq!(list["features"][0]["origin"], "Marked");
+    assert!(proficiencies(&list).is_empty(), "a feat is a feature");
+    // Added by hand as well, it's still listed once.
+    let by_hand = json!({"kind": "feat", "key": "steady|phb", "shown": true});
+    let (_, list) = change(by_hand).await?;
+    assert_eq!(lines(&list).len(), 1);
+
+    for (body, expected) in [
+        (
+            json!({"background_key": "nobody|phb"}),
+            "compendium_entry_not_found",
+        ),
+        (
+            json!({"background_key": "drilled|xphb"}),
+            "compendium_entry_not_found",
+        ),
+        (
+            json!({"background_key": "marked|phb", "picks": [nature]}),
+            "sheet_background_invalid",
+        ),
+        (json!({"picks": [nature]}), "sheet_background_invalid"),
+    ] {
+        let (_, refused) = set(body).await?;
+        assert_eq!(code(&refused), expected);
+    }
+    let foreign =
+        json!({"kind": "background_feature", "key": "scout|phb|trail sense", "shown": true});
+    let (_, refused) = change(foreign).await?;
+    assert_eq!(code(&refused), "sheet_feature_not_found");
+    let (status, _) = send(&t.app, Method::PUT, &background, &t.bia, Some(json!({}))).await?;
+    assert_ne!(status, StatusCode::OK, "Bia can't change Ana's sheet");
+
+    let (_, list) = set(json!({})).await?;
+    assert_eq!(list["background"], Value::Null);
+    assert_eq!(skill_of("stealth").await?, "none");
+    Ok(())
+}
+
 #[tokio::test]
 async fn a_class_lists_its_armor_and_weapons_after_the_races() -> TestResult {
     let t = table().await?;

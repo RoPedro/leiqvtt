@@ -2,7 +2,7 @@
 import type { SheetGrantKind } from "./SheetGrantKind";
 
 /**
- * Something a character can be proficient in.
+ * Something a character can be proficient in, or a feat.
  */
 export type SheetGrant = { kind: SheetGrantKind, 
 /**
@@ -11,4 +11,8 @@ export type SheetGrant = { kind: SheetGrantKind,
  * speech`), or `other` for one only the race's text names. Single weapons, tools and
  * anything unknown are the compendium's own words, to show as they are.
  */
-value: string, };
+value: string, 
+/**
+ * A feat's name; its `value` is its compendium key. Not needed in requests.
+ */
+name?: string, };

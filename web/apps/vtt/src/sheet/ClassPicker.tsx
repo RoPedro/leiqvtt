@@ -28,6 +28,8 @@ export function ChoiceField(props: {
   current: string | undefined;
   disabled: boolean;
   title?: string | undefined;
+  /** The option for not choosing; "None" unless given. */
+  none?: string;
   /** Says why there's nothing to choose. The field then stays in its place, greyed out. */
   empty?: string | undefined;
   onPick: (key: string | undefined) => void;
@@ -44,7 +46,7 @@ export function ChoiceField(props: {
         onChange={(event) => props.onPick(event.currentTarget.value || undefined)}
       >
         <option value="" selected={props.current === undefined}>
-          {props.empty ?? m.sheet_class_none()}
+          {props.empty ?? props.none ?? m.sheet_class_none()}
         </option>
         <For each={props.choices}>
           {(choice) => (

@@ -15,6 +15,7 @@ const EMPTY: SheetFeatures = {
   document_id: "doc-1",
   level: 1,
   race_choices: [],
+  background_choices: [],
   proficiencies: [],
   features: [],
 };
@@ -39,6 +40,7 @@ function fakeStore(initial: SheetFeatures) {
     error: () => undefined,
     setClass: vi.fn(async () => {}),
     setRace: vi.fn(async () => {}),
+    setBackground: vi.fn(async () => {}),
     update: vi.fn(async () => {}),
     share: vi.fn(async () => {}),
     open: vi.fn(),

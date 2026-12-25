@@ -10,9 +10,9 @@ use std::collections::HashMap;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::core::{Proficiency, Skill};
+use crate::core::Skill;
 use crate::creature::Creature;
-use crate::proficiencies::Grant;
+use crate::proficiencies::{Grant, replace_skills};
 use crate::race_traits::RACE_TRAIT;
 
 /// The race a sheet follows, by compendium key.
@@ -199,25 +199,14 @@ pub fn apply(creature: &mut Creature, race: Option<RaceChoice>, skills: &[Skill]
     if creature.race.as_ref().map(RaceChoice::entry) != race.as_ref().map(RaceChoice::entry) {
         creature.feature_choices.retain(|c| c.kind != RACE_TRAIT);
     }
-    let given = creature
-        .race
-        .take()
-        .map(|old| old.skills)
-        .unwrap_or_default();
-    let proficiencies = &mut creature.skill_proficiencies;
-    let (kept, gone): (Vec<_>, Vec<_>) = given.into_iter().partition(|s| skills.contains(s));
-    for skill in gone {
-        if proficiencies.get(&skill) == Some(&Proficiency::Proficient) {
-            proficiencies.remove(&skill);
-        }
-    }
-    let mut given = kept;
-    for skill in skills {
-        if !given.contains(skill) && !proficiencies.contains_key(skill) {
-            proficiencies.insert(*skill, Proficiency::Proficient);
-            given.push(*skill);
-        }
-    }
+    let old = creature.race.take().map(|old| old.skills);
+    let from_background = creature.background.as_ref().map_or(&[][..], |b| &b.skills);
+    let given = replace_skills(
+        &mut creature.skill_proficiencies,
+        old.unwrap_or_default(),
+        skills,
+        from_background,
+    );
     creature.race = race.map(|race| RaceChoice {
         skills: given,
         ..race
@@ -227,6 +216,7 @@ pub fn apply(creature: &mut Creature, race: Option<RaceChoice>, skills: &[Skill]
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::core::Proficiency;
     use serde_json::json;
 
     fn entry(name: &str, source: &str, data: Value) -> RaceEntry {

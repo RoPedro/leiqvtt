@@ -20,14 +20,18 @@ hit_die?: number, race?: SheetClassInfo, subrace?: SheetClassInfo,
 /**
  * What the race lets the player pick.
  */
-race_choices: Array<SheetGrantChoice>, 
+race_choices: Array<SheetGrantChoice>, background?: SheetClassInfo, 
 /**
- * Armor, weapons, tools and languages, from the race and then the class. Skills are
+ * What the background lets the player pick, feats included.
+ */
+background_choices: Array<SheetGrantChoice>, 
+/**
+ * Armor, weapons, tools and languages, from the race, the background and the class. Skills are
  * on the sheet itself ([`crate::Sheet::skills`]).
  */
 proficiencies: Array<SheetGrantLine>, 
 /**
  * By level, the class's before the subclass's, then those added by hand, then the
- * race's traits.
+ * race's traits, then the background's features and feats.
  */
 features: Array<SheetFeature>, };

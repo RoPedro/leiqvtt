@@ -1,4 +1,4 @@
-// Two tabs that split a sheet box (Attacks | Spells, Class | Race) and their panes. The
+// Two tabs that split a sheet box (Attacks | Spells, Class | Origin) and their panes. The
 // underline slides between the tabs, and the panes sit side by side in a strip that slides
 // under the box's edge, so one pushes the other out. styles.css times both with
 // --transition-panel, which is 0 when animations are off.

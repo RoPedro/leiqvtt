@@ -15,6 +15,7 @@ mod invite;
 mod roll;
 mod sheet;
 mod sheet_action;
+mod sheet_background;
 mod sheet_feature;
 mod sheet_race;
 
@@ -62,10 +63,11 @@ pub use sheet_action::{
     SheetActionSave, SheetActionSource, SheetAttack, SheetAttackRoll, SheetDamage, SheetDamageRoll,
     SheetDamageType, SheetDiceResult, SheetLevelDice, SheetSaveCall, SheetSaveDc,
 };
+pub use sheet_background::SetSheetBackgroundRequest;
 pub use sheet_feature::{
     SetSheetClassRequest, SheetClassInfo, SheetFeature, SheetFeatureAction,
-    SheetFeatureActionChoice, SheetFeatureRef, SheetFeatureStatus, SheetFeatureText, SheetFeatures,
-    UpdateSheetFeatureRequest,
+    SheetFeatureActionChoice, SheetFeatureGiver, SheetFeatureRef, SheetFeatureStatus,
+    SheetFeatureText, SheetFeatures, UpdateSheetFeatureRequest,
 };
 pub use sheet_race::{
     CompendiumRace, CompendiumRaceList, SetSheetRaceRequest, SheetGrant, SheetGrantChoice,
