@@ -2568,6 +2568,187 @@ button.sheet-list__item:hover {
   font-style: italic;
 }
 
+/* A card that follows the mouse (components/CursorCard.tsx, which places it). It never gets
+   the mouse itself. */
+.cursor-card {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg-sidebar);
+  color: var(--text);
+  box-shadow: var(--shadow);
+  font-size: 0.85rem;
+  line-height: 1.4;
+  text-align: left;
+  text-transform: none;
+  letter-spacing: normal;
+  pointer-events: none;
+}
+
+/* ── Alignment ── */
+
+.alignment-picker__button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: inherit;
+  text-align: left;
+}
+
+.alignment-picker__field {
+  align-self: stretch;
+  display: flex;
+  min-width: 0;
+}
+
+/* The field around it gets the mouse then. */
+.alignment-picker__button:disabled {
+  pointer-events: none;
+}
+
+.alignment-picker__name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* One color for each end of the two axes, light enough for dark text. */
+.alignment-colors {
+  --alignment-neutral: #a9a59f;
+  --alignment-gradient: linear-gradient(135deg, var(--alignment-y) 15%, var(--alignment-x) 85%);
+}
+
+.alignment-colors--y-good {
+  --alignment-y: #62b56b;
+}
+
+.alignment-colors--y-evil {
+  --alignment-y: #e06a5a;
+}
+
+.alignment-colors--x-lawful {
+  --alignment-x: #e8c53f;
+}
+
+.alignment-colors--x-chaotic {
+  --alignment-x: #6b9cf0;
+}
+
+.alignment-colors--x-neutral {
+  --alignment-x: var(--alignment-neutral);
+}
+
+.alignment-colors--y-neutral {
+  --alignment-y: var(--alignment-neutral);
+}
+
+.alignment-summary {
+  width: 250px;
+  overflow: hidden;
+  padding: 10px 12px;
+}
+
+.alignment-summary::before {
+  content: "";
+  display: block;
+  height: 4px;
+  margin: -10px -12px 8px;
+  background: var(--alignment-gradient);
+}
+
+.alignment-summary p {
+  margin: 6px 0 0;
+}
+
+.alignment-summary__example {
+  color: var(--text-muted);
+  font-style: italic;
+}
+
+.alignment-picker__swatch {
+  flex: none;
+  width: 0.9em;
+  height: 0.9em;
+  border-radius: 3px;
+  background: var(--alignment-gradient);
+}
+
+/* In the top layer; AlignmentPicker.tsx places it next to its button. */
+.alignment-picker__panel {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  padding: 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg-sidebar);
+  color: var(--text);
+  box-shadow: var(--shadow);
+  font-size: 0.85rem;
+  text-align: center;
+  text-transform: none;
+  letter-spacing: normal;
+}
+
+.alignment-picker__grid {
+  display: grid;
+  grid-template-columns: repeat(3, 84px);
+  grid-auto-rows: 84px;
+  gap: 8px;
+}
+
+.alignment-picker__panel .link-button {
+  margin-top: 8px;
+}
+
+.alignment-card {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg-input);
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+  transition: color var(--transition);
+}
+
+/* Gradients can't be animated, so the colored layer fades in instead. */
+.alignment-card::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: var(--alignment-gradient);
+  opacity: 0;
+  transition: opacity var(--transition);
+}
+
+.alignment-card:hover,
+.alignment-card:focus-visible,
+.alignment-card[aria-pressed="true"] {
+  color: #14110f;
+}
+
+.alignment-card:hover::before,
+.alignment-card:focus-visible::before,
+.alignment-card[aria-pressed="true"]::before {
+  opacity: 1;
+}
+
+.alignment-card[aria-pressed="true"] {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
 .classic-sheet__missing {
   align-self: flex-end;
   font-size: 0.82rem;

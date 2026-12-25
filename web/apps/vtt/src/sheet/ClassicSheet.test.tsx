@@ -31,6 +31,7 @@ function sheet(canEdit: boolean): Sheet {
     name: "Thorin",
     can_edit: canEdit,
     level: 5,
+    alignment: "none",
     proficiency_bonus: 3,
     abilities: ABILITIES.map((ability) => ({
       ability,

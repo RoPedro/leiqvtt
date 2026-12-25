@@ -575,10 +575,10 @@ its scroll position; the closed one is `inert`.
 - A trait isn't a compendium entry. On the wire it's a feature of kind `race_trait`, with a
   key made from the race's; hiding or relabelling it ends when the race or subrace changes.
 
-### 6.11 Background and the header (built 2026-12-25)
+### 6.11 Background, alignment and the header (built 2026-12-25)
 
 **Header.** The name with the level beneath it, a divider, then three columns of two:
-Background, Race / Subrace, Class / Subclass. A choice with nothing to pick (a race
+Background / Alignment, Race / Subrace, Class / Subclass. A choice with nothing to pick (a race
 without subraces, a class before its subclass level) stays in its place, greyed out, saying
 "No subrace option". In a narrow window the name and level go above the choices, and in a very
 narrow one the choices become two columns.
@@ -602,8 +602,21 @@ and the skills it put there, and reads the rest from the compendium
 features and feats. "About <race>" comes first and "About <background>" beneath it. On the wire
 `SheetFeature.given_by` says which choice a feature comes from.
 
+**Alignment.** A button that opens the nine as a grid: chaotic to lawful across, good to evil
+down. Each end has a color (good green, evil red, lawful yellow, chaotic blue, neutral grey), and
+a card turns from the plain color into the gradient of its two on hover, on keyboard focus and
+while it's the chosen one. The API uses the names (`lawful_good`); the sheet stores 5etools'
+codes, as stat blocks do.
+
+Hovering a card of the grid, or the button once there's an alignment, opens a small card that
+follows the mouse with a description and an example. With the keyboard it opens beside the
+focused one, and screen readers get the same text. The texts are ours, in the manner of the
+books, in both languages. They're separate from the picker, to use elsewhere: names, texts and
+colors are in `web/apps/vtt/src/alignment.tsx`, and the card that follows the mouse
+(`components/CursorCard.tsx`) can show anything.
+
 **API** (`crates/protocol/src/sheet_background.rs`): `PUT …/sheet/background`, and `background`
-and `background_choices` in the sheet's features.
+and `background_choices` in the sheet's features. `alignment` is part of `PATCH …/sheet`.
 
 ## 7. Open questions
 

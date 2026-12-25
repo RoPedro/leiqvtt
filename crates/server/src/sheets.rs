@@ -10,8 +10,9 @@ use leiqvtt_dnd5e::{
 };
 use leiqvtt_protocol::{
     ABILITY_SCORE_MAX, ABILITY_SCORE_MIN, ActorKind, CHARACTER_LEVEL_MAX, RollLabel, RollRequest,
-    RollResult, Sheet, SheetAbility, SheetAbilityValue, SheetCheck, SheetProficiency,
-    SheetRollRequest, SheetSkill, SheetSkillValue, UpdateSheetRequest, User, UserRole,
+    RollResult, Sheet, SheetAbility, SheetAbilityValue, SheetAlignment, SheetCheck,
+    SheetProficiency, SheetRollRequest, SheetSkill, SheetSkillValue, UpdateSheetRequest, User,
+    UserRole,
 };
 use sqlx::{Row, SqlitePool};
 
@@ -268,6 +269,11 @@ fn apply(creature: &mut Creature, request: &UpdateSheetRequest) {
     if let Some(level) = request.level {
         creature.level = Some(level);
     }
+    if let Some(chosen) = request.alignment {
+        let codes = alignment_codes(chosen);
+        creature.alignment = codes.iter().map(|&c| c.to_owned()).collect();
+        creature.alignment_note = None;
+    }
     for change in &request.abilities {
         creature
             .abilities
@@ -361,6 +367,7 @@ pub(crate) fn to_wire(stored: Stored) -> Sheet {
         name: stored.name,
         can_edit: stored.can_edit,
         level: stored.creature.level.unwrap_or(1),
+        alignment: wire_alignment(&stored.creature.alignment),
         proficiency_bonus: derived.proficiency_bonus.value,
         abilities,
         skills,
@@ -391,6 +398,42 @@ const SHEET_ABILITIES: [SheetAbility; 6] = [
     SheetAbility::Wis,
     SheetAbility::Cha,
 ];
+
+const ALIGNMENTS: [SheetAlignment; 9] = [
+    SheetAlignment::LawfulGood,
+    SheetAlignment::NeutralGood,
+    SheetAlignment::ChaoticGood,
+    SheetAlignment::LawfulNeutral,
+    SheetAlignment::Neutral,
+    SheetAlignment::ChaoticNeutral,
+    SheetAlignment::LawfulEvil,
+    SheetAlignment::NeutralEvil,
+    SheetAlignment::ChaoticEvil,
+];
+
+/// An alignment in the codes a [`Creature`] stores.
+fn alignment_codes(alignment: SheetAlignment) -> &'static [&'static str] {
+    match alignment {
+        SheetAlignment::None => &[],
+        SheetAlignment::LawfulGood => &["L", "G"],
+        SheetAlignment::NeutralGood => &["N", "G"],
+        SheetAlignment::ChaoticGood => &["C", "G"],
+        SheetAlignment::LawfulNeutral => &["L", "N"],
+        SheetAlignment::Neutral => &["N"],
+        SheetAlignment::ChaoticNeutral => &["C", "N"],
+        SheetAlignment::LawfulEvil => &["L", "E"],
+        SheetAlignment::NeutralEvil => &["N", "E"],
+        SheetAlignment::ChaoticEvil => &["C", "E"],
+    }
+}
+
+/// Anything but one of the nine (a stat block's "any evil") counts as not chosen.
+fn wire_alignment(codes: &[String]) -> SheetAlignment {
+    ALIGNMENTS
+        .into_iter()
+        .find(|a| alignment_codes(*a) == codes)
+        .unwrap_or_default()
+}
 
 const SHEET_SKILLS: [SheetSkill; 18] = [
     SheetSkill::Acrobatics,
@@ -493,5 +536,18 @@ mod tests {
         for a in SHEET_ABILITIES {
             assert_eq!(wire_ability(ability(a)), a);
         }
+    }
+
+    #[test]
+    fn every_alignment_maps_both_ways() {
+        let codes = |a| -> Vec<String> {
+            let codes = alignment_codes(a);
+            codes.iter().map(|&c| c.to_owned()).collect()
+        };
+        for a in ALIGNMENTS {
+            assert_eq!(wire_alignment(&codes(a)), a);
+        }
+        assert_eq!(wire_alignment(&[]), SheetAlignment::None);
+        assert_eq!(wire_alignment(&["E".to_owned()]), SheetAlignment::None);
     }
 }

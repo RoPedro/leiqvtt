@@ -70,6 +70,7 @@ export type { SheetActionKind } from "./generated/SheetActionKind";
 export type { SheetActionRollRequest } from "./generated/SheetActionRollRequest";
 export type { SheetActionSave } from "./generated/SheetActionSave";
 export type { SheetActionSource } from "./generated/SheetActionSource";
+export type { SheetAlignment } from "./generated/SheetAlignment";
 export type { SheetAttack } from "./generated/SheetAttack";
 export type { SheetAttackRoll } from "./generated/SheetAttackRoll";
 export type { SheetCheck } from "./generated/SheetCheck";

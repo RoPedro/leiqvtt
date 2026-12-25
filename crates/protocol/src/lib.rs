@@ -54,8 +54,9 @@ pub use roll::{
 };
 pub use sheet::{
     ABILITY_SCORE_MAX, ABILITY_SCORE_MIN, AbilityScoreChange, CHARACTER_LEVEL_MAX, RollLabel,
-    SaveProficiencyChange, Sheet, SheetAbility, SheetAbilityValue, SheetCheck, SheetProficiency,
-    SheetRollRequest, SheetSkill, SheetSkillValue, SkillProficiencyChange, UpdateSheetRequest,
+    SaveProficiencyChange, Sheet, SheetAbility, SheetAbilityValue, SheetAlignment, SheetCheck,
+    SheetProficiency, SheetRollRequest, SheetSkill, SheetSkillValue, SkillProficiencyChange,
+    UpdateSheetRequest,
 };
 pub use sheet_action::{
     SHEET_DAMAGE_PARTS_MAX, SheetAction, SheetActionAbility, SheetActionCard,

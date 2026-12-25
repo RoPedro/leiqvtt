@@ -1634,6 +1634,26 @@ async fn a_background_gives_proficiencies_choices_and_features() -> TestResult {
 }
 
 #[tokio::test]
+async fn a_sheet_has_an_alignment() -> TestResult {
+    let t = table().await?;
+    let (_, sheet) = send(&t.app, Method::GET, &t.ana_sheet, &t.ana, None).await?;
+    assert_eq!(sheet["alignment"], "none");
+    for alignment in ["chaotic_good", "neutral", "none"] {
+        let body = Some(json!({"alignment": alignment}));
+        let (status, sheet) = send(&t.app, Method::PATCH, &t.ana_sheet, &t.ana, body).await?;
+        assert_eq!(status, StatusCode::OK, "{sheet}");
+        assert_eq!(sheet["alignment"], alignment);
+    }
+    // Changing something else leaves it alone.
+    let body = Some(json!({"alignment": "lawful_evil"}));
+    send(&t.app, Method::PATCH, &t.ana_sheet, &t.ana, body).await?;
+    let body = Some(json!({"level": 2}));
+    let (_, sheet) = send(&t.app, Method::PATCH, &t.ana_sheet, &t.ana, body).await?;
+    assert_eq!(sheet["alignment"], "lawful_evil");
+    Ok(())
+}
+
+#[tokio::test]
 async fn a_class_lists_its_armor_and_weapons_after_the_races() -> TestResult {
     let t = table().await?;
     let files = Files(std::collections::HashMap::from([
