@@ -177,3 +177,33 @@ export function ItemFacts(props: {
     </Show>
   );
 }
+
+/**
+ * The items of a group (a Holy Symbol is an amulet, an emblem or a reliquary), each a link.
+ * `itemsHidden` marks groups whose text already names them.
+ */
+export function GroupItems(props: {
+  data: Record<string, Json>;
+  onLink: (link: EntryLink) => void;
+}) {
+  const items = () =>
+    Array.isArray(props.data.items) && props.data.itemsHidden !== true
+      ? props.data.items.filter((item): item is string => typeof item === "string")
+      : [];
+  return (
+    <Show when={items().length > 0}>
+      <section>
+        <h4 class="compendium__section">{m.compendium_item_group_items()}</h4>
+        <ul class="entry-text__list">
+          <For each={items()}>
+            {(item) => (
+              <li>
+                <InlineText text={`{@item ${item}}`} onLink={props.onLink} />
+              </li>
+            )}
+          </For>
+        </ul>
+      </section>
+    </Show>
+  );
+}

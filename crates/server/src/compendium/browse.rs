@@ -21,6 +21,10 @@ use super::store::fts_query;
 /// Kinds only the GM sees unless the game lets players browse monsters.
 pub const MONSTER_KINDS: &[&str] = &["monster", "legendary_group"];
 
+/// Kinds an item link may mean besides `item`: 5etools' `{@item holy symbol|phb}` names a
+/// group of items, and `{@item +1 weapon|dmg}` a generic magic item.
+const ITEM_LIKE_KINDS: &[&str] = &["item_group", "magic_variant"];
+
 /// Who is looking, and what they asked to see.
 #[derive(Debug, Clone, Copy)]
 pub struct Viewer {
@@ -399,7 +403,8 @@ pub(crate) async fn may_read(
 /// One entry, or `None` if it doesn't exist or this viewer may not see it. A class or
 /// subclass comes with the features it lists, and any entry with the features its text
 /// points at (`refClassFeature`, `refSubclassFeature`), recursively, so it can be shown
-/// whole. A class also lists its subclasses.
+/// whole. A class also lists its subclasses. Asked for an `item` that is really a group or a
+/// generic magic item, it answers that entry, with its own `kind`.
 pub async fn read(
     pool: &SqlitePool,
     campaign: &Campaign,
@@ -408,7 +413,16 @@ pub async fn read(
     key: &str,
 ) -> Result<Option<CompendiumEntry>, sqlx::Error> {
     let rules = rules(pool, campaign, viewer).await?;
-    let Some(mut entry) = read_one(pool, &rules, kind, key).await? else {
+    let mut found = read_one(pool, &rules, kind, key).await?;
+    if kind == "item" {
+        for other in ITEM_LIKE_KINDS {
+            if found.is_some() {
+                break;
+            }
+            found = read_one(pool, &rules, other, key).await?;
+        }
+    }
+    let Some(mut entry) = found else {
         return Ok(None);
     };
 

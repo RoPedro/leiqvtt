@@ -280,6 +280,9 @@ leiqvtt focuses on plain D&D 5e. What each person sees in a game's compendium:
 pages of up to 100) and `GET /api/v1/campaigns/{id}/compendium/{kind}/{key}`, for the
 admin and the game's players; four new game settings (migration 0010); the Compendium tab
 (search, kind filter, entry reader with clickable `{@…}` links and a Back stack).
+An `{@item …}` link may name a group of items ("Holy Symbol") or a generic magic item
+("+1 Weapon"), which are kinds of their own: asked for an `item` that doesn't exist, the
+server answers the `item_group` or `magic_variant` of that key. A group lists its items.
 
 **Not yet:** sheets reading the compendium (adding an entry to a sheet), item and spell
 detail headers (level, school, rarity…) above the text, images.
