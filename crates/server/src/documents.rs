@@ -246,18 +246,24 @@ pub async fn get_for_popup(
     Ok(project(from_row(&row)?, viewer))
 }
 
-/// The image must be an asset of the same game.
+/// The image must be an asset of the same game, and a player's must be their own upload:
+/// attaching someone else's would let them see it.
 async fn check_asset(
     pool: &SqlitePool,
     campaign_id: &str,
     asset_id: &str,
+    editor: &User,
 ) -> Result<(), DocumentError> {
-    let found: bool =
-        sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM assets WHERE id = ? AND campaign_id = ?)")
-            .bind(asset_id)
-            .bind(campaign_id)
-            .fetch_one(pool)
-            .await?;
+    let found: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM assets
+                        WHERE id = ? AND campaign_id = ? AND (? OR owner_id = ?))",
+    )
+    .bind(asset_id)
+    .bind(campaign_id)
+    .bind(is_gm(editor))
+    .bind(&editor.id)
+    .fetch_one(pool)
+    .await?;
     if found {
         Ok(())
     } else {
@@ -289,7 +295,7 @@ pub async fn create(
     let description = valid_text(request.description.as_deref().unwrap_or(""))?;
     let gm_notes = valid_text(request.gm_notes.as_deref().unwrap_or(""))?;
     if let Some(asset) = &request.image_asset_id {
-        check_asset(pool, &campaign.id, asset).await?;
+        check_asset(pool, &campaign.id, asset, creator).await?;
     }
     let id = uuid::Uuid::now_v7().to_string();
     let mut tx = pool.begin().await?;
@@ -378,6 +384,33 @@ fn owns(ownership: &Ownership, user: &User) -> bool {
     ownership.owner_id.as_deref() == Some(user.id.as_str())
 }
 
+/// The document's ownership, if `editor` may edit it: the GM or its owner.
+async fn editable(
+    pool: &SqlitePool,
+    campaign_id: &str,
+    id: &str,
+    editor: &User,
+) -> Result<Ownership, DocumentError> {
+    let ownership = ownership(pool, campaign_id, id).await?;
+    if !is_gm(editor) && !owns(&ownership, editor) {
+        // Visible but not theirs → forbidden; invisible → not found, so players don't learn
+        // whether a document they can't see exists.
+        get(pool, campaign_id, id, editor).await?;
+        return Err(DocumentError::Forbidden);
+    }
+    Ok(ownership)
+}
+
+/// Refuses whoever may not edit the document (for uploading its image).
+pub async fn require_editor(
+    pool: &SqlitePool,
+    campaign_id: &str,
+    id: &str,
+    user: &User,
+) -> Result<(), DocumentError> {
+    editable(pool, campaign_id, id, user).await.map(|_| ())
+}
+
 /// Edits a document: the GM, or its owner (who can't touch GM notes). `version` must be
 /// the current one.
 pub async fn update(
@@ -388,26 +421,15 @@ pub async fn update(
     editor: &User,
     request: UpdateDocumentRequest,
 ) -> Result<Document, DocumentError> {
-    let ownership = match ownership(pool, campaign_id, id).await {
-        // Players don't learn whether a document they can't see exists.
-        Err(DocumentError::NotFound) => return Err(DocumentError::NotFound),
-        other => other?,
-    };
-    if !is_gm(editor) {
-        if !owns(&ownership, editor) {
-            // Visible but not theirs → forbidden; invisible → not found.
-            get(pool, campaign_id, id, editor).await?;
-            return Err(DocumentError::Forbidden);
-        }
-        if request.gm_notes.is_some() {
-            return Err(DocumentError::Forbidden);
-        }
+    let ownership = editable(pool, campaign_id, id, editor).await?;
+    if !is_gm(editor) && request.gm_notes.is_some() {
+        return Err(DocumentError::Forbidden);
     }
     let title = request.title.as_deref().map(valid_title).transpose()?;
     let description = request.description.as_deref().map(valid_text).transpose()?;
     let gm_notes = request.gm_notes.as_deref().map(valid_text).transpose()?;
     if let Some(asset) = &request.image_asset_id {
-        check_asset(pool, campaign_id, asset).await?;
+        check_asset(pool, campaign_id, asset, editor).await?;
     }
     let remove_image = request.image_asset_id.is_none() && request.remove_image == Some(true);
 

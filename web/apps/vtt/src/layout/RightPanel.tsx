@@ -1,21 +1,34 @@
 import type { JSX } from "@solidjs/web";
-import { createSignal, For, Match, Show, Switch } from "solid-js";
+import { createSignal, For, Match, Show, Switch, untrack } from "solid-js";
 import { Link } from "../components/Link";
 import { m } from "../paraglide/messages.js";
 import type { Role } from "../session";
+import { AssetsTab } from "./AssetsTab";
 import { ariaBool } from "./aria";
 import { CompendiumTab } from "./CompendiumTab";
 import { DocumentsTab } from "./DocumentsTab";
-import { BooksIcon, ChevronIcon, ClefIcon, FileInvoiceIcon, SettingsIcon } from "./icons";
+import {
+  BooksIcon,
+  ChevronIcon,
+  ClefIcon,
+  FileInvoiceIcon,
+  PhotoIcon,
+  SettingsIcon,
+} from "./icons";
 import { JukeboxTab } from "./JukeboxTab";
 import { clamp, loadBoolean, loadChoice, loadNumber, save } from "./persist";
 import { ServerStatus } from "./ServerStatus";
 import { SettingsTab } from "./SettingsTab";
 import { createSlidingIndicator } from "./slidingIndicator";
 
-type TabId = "documents" | "compendium" | "jukebox" | "settings";
+type TabId = "documents" | "assets" | "compendium" | "jukebox" | "settings";
 
-const TAB_IDS: readonly TabId[] = ["documents", "compendium", "jukebox", "settings"];
+const TAB_IDS: readonly TabId[] = ["documents", "assets", "compendium", "jukebox", "settings"];
+
+/** Assets is the GM's until players can upload (docs/TODO.md §9). */
+function tabsFor(role: Role): readonly TabId[] {
+  return role === "gm" ? TAB_IDS : TAB_IDS.filter((id) => id !== "assets");
+}
 
 interface TabInfo {
   /** Shown as the tooltip and accessible name; the tab itself shows only the icon. */
@@ -30,6 +43,11 @@ const TABS: Record<TabId, TabInfo> = {
     label: () => m.tab_documents(),
     icon: () => <FileInvoiceIcon />,
     description: () => m.tab_documents_description(),
+  },
+  assets: {
+    label: () => m.tab_assets(),
+    icon: () => <PhotoIcon />,
+    description: () => m.tab_assets_description(),
   },
   compendium: {
     label: () => m.tab_compendium(),
@@ -63,7 +81,7 @@ export function RightPanel(props: { role: Role; gameId?: string | undefined }) {
     loadNumber("sidebar.width", DEFAULT_WIDTH, MIN_WIDTH, MAX_WIDTH),
   );
   const [collapsed, setCollapsed] = createSignal(loadBoolean("sidebar.collapsed", false));
-  const initialTab = loadChoice("sidebar.tab", TAB_IDS, "documents");
+  const initialTab = untrack(() => loadChoice("sidebar.tab", tabsFor(props.role), "documents"));
   const [tab, setTab] = createSignal<TabId>(initialTab);
   const [resizing, setResizing] = createSignal(false);
   // Underline under the selected tab, sliding between tabs.
@@ -167,7 +185,7 @@ export function RightPanel(props: { role: Role; gameId?: string | undefined }) {
         <div class="sidebar__top">
           <div class="sidebar__tabs" role="tablist" ref={underline.containerRef}>
             <span class="sidebar__tab-underline" aria-hidden="true" ref={underline.indicatorRef} />
-            <For each={TAB_IDS}>
+            <For each={tabsFor(props.role)}>
               {(id) => (
                 <button
                   type="button"
@@ -204,6 +222,9 @@ export function RightPanel(props: { role: Role; gameId?: string | undefined }) {
             <Match when={tab() === "documents"}>
               <DocumentsTab gameId={props.gameId} role={props.role} />
             </Match>
+            <Match when={tab() === "assets"}>
+              <AssetsTab gameId={props.gameId} />
+            </Match>
             <Match when={tab() === "compendium"}>
               <CompendiumTab gameId={props.gameId} role={props.role} />
             </Match>
@@ -222,7 +243,7 @@ export function RightPanel(props: { role: Role; gameId?: string | undefined }) {
 
       {/* Collapsed rail: one button per tab, which reopens the sidebar on that tab. */}
       <div class="sidebar__rail" inert={!collapsed()}>
-        <For each={TAB_IDS}>
+        <For each={tabsFor(props.role)}>
           {(id) => (
             <button
               type="button"

@@ -1,17 +1,24 @@
-//! Uploaded images (docs/TODO.md §8): bytes in `<data_dir>/assets/<id>`, metadata in the
-//! `assets` table.
+//! Uploaded images (docs/TODO.md §9 and §8): bytes in `<data_dir>/assets/<id>`, library
+//! thumbnails in `<id>.thumb` next to them, metadata in the `assets` table.
 //!
 //! The type is detected from the bytes (PNG, JPEG, WebP), never from what the client
 //! says. A player may read an asset they uploaded, or one used by a document they may
 //! see, or one shown to them by a temporary reveal while it is open ([`Grants`]).
 
 use std::collections::HashMap;
+use std::io::Cursor;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
-use leiqvtt_protocol::{ASSET_SIZE_MAX, Asset, User, UserRole};
+use axum::body::Bytes;
+use image::metadata::Orientation;
+use image::{DynamicImage, ImageDecoder, ImageFormat, ImageReader};
+use leiqvtt_protocol::{
+    ASSET_NAME_MAX, ASSET_SIDE_MAX, Asset, PLAYER_ASSET_SIDE_MAX, User, UserRole,
+};
 use sha2::{Digest, Sha256};
+use sqlx::sqlite::SqliteRow;
 use sqlx::{Row, SqlitePool};
 
 use crate::documents::VISIBLE_TO_PLAYER;
@@ -20,8 +27,12 @@ use crate::documents::VISIBLE_TO_PLAYER;
 pub enum AssetError {
     #[error("no such image")]
     NotFound,
-    #[error("images are at most {ASSET_SIZE_MAX} bytes")]
-    TooLarge,
+    #[error("the image is used by a document")]
+    InUse,
+    #[error("the image is larger than {0} bytes")]
+    TooLarge(usize),
+    #[error("each side of the image is at most {0} pixels")]
+    DimensionsTooLarge(u32),
     #[error("only PNG, JPEG and WebP images are accepted")]
     UnsupportedType,
     #[error(transparent)]
@@ -34,7 +45,9 @@ impl AssetError {
     pub fn code(&self) -> &'static str {
         match self {
             AssetError::NotFound => "asset_not_found",
-            AssetError::TooLarge => "asset_too_large",
+            AssetError::InUse => "asset_in_use",
+            AssetError::TooLarge(_) => "asset_too_large",
+            AssetError::DimensionsTooLarge(_) => "asset_dimensions_too_large",
             AssetError::UnsupportedType => "asset_type_unsupported",
             AssetError::Io(_) | AssetError::Database(_) => "internal",
         }
@@ -63,52 +76,223 @@ fn file(dir: &Path, id: &str) -> PathBuf {
     dir.join(id)
 }
 
-/// Checks and stores an upload.
-pub async fn store(
-    pool: &SqlitePool,
-    dir: &Path,
-    campaign_id: &str,
-    owner: &User,
-    bytes: &[u8],
-) -> Result<Asset, AssetError> {
-    if bytes.len() > ASSET_SIZE_MAX {
-        return Err(AssetError::TooLarge);
+/// Longest side of a thumbnail, in pixels.
+const THUMBNAIL_SIDE: u32 = 256;
+
+/// One image is decoded at a time: a large one takes hundreds of MB while it is open.
+static DECODING: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(1);
+
+fn thumbnail_file(dir: &Path, id: &str) -> PathBuf {
+    dir.join(format!("{id}{THUMBNAIL_SUFFIX}"))
+}
+
+const THUMBNAIL_SUFFIX: &str = ".thumb";
+
+/// Writes under a temporary name, then renames: a crash never leaves a half file under a
+/// real name.
+async fn write(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    let partial = path.with_extension("part");
+    tokio::fs::write(&partial, bytes).await?;
+    tokio::fs::rename(&partial, path).await
+}
+
+fn reader(bytes: &[u8]) -> Result<ImageReader<Cursor<&[u8]>>, AssetError> {
+    let format = detect(bytes)
+        .and_then(ImageFormat::from_mime_type)
+        .ok_or(AssetError::UnsupportedType)?;
+    Ok(ImageReader::with_format(Cursor::new(bytes), format))
+}
+
+/// Width and height as displayed, from the header alone: nothing is decoded. Cameras store
+/// photos sideways with a note on how to turn them.
+fn dimensions(bytes: &[u8]) -> Result<(u32, u32), AssetError> {
+    let mut decoder = reader(bytes)?
+        .into_decoder()
+        .map_err(|_| AssetError::UnsupportedType)?;
+    let (width, height) = decoder.dimensions();
+    Ok(match decoder.orientation() {
+        Ok(
+            Orientation::Rotate90
+            | Orientation::Rotate270
+            | Orientation::Rotate90FlipH
+            | Orientation::Rotate270FlipH,
+        ) => (height, width),
+        _ => (width, height),
+    })
+}
+
+/// A small WebP of the image. Decodes all of it, so it also proves the image is whole.
+fn thumbnail(bytes: &[u8]) -> Result<Vec<u8>, AssetError> {
+    let unsupported = |_| AssetError::UnsupportedType;
+    let mut decoder = reader(bytes)?.into_decoder().map_err(unsupported)?;
+    let orientation = decoder.orientation().unwrap_or(Orientation::NoTransforms);
+    let mut image = DynamicImage::from_decoder(decoder).map_err(unsupported)?;
+    if image.width().max(image.height()) > THUMBNAIL_SIDE {
+        image = image.thumbnail(THUMBNAIL_SIDE, THUMBNAIL_SIDE);
     }
-    let content_type = detect(bytes).ok_or(AssetError::UnsupportedType)?;
+    image.apply_orientation(orientation);
+    let mut webp = Cursor::new(Vec::new());
+    DynamicImage::ImageRgba8(image.into_rgba8())
+        .write_to(&mut webp, ImageFormat::WebP)
+        .map_err(unsupported)?;
+    Ok(webp.into_inner())
+}
+
+/// The file's name without control characters, cut to the limit.
+fn clean_name(name: &str) -> String {
+    let name: String = name
+        .chars()
+        .filter(|c| !c.is_control())
+        .take(ASSET_NAME_MAX)
+        .collect();
+    name.trim().to_owned()
+}
+
+/// An image to store. The caller checked who may upload it, and its size in bytes.
+pub struct Upload<'a> {
+    pub campaign_id: &'a str,
+    pub owner: &'a User,
+    pub name: &'a str,
+    pub in_library: bool,
+    pub bytes: Bytes,
+}
+
+/// Checks and stores an upload.
+pub async fn store(pool: &SqlitePool, dir: &Path, upload: Upload<'_>) -> Result<Asset, AssetError> {
+    let bytes = upload.bytes;
+    let content_type = detect(&bytes).ok_or(AssetError::UnsupportedType)?;
+    let (width, height) = dimensions(&bytes)?;
+    let side_max = if upload.owner.role == UserRole::Admin {
+        ASSET_SIDE_MAX
+    } else {
+        PLAYER_ASSET_SIDE_MAX
+    };
+    if width.max(height) > side_max {
+        return Err(AssetError::DimensionsTooLarge(side_max));
+    }
     let id = uuid::Uuid::now_v7().to_string();
-    let sha256 = Sha256::digest(bytes)
+    let sha256 = Sha256::digest(&bytes)
         .iter()
         .map(|b| format!("{b:02x}"))
         .collect::<String>();
 
-    // Write under a temporary name, then rename: a crash never leaves a half file under
-    // a real id.
     tokio::fs::create_dir_all(dir).await?;
-    let partial = dir.join(format!("{id}.part"));
-    tokio::fs::write(&partial, bytes).await?;
-    tokio::fs::rename(&partial, file(dir, &id)).await?;
+    if upload.in_library {
+        let _one = DECODING.acquire().await.map_err(std::io::Error::other)?;
+        let bytes = bytes.clone(); // shares the same memory
+        let small = tokio::task::spawn_blocking(move || thumbnail(&bytes))
+            .await
+            .map_err(std::io::Error::other)??;
+        write(&thumbnail_file(dir, &id), &small).await?;
+    }
+    write(&file(dir, &id), &bytes).await?;
 
+    let name = clean_name(upload.name);
     let created_at: String = sqlx::query_scalar(
-        "INSERT INTO assets (id, campaign_id, owner_id, content_type, size_bytes, sha256,
-                             created_at)
-         VALUES (?, ?, ?, ?, ?, ?, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+        "INSERT INTO assets (id, campaign_id, owner_id, name, content_type, size_bytes, width,
+                             height, in_library, sha256, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
          RETURNING created_at",
     )
     .bind(&id)
-    .bind(campaign_id)
-    .bind(&owner.id)
+    .bind(upload.campaign_id)
+    .bind(&upload.owner.id)
+    .bind(&name)
     .bind(content_type)
     .bind(i64::try_from(bytes.len()).unwrap_or(i64::MAX))
+    .bind(width)
+    .bind(height)
+    .bind(upload.in_library)
     .bind(sha256)
     .fetch_one(pool)
     .await?;
     Ok(Asset {
         id,
-        campaign_id: campaign_id.to_owned(),
+        campaign_id: upload.campaign_id.to_owned(),
+        name,
         content_type: content_type.to_owned(),
         size_bytes: bytes.len() as u64,
+        width: Some(width),
+        height: Some(height),
         created_at,
     })
+}
+
+const COLUMNS: &str =
+    "id, campaign_id, owner_id, name, content_type, size_bytes, width, height, created_at";
+
+fn from_row(row: &SqliteRow) -> Result<Asset, sqlx::Error> {
+    Ok(Asset {
+        id: row.try_get("id")?,
+        campaign_id: row.try_get("campaign_id")?,
+        name: row.try_get("name")?,
+        content_type: row.try_get("content_type")?,
+        size_bytes: u64::try_from(row.try_get::<i64, _>("size_bytes")?).unwrap_or(0),
+        width: row.try_get("width")?,
+        height: row.try_get("height")?,
+        created_at: row.try_get("created_at")?,
+    })
+}
+
+/// The library as `viewer` may see it, newest first: all of it for the GM, their own
+/// uploads for a player.
+pub async fn library(
+    pool: &SqlitePool,
+    campaign_id: &str,
+    viewer: &User,
+) -> Result<Vec<Asset>, AssetError> {
+    let rows = sqlx::query(sqlx::AssertSqlSafe(format!(
+        "SELECT {COLUMNS} FROM assets
+         WHERE campaign_id = ? AND in_library = 1 AND (? OR owner_id = ?)
+         ORDER BY id DESC"
+    )))
+    .bind(campaign_id)
+    .bind(viewer.role == UserRole::Admin)
+    .bind(&viewer.id)
+    .fetch_all(pool)
+    .await?;
+    Ok(rows.iter().map(from_row).collect::<Result<_, _>>()?)
+}
+
+/// Deletes a library image and its files, unless a document uses it.
+pub async fn delete(
+    pool: &SqlitePool,
+    dir: &Path,
+    campaign_id: &str,
+    id: &str,
+) -> Result<(), AssetError> {
+    let deleted = sqlx::query(
+        "DELETE FROM assets
+         WHERE id = ? AND campaign_id = ? AND in_library = 1
+           AND NOT EXISTS (SELECT 1 FROM documents WHERE image_asset_id = assets.id)",
+    )
+    .bind(id)
+    .bind(campaign_id)
+    .execute(pool)
+    .await?
+    .rows_affected();
+    if deleted == 0 {
+        let exists: bool = sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM assets
+                            WHERE id = ? AND campaign_id = ? AND in_library = 1)",
+        )
+        .bind(id)
+        .bind(campaign_id)
+        .fetch_one(pool)
+        .await?;
+        return Err(if exists {
+            AssetError::InUse
+        } else {
+            AssetError::NotFound
+        });
+    }
+    // The row is gone: a file that can't be removed now is swept at the next start.
+    for path in [file(dir, id), thumbnail_file(dir, id)] {
+        if let Err(e) = tokio::fs::remove_file(&path).await {
+            tracing::warn!("couldn't remove {}: {e}", path.display());
+        }
+    }
+    Ok(())
 }
 
 /// An asset's metadata plus who uploaded it.
@@ -118,22 +302,15 @@ pub struct StoredAsset {
 }
 
 pub async fn get(pool: &SqlitePool, id: &str) -> Result<StoredAsset, AssetError> {
-    let row = sqlx::query(
-        "SELECT id, campaign_id, owner_id, content_type, size_bytes, created_at
-         FROM assets WHERE id = ?",
-    )
+    let row = sqlx::query(sqlx::AssertSqlSafe(format!(
+        "SELECT {COLUMNS} FROM assets WHERE id = ?"
+    )))
     .bind(id)
     .fetch_optional(pool)
     .await?
     .ok_or(AssetError::NotFound)?;
     Ok(StoredAsset {
-        asset: Asset {
-            id: row.try_get("id")?,
-            campaign_id: row.try_get("campaign_id")?,
-            content_type: row.try_get("content_type")?,
-            size_bytes: u64::try_from(row.try_get::<i64, _>("size_bytes")?).unwrap_or(0),
-            created_at: row.try_get("created_at")?,
-        },
+        asset: from_row(&row)?,
         owner_id: row.try_get("owner_id")?,
     })
 }
@@ -166,7 +343,16 @@ pub async fn may_read(
 }
 
 pub async fn read(dir: &Path, id: &str) -> Result<Vec<u8>, AssetError> {
-    match tokio::fs::read(file(dir, id)).await {
+    read_file(&file(dir, id)).await
+}
+
+/// Not found for images outside the library: they have no thumbnail.
+pub async fn read_thumbnail(dir: &Path, id: &str) -> Result<Vec<u8>, AssetError> {
+    read_file(&thumbnail_file(dir, id)).await
+}
+
+async fn read_file(path: &Path) -> Result<Vec<u8>, AssetError> {
+    match tokio::fs::read(path).await {
         Ok(bytes) => Ok(bytes),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Err(AssetError::NotFound),
         Err(e) => Err(e.into()),
@@ -190,7 +376,8 @@ pub async fn sweep_orphans(pool: &SqlitePool, dir: &Path) -> Result<usize, Asset
     let mut removed = 0;
     while let Some(entry) = entries.next_entry().await? {
         let name = entry.file_name().to_string_lossy().into_owned();
-        if !known.contains(&name) {
+        let id = name.strip_suffix(THUMBNAIL_SUFFIX).unwrap_or(&name);
+        if !known.contains(id) {
             tokio::fs::remove_file(entry.path()).await?;
             removed += 1;
         }
