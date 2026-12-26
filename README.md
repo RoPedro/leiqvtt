@@ -99,6 +99,9 @@ vtt.example.com {
 }
 ```
 
+Images can be up to 50 MB. nginx refuses anything over 1 MB unless told otherwise: set
+`client_max_body_size 50m;`.
+
 Back up the data directory to back up everything.
 
 ## Run with Docker

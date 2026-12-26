@@ -13,19 +13,19 @@ import {
   type OpenDocument,
 } from "../documents";
 import { findGame } from "../games";
+import { DOCUMENT_IMAGE_SIZE_MAX, imageErrorText, imageSideMax } from "../images";
 import { renderMarkdown } from "../markdown";
 import { m } from "../paraglide/messages.js";
 import type { Role } from "../session";
 import { ClassicSheet } from "../sheet/ClassicSheet";
 import { useSheetFeatures } from "../sheet/featureStore";
 import { useSheet } from "../sheet/sheetStore";
+import { AssetPicker } from "./AssetPicker";
 import { ariaBool } from "./aria";
+import { ChooseImageMenu } from "./ChooseImageMenu";
 import { DeleteDocumentDialog, mayDelete } from "./DeleteDocumentDialog";
 import { FloatingWindow } from "./FloatingWindow";
 
-const IMAGE_TYPES = "image/png,image/jpeg,image/webp";
-/** The server's limit (`ASSET_SIZE_MAX` in crates/protocol): bigger files aren't sent. */
-export const IMAGE_SIZE_MAX = 10_000_000;
 /** An upload that gets no answer (a proxy can swallow the server's 413) gives up. */
 const UPLOAD_TIMEOUT_MS = 120_000;
 
@@ -51,13 +51,8 @@ function errorText(error: unknown): string {
       return m.document_error_text_too_long();
     case "document_version_conflict":
       return m.document_error_conflict();
-    case "asset_too_large":
-      return m.document_error_image_too_large();
-    case "http_error":
-      // No JSON error: a proxy in front of the server may turn its 413 into this.
-      return error.status === 413 ? m.document_error_image_too_large() : m.import_error_network();
-    case "asset_type_unsupported":
-      return m.document_error_image_type();
+    case "http_error": // not from our server: a proxy in front of it answered
+      return m.import_error_network();
     case "forbidden":
       return m.document_error_forbidden();
     default:
@@ -342,21 +337,23 @@ export function DocumentEditor(props: {
   const [uploading, setUploading] = createSignal(false);
   // Upload problems get a dialog: the user picked a file and is waiting on it.
   const [uploadError, setUploadError] = createSignal<string | undefined>();
+  const [picking, setPicking] = createSignal(false);
   const upload = async (file: File) => {
-    if (file.size > IMAGE_SIZE_MAX) {
-      setUploadError(m.document_error_image_too_large());
+    const limits = { megabytes: 10, isGm: props.isGm };
+    if (file.size > DOCUMENT_IMAGE_SIZE_MAX) {
+      setUploadError(m.image_error_too_large({ megabytes: limits.megabytes }));
       return;
     }
     setUploading(true);
     try {
-      const asset = await api.uploadAsset(
-        props.gameId,
-        file,
-        AbortSignal.timeout(UPLOAD_TIMEOUT_MS),
-      );
+      const asset = await api.uploadAsset(props.gameId, file, {
+        name: file.name,
+        documentId: props.document.id,
+        signal: AbortSignal.timeout(UPLOAD_TIMEOUT_MS),
+      });
       setImageId(asset.id);
     } catch (e) {
-      setUploadError(errorText(e));
+      setUploadError(imageErrorText(e, limits) ?? errorText(e));
     } finally {
       setUploading(false);
     }
@@ -393,127 +390,131 @@ export function DocumentEditor(props: {
   };
 
   return (
-    <form
-      class="form doc-editor"
-      onSubmit={(event) => {
-        event.preventDefault();
-        if (!busy()) void save(event.currentTarget);
-      }}
-    >
-      <label class="field">
-        <span class="field__label">{m.document_title()}</span>
-        <input
-          name="title"
-          type="text"
-          required
-          maxlength={120}
-          ref={initialValue(props.document.title)}
-        />
-      </label>
-
-      <div class="field">
-        <span class="field__label">{m.document_image()}</span>
-        <div class="doc-editor__image">
-          <Show
-            when={imageId()}
-            keyed
-            fallback={<span class="muted">{m.document_no_image()}</span>}
-          >
-            {(assetId) => <AssetImage assetId={assetId} alt="" class="doc-editor__preview" />}
-          </Show>
-          <label class="btn btn--small">
-            {imageId() ? m.document_image_replace() : m.document_image_choose()}
-            <input
-              type="file"
-              accept={IMAGE_TYPES}
-              class="visually-hidden"
-              disabled={uploading()}
-              onChange={(event) => {
-                const file = event.currentTarget.files?.[0];
-                event.currentTarget.value = "";
-                if (file) void upload(file);
-              }}
-            />
-          </label>
-          <Show when={imageId()}>
-            <button
-              type="button"
-              class="btn btn--small btn--ghost"
-              onClick={() => setImageId(null)}
-            >
-              {m.document_image_remove()}
-            </button>
-          </Show>
-        </div>
-        <span class="field__hint">{m.document_image_hint()}</span>
-      </div>
-
-      <label class="field">
-        <span class="field__label">{m.document_description()}</span>
-        <textarea
-          class="doc-editor__text"
-          name="description"
-          rows={10}
-          maxlength={20000}
-          ref={initialValue(props.document.description)}
-        />
-        <span class="field__hint">{m.document_markdown_hint()}</span>
-      </label>
-
-      <Show when={props.isGm}>
+    <>
+      <form
+        class="form doc-editor"
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (!busy()) void save(event.currentTarget);
+        }}
+      >
         <label class="field">
-          <span class="field__label">{m.document_gm_notes()}</span>
-          <textarea
-            class="doc-editor__text"
-            name="gm_notes"
-            rows={4}
-            maxlength={20000}
-            ref={initialValue(props.document.gm_notes ?? "")}
+          <span class="field__label">{m.document_title()}</span>
+          <input
+            name="title"
+            type="text"
+            required
+            maxlength={120}
+            ref={initialValue(props.document.title)}
           />
-          <span class="field__hint">{m.document_gm_notes_hint()}</span>
         </label>
-      </Show>
 
-      <Show when={error()}>
-        {(problem) => (
-          <div class="form-error" role="alert">
-            {problem().text}{" "}
-            <Show when={problem().conflict}>
-              <button type="button" class="link-button" onClick={() => props.onReload()}>
-                {m.document_reload()}
+        <div class="field">
+          <span class="field__label">{m.document_image()}</span>
+          <div class="doc-editor__image">
+            <Show
+              when={imageId()}
+              keyed
+              fallback={<span class="muted">{m.document_no_image()}</span>}
+            >
+              {(assetId) => <AssetImage assetId={assetId} alt="" class="doc-editor__preview" />}
+            </Show>
+            <ChooseImageMenu
+              label={imageId() ? m.document_image_replace() : m.document_image_choose()}
+              disabled={uploading()}
+              onFile={(file) => void upload(file)}
+              onPickAsset={() => setPicking(true)}
+            />
+            <Show when={imageId()}>
+              <button
+                type="button"
+                class="btn btn--small btn--ghost"
+                onClick={() => setImageId(null)}
+              >
+                {m.document_image_remove()}
               </button>
             </Show>
           </div>
-        )}
-      </Show>
+          <span class="field__hint">
+            {m.document_image_hint({ pixels: imageSideMax(props.isGm) })}
+          </span>
+        </div>
 
-      <Show when={uploadError()}>
-        {(message) => (
-          <ErrorDialog
-            title={m.document_image_error_title()}
-            message={message()}
-            onClose={() => setUploadError(undefined)}
+        <label class="field">
+          <span class="field__label">{m.document_description()}</span>
+          <textarea
+            class="doc-editor__text"
+            name="description"
+            rows={10}
+            maxlength={20000}
+            ref={initialValue(props.document.description)}
           />
-        )}
-      </Show>
+          <span class="field__hint">{m.document_markdown_hint()}</span>
+        </label>
 
-      <div class="doc-editor__buttons">
-        <Show when={props.canDelete}>
-          <button
-            type="button"
-            class="btn btn--ghost doc-editor__delete"
-            onClick={() => props.onDelete()}
-          >
-            {m.document_delete()}
-          </button>
+        <Show when={props.isGm}>
+          <label class="field">
+            <span class="field__label">{m.document_gm_notes()}</span>
+            <textarea
+              class="doc-editor__text"
+              name="gm_notes"
+              rows={4}
+              maxlength={20000}
+              ref={initialValue(props.document.gm_notes ?? "")}
+            />
+            <span class="field__hint">{m.document_gm_notes_hint()}</span>
+          </label>
         </Show>
-        <button type="button" class="btn btn--ghost" onClick={() => props.onDone(undefined)}>
-          {m.document_cancel()}
-        </button>
-        <button type="submit" class="btn btn--primary" disabled={busy()}>
-          {m.document_save()}
-        </button>
-      </div>
-    </form>
+
+        <Show when={error()}>
+          {(problem) => (
+            <div class="form-error" role="alert">
+              {problem().text}{" "}
+              <Show when={problem().conflict}>
+                <button type="button" class="link-button" onClick={() => props.onReload()}>
+                  {m.document_reload()}
+                </button>
+              </Show>
+            </div>
+          )}
+        </Show>
+
+        <Show when={uploadError()}>
+          {(message) => (
+            <ErrorDialog
+              title={m.document_image_error_title()}
+              message={message()}
+              onClose={() => setUploadError(undefined)}
+            />
+          )}
+        </Show>
+
+        <div class="doc-editor__buttons">
+          <Show when={props.canDelete}>
+            <button
+              type="button"
+              class="btn btn--ghost doc-editor__delete"
+              onClick={() => props.onDelete()}
+            >
+              {m.document_delete()}
+            </button>
+          </Show>
+          <button type="button" class="btn btn--ghost" onClick={() => props.onDone(undefined)}>
+            {m.document_cancel()}
+          </button>
+          <button type="submit" class="btn btn--primary" disabled={busy()}>
+            {m.document_save()}
+          </button>
+        </div>
+      </form>
+      {/* Outside the form: Enter in the picker's search must not save the document. */}
+      <Show when={picking()}>
+        <AssetPicker
+          gameId={props.gameId}
+          onPick={(asset) => setImageId(asset.id)}
+          onClose={() => setPicking(false)}
+        />
+      </Show>
+    </>
   );
 }

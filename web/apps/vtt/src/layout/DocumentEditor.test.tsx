@@ -2,6 +2,7 @@ import { ApiRequestError, type Document } from "@leiqvtt/client-sdk";
 import { render } from "@solidjs/web";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "../api";
+import { m } from "../paraglide/messages.js";
 import { DocumentEditor } from "./DocumentWindow";
 
 vi.mock("../api", () => ({
@@ -9,6 +10,8 @@ vi.mock("../api", () => ({
     uploadAsset: vi.fn(),
     updateDocument: vi.fn(),
     assetBlob: vi.fn(),
+    assets: vi.fn(),
+    assetThumbnail: vi.fn(),
   },
 }));
 
@@ -46,6 +49,9 @@ describe("DocumentEditor", () => {
     vi.mocked(api.uploadAsset).mockResolvedValue({
       id: "asset-1",
       campaign_id: "game-1",
+      name: "token.webp",
+      width: 10,
+      height: 10,
       content_type: "image/webp",
       size_bytes: 10,
       created_at: "2026-12-19T00:00:00.000Z",
@@ -101,7 +107,12 @@ describe("DocumentEditor", () => {
     });
     file.dispatchEvent(new Event("change", { bubbles: true }));
     await flush();
-    expect(api.uploadAsset).toHaveBeenCalledOnce();
+    // The server lets players upload only for a document of theirs.
+    expect(api.uploadAsset).toHaveBeenCalledWith(
+      "game-1",
+      expect.any(File),
+      expect.objectContaining({ documentId: "doc-1" }),
+    );
 
     // The fields still hold what was typed…
     expect(field<HTMLInputElement>('input[name="title"]').value).toBe("Carta");
@@ -176,6 +187,42 @@ describe("DocumentEditor", () => {
     expect(api.updateDocument).toHaveBeenCalledWith("game-1", "doc-1", {
       version: 1,
       description: "Enquanto envia",
+    });
+  });
+
+  it("uses an image from the game's Assets without uploading it again", async () => {
+    vi.mocked(api.assetThumbnail).mockRejectedValue(new Error("no images in tests"));
+    vi.mocked(api.assets).mockResolvedValue({
+      assets: [
+        {
+          id: "map-1",
+          campaign_id: "game-1",
+          name: "Vila.png",
+          content_type: "image/png",
+          size_bytes: 10,
+          width: 10,
+          height: 10,
+          created_at: "2026-12-26T00:00:00.000Z",
+        },
+      ],
+    });
+    field(".new-doc").dispatchEvent(new MouseEvent("mouseenter"));
+    await flush();
+    const option = [...host.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(
+      (item) => item.textContent === m.document_image_from_assets(),
+    );
+    option?.click();
+    await flush();
+    await flush();
+    document.querySelector<HTMLButtonElement>("dialog .asset-card--choice")?.click();
+    await flush();
+    expect(document.querySelector("dialog")).toBeNull();
+    field<HTMLFormElement>("form").requestSubmit();
+    await flush();
+    expect(api.uploadAsset).not.toHaveBeenCalled();
+    expect(api.updateDocument).toHaveBeenCalledWith("game-1", "doc-1", {
+      version: 1,
+      image_asset_id: "map-1",
     });
   });
 

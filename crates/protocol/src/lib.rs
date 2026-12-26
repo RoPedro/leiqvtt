@@ -4,6 +4,7 @@
 //! TypeScript bindings are generated from it with ts-rs: run `just gen`.
 
 mod actor;
+mod asset;
 mod auth;
 mod campaign;
 mod chat;
@@ -19,6 +20,10 @@ mod sheet_feature;
 mod sheet_race;
 
 pub use actor::{ActorKind, ActorList, ActorSummary};
+pub use asset::{
+    ASSET_NAME_MAX, ASSET_SIDE_MAX, ASSET_SIZE_MAX, Asset, AssetList, LIBRARY_ASSET_SIZE_MAX,
+    PLAYER_ASSET_SIDE_MAX,
+};
 pub use auth::{
     DISPLAY_NAME_MAX, GameChoice, LoginRequest, LoginResponse, PASSWORD_MAX, PASSWORD_MIN, Session,
     USERNAME_MAX, USERNAME_MIN, UpdateProfileRequest, User, UserRole,
@@ -38,9 +43,8 @@ pub use compendium::{
     StartImportRequest, UploadStatus,
 };
 pub use document::{
-    ASSET_SIZE_MAX, Asset, CreateDocumentRequest, DOCUMENT_TEXT_MAX, DOCUMENT_TITLE_MAX, Document,
-    DocumentList, DocumentSummary, DocumentVisibility, RevealMode, RevealRequest,
-    UpdateDocumentRequest,
+    CreateDocumentRequest, DOCUMENT_TEXT_MAX, DOCUMENT_TITLE_MAX, Document, DocumentList,
+    DocumentSummary, DocumentVisibility, RevealMode, RevealRequest, UpdateDocumentRequest,
 };
 pub use error::{ApiError, ErrorBody};
 pub use health::{HealthResponse, HealthStatus};

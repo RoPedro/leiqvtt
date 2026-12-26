@@ -7,6 +7,7 @@ export type { ActorList } from "./generated/ActorList";
 export type { ActorSummary } from "./generated/ActorSummary";
 export type { ApiError } from "./generated/ApiError";
 export type { Asset } from "./generated/Asset";
+export type { AssetList } from "./generated/AssetList";
 export type { Campaign } from "./generated/Campaign";
 export type { CampaignList } from "./generated/CampaignList";
 export type { ChatAuthor } from "./generated/ChatAuthor";
@@ -110,6 +111,7 @@ export { RealtimeClient, type RealtimeOptions, type RealtimeStatus } from "./rea
 import type { ActorList } from "./generated/ActorList";
 import type { ApiError } from "./generated/ApiError";
 import type { Asset } from "./generated/Asset";
+import type { AssetList } from "./generated/AssetList";
 import type { Campaign } from "./generated/Campaign";
 import type { CampaignList } from "./generated/CampaignList";
 import type { ChatEntry } from "./generated/ChatEntry";
@@ -489,20 +491,53 @@ export class ApiClient {
     return this.request<Document>("POST", `${documentPath(campaignId, documentId)}/hide`);
   }
 
-  /** Uploads an image (PNG, JPEG or WebP, at most 10 MB) to a game. */
-  uploadAsset(campaignId: string, image: Blob, signal?: AbortSignal): Promise<Asset> {
-    return this.request<Asset>("POST", `/campaigns/${encodeURIComponent(campaignId)}/assets`, {
-      raw: image,
-      ...(signal ? { signal } : {}),
-    });
+  /** The game's image library, as this user may see it. */
+  assets(campaignId: string): Promise<AssetList> {
+    return this.request<AssetList>("GET", `/campaigns/${encodeURIComponent(campaignId)}/assets`);
+  }
+
+  /**
+   * Uploads a PNG, JPEG or WebP image: for a document (at most 10 MB) when `documentId` is
+   * given, else to the library (GM only, at most 50 MB).
+   */
+  uploadAsset(
+    campaignId: string,
+    image: Blob,
+    options: { name?: string; documentId?: string; signal?: AbortSignal } = {},
+  ): Promise<Asset> {
+    const query = new URLSearchParams();
+    if (options.name !== undefined) query.set("name", options.name);
+    if (options.documentId !== undefined) query.set("document_id", options.documentId);
+    return this.request<Asset>(
+      "POST",
+      `/campaigns/${encodeURIComponent(campaignId)}/assets?${query}`,
+      { raw: image, signal: options.signal },
+    );
+  }
+
+  /** Deletes a library image for good (GM only). */
+  deleteAsset(campaignId: string, assetId: string): Promise<void> {
+    return this.request<void>(
+      "DELETE",
+      `/campaigns/${encodeURIComponent(campaignId)}/assets/${encodeURIComponent(assetId)}`,
+    );
   }
 
   /**
    * An image's bytes. Images need the bearer token, so `<img src>` can't load them
    * directly: turn the blob into an object URL.
    */
-  async assetBlob(assetId: string): Promise<Blob> {
-    const response = await fetch(`${this.baseUrl}/api/v1/assets/${encodeURIComponent(assetId)}`, {
+  assetBlob(assetId: string): Promise<Blob> {
+    return this.blob(`/assets/${encodeURIComponent(assetId)}`);
+  }
+
+  /** A small version of a library image. */
+  assetThumbnail(assetId: string): Promise<Blob> {
+    return this.blob(`/assets/${encodeURIComponent(assetId)}/thumbnail`);
+  }
+
+  private async blob(path: string): Promise<Blob> {
+    const response = await fetch(`${this.baseUrl}/api/v1${path}`, {
       headers: this.token ? { Authorization: `Bearer ${this.token}` } : {},
     });
     if (!response.ok) throw await toError(response);

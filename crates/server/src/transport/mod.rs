@@ -2,6 +2,7 @@
 //! No game logic lives here (ARCHITECTURE.md §4.2).
 
 pub mod api;
+pub mod assets;
 pub mod auth;
 pub mod campaigns;
 pub mod compendium;

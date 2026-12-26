@@ -5,22 +5,30 @@ import { api } from "../api";
 // Asset bytes never change, so each is fetched once per page load.
 const cache = new Map<string, Promise<string>>();
 
-function objectUrl(assetId: string): Promise<string> {
-  let url = cache.get(assetId);
+function objectUrl(assetId: string, thumbnail: boolean): Promise<string> {
+  const key = thumbnail ? `${assetId}/thumbnail` : assetId;
+  let url = cache.get(key);
   if (!url) {
-    url = api.assetBlob(assetId).then((blob) => URL.createObjectURL(blob));
-    url.catch(() => cache.delete(assetId)); // try again next time
-    cache.set(assetId, url);
+    const bytes = thumbnail ? api.assetThumbnail(assetId) : api.assetBlob(assetId);
+    url = bytes.then((blob) => URL.createObjectURL(blob));
+    url.catch(() => cache.delete(key)); // try again next time
+    cache.set(key, url);
   }
   return url;
 }
 
 /** An uploaded image. Shows nothing while loading or if it can't be read. */
-export function AssetImage(props: { assetId: string; alt: string; class?: string | undefined }) {
+export function AssetImage(props: {
+  assetId: string;
+  alt: string;
+  class?: string | undefined;
+  /** The small version; only library images have one. */
+  thumbnail?: boolean;
+}) {
   const [src, setSrc] = createSignal<string | undefined>();
   onSettled(() => {
     let current = true;
-    objectUrl(props.assetId).then(
+    objectUrl(props.assetId, props.thumbnail === true).then(
       (url) => current && setSrc(url),
       () => undefined,
     );
