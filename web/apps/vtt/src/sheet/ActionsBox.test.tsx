@@ -91,6 +91,7 @@ function sheet(canEdit: boolean): Sheet {
     name: "Ana",
     can_edit: canEdit,
     level: 5,
+    alignment: "none",
     proficiency_bonus: 3,
     abilities: [],
     skills: [],

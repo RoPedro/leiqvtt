@@ -13,6 +13,7 @@ use leiqvtt_protocol::{
     SetSheetRaceRequest, SheetClassInfo, SheetFeatureRef, SheetFeatures, SheetGrant,
     SheetGrantChoice, SheetGrantKind, SheetGrantLine, User,
 };
+use serde_json::Value;
 use sqlx::SqlitePool;
 
 use crate::compendium::browse::{self, Viewer};
@@ -83,12 +84,7 @@ impl LoadedRace {
 
     /// A trait's text, as an entry with only that part of the race's.
     pub(crate) fn trait_text(&self, of: &RaceTrait) -> CompendiumEntry {
-        let entries = of.block.get("entries").cloned().unwrap_or_default();
-        CompendiumEntry {
-            name: of.name.clone(),
-            data: serde_json::json!({ "entries": entries }),
-            ..self.whole().clone()
-        }
+        part_of(self.whole(), &of.name, &of.block)
     }
 
     /// Fills in the sheet's race, its choices and what it gives.
@@ -120,9 +116,21 @@ impl LoadedRace {
     }
 }
 
-/// Adds proficiencies that aren't listed yet. Skills have their own place on the sheet.
+/// One named block of an entry, as an entry with only that text.
+pub(crate) fn part_of(whole: &CompendiumEntry, name: &str, block: &Value) -> CompendiumEntry {
+    let entries = block.get("entries").cloned().unwrap_or_default();
+    CompendiumEntry {
+        name: name.to_owned(),
+        data: serde_json::json!({ "entries": entries }),
+        ..whole.clone()
+    }
+}
+
+/// Adds proficiencies that aren't listed yet. Skills have their own place on the sheet,
+/// and feats are among its features.
 pub(crate) fn add_lines(lines: &mut Vec<SheetGrantLine>, grants: &[Grant], origin: &str) {
-    for grant in grants.iter().filter(|g| g.kind != GrantKind::Skill) {
+    let listed = |g: &&Grant| !matches!(g.kind, GrantKind::Skill | GrantKind::Feat);
+    for grant in grants.iter().filter(listed) {
         let grant = wire_grant(grant);
         if !lines.iter().any(|l| l.grant == grant) {
             lines.push(SheetGrantLine {
@@ -133,7 +141,7 @@ pub(crate) fn add_lines(lines: &mut Vec<SheetGrantLine>, grants: &[Grant], origi
     }
 }
 
-fn wire_choice(choice: &GrantChoice, picked: &[Grant]) -> SheetGrantChoice {
+pub(crate) fn wire_choice(choice: &GrantChoice, picked: &[Grant]) -> SheetGrantChoice {
     SheetGrantChoice {
         count: u32::try_from(choice.count).unwrap_or(u32::MAX),
         options: choice.options.iter().map(wire_grant).collect(),
@@ -149,18 +157,21 @@ fn wire_grant(grant: &Grant) -> SheetGrant {
             GrantKind::Weapon => SheetGrantKind::Weapon,
             GrantKind::Tool => SheetGrantKind::Tool,
             GrantKind::Language => SheetGrantKind::Language,
+            GrantKind::Feat => SheetGrantKind::Feat,
         },
         value: grant.value.clone(),
+        name: None,
     }
 }
 
-fn rules_grant(grant: &SheetGrant) -> Grant {
+pub(crate) fn rules_grant(grant: &SheetGrant) -> Grant {
     let kind = match grant.kind {
         SheetGrantKind::Skill => GrantKind::Skill,
         SheetGrantKind::Armor => GrantKind::Armor,
         SheetGrantKind::Weapon => GrantKind::Weapon,
         SheetGrantKind::Tool => GrantKind::Tool,
         SheetGrantKind::Language => GrantKind::Language,
+        SheetGrantKind::Feat => GrantKind::Feat,
     };
     Grant::new(kind, &grant.value)
 }
@@ -196,18 +207,19 @@ pub async fn options(
 
 /// Reads an entry about to go on the sheet. What's already there stays valid when the GM
 /// changes the game's filters.
-async fn choose(
+pub(crate) async fn choose(
     pool: &SqlitePool,
     campaign_id: &str,
     editor: &User,
     all_editions: Option<bool>,
+    kind: &str,
     key: &str,
     current: Option<&str>,
 ) -> Result<CompendiumEntry, SheetError> {
     if current != Some(key) {
-        check_visible(pool, campaign_id, editor, all_editions, "race", key).await?;
+        check_visible(pool, campaign_id, editor, all_editions, kind, key).await?;
     }
-    browse::read_whole(pool, "race", key)
+    browse::read_whole(pool, kind, key)
         .await?
         .ok_or(SheetError::EntryNotFound)
 }
@@ -240,9 +252,11 @@ pub async fn set(
         let all = request.all_editions;
         let old_race = old.as_ref().map(|o| o.race.as_str());
         let old_subrace = old.as_ref().and_then(|o| o.subrace.as_deref());
-        let race = choose(pool, campaign_id, editor, all, &race_key, old_race).await?;
+        let race = choose(pool, campaign_id, editor, all, "race", &race_key, old_race).await?;
         let subrace = match &subrace_key {
-            Some(key) => Some(choose(pool, campaign_id, editor, all, key, old_subrace).await?),
+            Some(key) => {
+                Some(choose(pool, campaign_id, editor, all, "race", key, old_subrace).await?)
+            }
             None => None,
         };
         if let Some(subrace) = &subrace

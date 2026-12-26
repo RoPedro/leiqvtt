@@ -3,6 +3,7 @@ import type { ActorKind } from "./ActorKind";
 import type { SheetAbility } from "./SheetAbility";
 import type { SheetAbilityValue } from "./SheetAbilityValue";
 import type { SheetAction } from "./SheetAction";
+import type { SheetAlignment } from "./SheetAlignment";
 import type { SheetSkillValue } from "./SheetSkillValue";
 
 export type Sheet = { document_id: string, actor_id: string, kind: ActorKind, 
@@ -13,7 +14,7 @@ name: string,
 /**
  * Whether this viewer may edit it (its owner, or the GM).
  */
-can_edit: boolean, level: number, proficiency_bonus: number, 
+can_edit: boolean, level: number, alignment: SheetAlignment, proficiency_bonus: number, 
 /**
  * All six, in order: str, dex, con, int, wis, cha.
  */

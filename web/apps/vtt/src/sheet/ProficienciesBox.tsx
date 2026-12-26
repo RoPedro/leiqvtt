@@ -1,6 +1,6 @@
 // Armor, weapons, tools and languages, under the skills as on the official sheet
-// (docs/CLASS_SHEETS.md §6.9), and what the race lets the player pick. The server says
-// what each race and class gives.
+// (docs/CLASS_SHEETS.md §6.9), and what the race and the background let the player
+// pick. The server says what each of them gives.
 
 import type {
   SheetFeatures,
@@ -18,9 +18,9 @@ const KINDS: readonly SheetGrantKind[] = ["armor", "weapon", "tool", "language"]
 const same = (a: SheetGrant, b: SheetGrant) => a.kind === b.kind && a.value === b.value;
 const id = (grant: SheetGrant) => `${grant.kind}:${grant.value}`;
 
-/** How many of the race's picks the player still has to make. */
+/** How many of the race's and background's picks the player still has to make. */
 export function missingPicks(list: SheetFeatures | undefined): number {
-  return (list?.race_choices ?? []).reduce(
+  return [...(list?.race_choices ?? []), ...(list?.background_choices ?? [])].reduce(
     (sum, choice) => sum + choice.count - choice.picked.length,
     0,
   );
@@ -32,23 +32,26 @@ export function ProficienciesBox(props: {
   ref?: (element: HTMLElement) => void;
 }) {
   const list = () => props.features.list();
-  const choices = () => list()?.race_choices ?? [];
+  const raceChoices = () => list()?.race_choices ?? [];
+  const backgroundChoices = () => list()?.background_choices ?? [];
   const ofKind = (kind: SheetGrantKind) =>
     (list()?.proficiencies ?? []).filter((each) => each.kind === kind);
 
-  /** Replaces one pick (none to clear it) and sends all of them. */
-  const pick = (choice: number, place: number, value: string) => {
-    const picks = choices().flatMap((each, index) => {
+  /** All the picks of `choices` with one replaced (none to clear it). */
+  const withPick = (choices: SheetGrantChoice[], choice: number, place: number, value: string) =>
+    choices.flatMap((each, index) => {
       if (index !== choice) return each.picked;
       const picked = [...each.picked];
       const option = each.options.find((o) => id(o) === value);
       picked.splice(place, 1, ...(option ? [option] : []));
       return picked;
     });
-    void props.features.setRace(list()?.race?.key, list()?.subrace?.key, picks);
-  };
 
-  const Pick = (p: { choice: SheetGrantChoice; index: number; place: number }) => {
+  const Pick = (p: {
+    choice: SheetGrantChoice;
+    place: number;
+    onPick: (value: string) => void;
+  }) => {
     const current = () => p.choice.picked[p.place];
     /** Without what the other fields of this choice already have. */
     const options = () =>
@@ -65,10 +68,7 @@ export function ProficienciesBox(props: {
             count: p.choice.count,
           })}
         </span>
-        <select
-          class="settings__select"
-          onChange={(event) => pick(p.index, p.place, event.currentTarget.value)}
-        >
+        <select class="settings__select" onChange={(event) => p.onPick(event.currentTarget.value)}>
           <option value="" selected={current() === undefined}>
             {m.sheet_race_choice_unset()}
           </option>
@@ -87,10 +87,43 @@ export function ProficienciesBox(props: {
     );
   };
 
+  /** The choices of the race or the background, sent together after each pick. */
+  const Picks = (p: {
+    legend: string;
+    choices: SheetGrantChoice[];
+    onPick: (picks: SheetGrant[]) => void;
+  }) => (
+    <Show when={props.canEdit && p.choices.length > 0}>
+      <fieldset class="proficiencies-box__picks">
+        <legend>{p.legend}</legend>
+        {/* By place, not by content: a pick must not rebuild the field in use. */}
+        <For each={p.choices} keyed={false}>
+          {(choice, index) => (
+            <Repeat count={choice().count}>
+              {(place) => (
+                <Pick
+                  choice={choice()}
+                  place={place}
+                  onPick={(value) => p.onPick(withPick(p.choices, index, place, value))}
+                />
+              )}
+            </Repeat>
+          )}
+        </For>
+      </fieldset>
+    </Show>
+  );
+
   return (
     <section class="sheet-panel proficiencies-box" ref={props.ref}>
       <h4 class="proficiencies-box__title">{m.sheet_proficiencies()}</h4>
-      <Show when={(list()?.proficiencies ?? []).length === 0 && choices().length === 0}>
+      <Show
+        when={
+          (list()?.proficiencies ?? []).length === 0 &&
+          raceChoices().length === 0 &&
+          backgroundChoices().length === 0
+        }
+      >
         <p class="muted proficiencies-box__none">{m.sheet_proficiencies_none()}</p>
       </Show>
       <dl class="proficiencies-box__list">
@@ -113,19 +146,18 @@ export function ProficienciesBox(props: {
           )}
         </For>
       </dl>
-      <Show when={props.canEdit && choices().length > 0}>
-        <fieldset class="proficiencies-box__picks">
-          <legend>{m.sheet_race_choices()}</legend>
-          {/* By place, not by content: a pick must not rebuild the field in use. */}
-          <For each={choices()} keyed={false}>
-            {(choice, index) => (
-              <Repeat count={choice().count}>
-                {(place) => <Pick choice={choice()} index={index} place={place} />}
-              </Repeat>
-            )}
-          </For>
-        </fieldset>
-      </Show>
+      <Picks
+        legend={m.sheet_race_choices()}
+        choices={raceChoices()}
+        onPick={(picks) =>
+          void props.features.setRace(list()?.race?.key, list()?.subrace?.key, picks)
+        }
+      />
+      <Picks
+        legend={m.sheet_background_choices()}
+        choices={backgroundChoices()}
+        onPick={(picks) => void props.features.setBackground(list()?.background?.key, picks)}
+      />
     </section>
   );
 }

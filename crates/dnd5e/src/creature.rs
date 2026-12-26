@@ -110,6 +110,9 @@ pub struct Creature {
     /// The race and subrace, and what they gave (PCs).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub race: Option<crate::races::RaceChoice>,
+    /// The background, and what it gave (PCs).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub background: Option<crate::backgrounds::BackgroundChoice>,
 }
 
 impl Creature {
@@ -158,6 +161,7 @@ impl Creature {
             class: None,
             feature_choices: Vec::new(),
             race: None,
+            background: None,
         }
     }
 }

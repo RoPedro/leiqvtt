@@ -15,6 +15,7 @@ mod invite;
 mod roll;
 mod sheet;
 mod sheet_action;
+mod sheet_background;
 mod sheet_feature;
 mod sheet_race;
 
@@ -53,8 +54,9 @@ pub use roll::{
 };
 pub use sheet::{
     ABILITY_SCORE_MAX, ABILITY_SCORE_MIN, AbilityScoreChange, CHARACTER_LEVEL_MAX, RollLabel,
-    SaveProficiencyChange, Sheet, SheetAbility, SheetAbilityValue, SheetCheck, SheetProficiency,
-    SheetRollRequest, SheetSkill, SheetSkillValue, SkillProficiencyChange, UpdateSheetRequest,
+    SaveProficiencyChange, Sheet, SheetAbility, SheetAbilityValue, SheetAlignment, SheetCheck,
+    SheetProficiency, SheetRollRequest, SheetSkill, SheetSkillValue, SkillProficiencyChange,
+    UpdateSheetRequest,
 };
 pub use sheet_action::{
     SHEET_DAMAGE_PARTS_MAX, SheetAction, SheetActionAbility, SheetActionCard,
@@ -62,10 +64,11 @@ pub use sheet_action::{
     SheetActionSave, SheetActionSource, SheetAttack, SheetAttackRoll, SheetDamage, SheetDamageRoll,
     SheetDamageType, SheetDiceResult, SheetLevelDice, SheetSaveCall, SheetSaveDc,
 };
+pub use sheet_background::SetSheetBackgroundRequest;
 pub use sheet_feature::{
     SetSheetClassRequest, SheetClassInfo, SheetFeature, SheetFeatureAction,
-    SheetFeatureActionChoice, SheetFeatureRef, SheetFeatureStatus, SheetFeatureText, SheetFeatures,
-    UpdateSheetFeatureRequest,
+    SheetFeatureActionChoice, SheetFeatureGiver, SheetFeatureRef, SheetFeatureStatus,
+    SheetFeatureText, SheetFeatures, UpdateSheetFeatureRequest,
 };
 pub use sheet_race::{
     CompendiumRace, CompendiumRaceList, SetSheetRaceRequest, SheetGrant, SheetGrantChoice,

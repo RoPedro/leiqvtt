@@ -9,7 +9,7 @@
 //! - `PATCH …/features` with [`UpdateSheetFeatureRequest`] → [`SheetFeatures`]: hides,
 //!   adds or relabels one feature.
 //! - `GET …/features/text?kind=…&key=…` → [`SheetFeatureText`]: a feature's full text. Also
-//!   takes [`SheetClassInfo::about`], the subclass's or race's description. Someone who may only look
+//!   takes [`SheetClassInfo::about`], the subclass's, race's or background's description. Someone who may only look
 //!   at the sheet gets `compendium_entry_not_found` for a text their compendium hides
 //!   (`all_editions=true`: their own "show all editions" choice).
 //! - `POST …/features/share` with [`SheetFeatureRef`] → [`SheetFeatureText`], posted to the
@@ -61,17 +61,34 @@ pub enum SheetFeatureStatus {
     Optional,
 }
 
+/// Which of the character's choices gives a feature.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+#[ts(export)]
+pub enum SheetFeatureGiver {
+    /// The class or subclass.
+    Class,
+    /// The race or subrace.
+    Race,
+    Background,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct SheetFeature {
-    /// `class_feature`, `subclass_feature`, `optional_feature`, `feat` or `race_trait`.
-    /// A race's trait isn't a compendium entry: its key is only good for this sheet.
+    /// `class_feature`, `subclass_feature`, `optional_feature`, `feat`, `race_trait` or
+    /// `background_feature`. The last two aren't compendium entries: their keys are only
+    /// good for this sheet.
     pub kind: String,
     pub key: String,
     pub name: String,
-    /// Where it comes from: the class's, subclass's, race's or book's name.
+    /// Where it comes from: the class's, subclass's, race's, background's or book's name.
     pub origin: String,
-    /// The level it's gained at; missing for feats and optional features.
+    /// Missing when it was added by hand.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub given_by: Option<SheetFeatureGiver>,
+    /// The level it's gained at; missing for feats, optional features and backgrounds'.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub level: Option<i32>,
@@ -84,14 +101,14 @@ pub struct SheetFeature {
     pub added: bool,
 }
 
-/// A sheet's class or subclass, race or subrace.
+/// A sheet's class or subclass, race or subrace, or background.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct SheetClassInfo {
     pub key: String,
     pub name: String,
     pub source: String,
-    /// A subclass's or race's description, for `…/features/text`. A subrace's includes
+    /// A subclass's, race's or background's description, for `…/features/text`. A subrace's includes
     /// its race's, so only the last one chosen has it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
@@ -127,12 +144,18 @@ pub struct SheetFeatures {
     /// What the race lets the player pick.
     #[serde(default)]
     pub race_choices: Vec<SheetGrantChoice>,
-    /// Armor, weapons, tools and languages, from the race and then the class. Skills are
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub background: Option<SheetClassInfo>,
+    /// What the background lets the player pick, feats included.
+    #[serde(default)]
+    pub background_choices: Vec<SheetGrantChoice>,
+    /// Armor, weapons, tools and languages, from the race, the background and the class. Skills are
     /// on the sheet itself ([`crate::Sheet::skills`]).
     #[serde(default)]
     pub proficiencies: Vec<SheetGrantLine>,
     /// By level, the class's before the subclass's, then those added by hand, then the
-    /// race's traits.
+    /// race's traits, then the background's features and feats.
     pub features: Vec<SheetFeature>,
 }
 
@@ -204,6 +227,7 @@ mod tests {
             key: "fury|tester|tst|1|tst".into(),
             name: "Fury".into(),
             origin: "Tester".into(),
+            given_by: Some(SheetFeatureGiver::Class),
             level: Some(1),
             action: Some(SheetFeatureAction::Bonus),
             status: SheetFeatureStatus::Shown,
@@ -236,6 +260,8 @@ mod tests {
             race: None,
             subrace: None,
             race_choices: Vec::new(),
+            background: None,
+            background_choices: Vec::new(),
             proficiencies: Vec::new(),
             features: vec![feature],
         };
