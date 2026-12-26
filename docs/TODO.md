@@ -471,8 +471,13 @@ Playing music for all players should be easy.
 
 - [ ] Each scene has a grid type: **square**, **hex (pointy-top)**, **hex (flat-top)**,
       or none (gridless).
-- [ ] Grid settings: cell size (pixels), offset (to line up with the map image),
-      color and opacity, and the distance per cell (for example 5 ft).
+- [ ] Grid settings: color and opacity (with map images, step 4 of §3.9), and the distance per
+      cell, for example 5 ft (with the ruler). There is no cell size: positions are measured
+      in cells, and map images are resized to fit them (ARCHITECTURE.md D-22).
+- [ ] **Lining up a map image with the grid** (decided 2026-12-26): the GM moves and
+      resizes the image, and its **corners snap to grid junctions**. Holding Alt places it
+      freely. On hex grids there is no corner snapping: it is always free. A scene can hold
+      **several images**.
 - [ ] **Distance unit follows the game data, not the GUI language** (ARCHITECTURE.md
       D-15).
       - [ ] Detect the unit from the campaign's compendium data on import (speeds,
@@ -484,8 +489,8 @@ Playing music for all players should be easy.
             per campaign or per scene.
       - [ ] Values are never converted: measurements, ranges, vision and templates
             use the same unit as the data they come from.
-      - [ ] Open edge case: what happens if one campaign enables compendiums that use
-            different units? For example, warn the GM and use the campaign setting.
+      - [ ] Compendiums with different units in one campaign (decided 2026-12-26): do
+            nothing for now; each source shows the unit it has. Needs playtesting (§3.8).
 - [ ] **Tokens snap to the grid automatically when you drop them.**
       - [ ] Square grid: snap to the cell center. Large creatures (2×2, 3×3, …) snap
             to the cell corners, so the token covers whole cells.
@@ -528,7 +533,7 @@ at any time:
 
 **Dynamic mode**
 
-- [ ] Visibility is calculated from walls (door open/closed, windows) and each token's
+- [ ] Visibility is calculated from walls (doors: §3.6, windows) and each token's
       vision settings (range, darkvision), using the shared `crates/geometry` crate.
 - [ ] **Shared party vision:** every player sees everything that *any* party token can
       see. The visible area is the union of all party tokens' vision, so if one player
@@ -568,56 +573,132 @@ at any time:
 
 - [ ] A campaign has **multiple scenes**, each with its own map, grid, tokens and fog.
       Example: a city map and a mansion map.
-- [ ] The GM can **move players between scenes**. This changes which scene a player
+- [x] The GM can **move players between scenes**. This changes which scene a player
       is *viewing*. It does not move their tokens.
-  - [ ] Move everyone at once ("party view"), or move individual players (to split
+  - [x] Move everyone at once ("party view"), or move individual players (to split
         the party).
-  - [ ] The GM can view any scene without moving players ("preview / prep" mode).
+  - [x] The GM can view any scene without moving players ("preview / prep" mode).
 - [ ] When moved, a player's client switches to the new scene: it receives a new
       snapshot and the old scene's data is unloaded.
-- [ ] Players can't switch scenes themselves (open question: allow players to view
-      scenes the GM has marked "public"?).
-- [ ] Scene list management for the GM: create, duplicate, rename, reorder, delete,
-      set the map image.
-- [ ] The server tracks each player's current scene, and only sends a player events
+- [x] The GM can mark a scene as **public**. Players can open public scenes themselves
+      (decided 2026-12-26); any other scene only when the GM moves them there.
+- [x] **A scene is read-only for players while the GM isn't in it** (decided 2026-12-26):
+      no new tokens, no movement, nothing that changes the server's state. What happens only
+      in their own browser (zoom, pan, hover effects) still works. The server enforces it.
+  - "In it" means the GM is connected and viewing that scene, so previewing another scene
+    also pauses the one the party is in.
+- [ ] While the GM is in the scene, **players may place tokens** of the documents assigned to
+      them, and no others (decided 2026-12-26).
+- [x] Scene list management for the GM: create, duplicate, rename, reorder, delete. Placing
+      map images comes with step 4 (§3.9).
+- [x] The server tracks each player's current scene, and only sends a player events
       for the scene they're viewing, plus campaign-wide streams (chat, dice, jukebox).
 
-### 3.5 Canvas zoom independent of browser zoom
+**Built in step 2** (2026-12-26; protocol `scene` module, `crates/server/src/scenes.rs`):
 
-- [ ] The canvas has its **own zoom** (mouse wheel, pinch, keyboard shortcuts, a zoom
+- Moving everyone also takes the GM along, and brings back whoever was apart or browsing a
+  public scene. A new scene is private and moves nobody.
+- A player always sees the name of the scene the GM put them in, public or not. No other
+  private scene is ever sent to them.
+- Each player's client gets events only for the scene they view, numbered per scene. A
+  connection that falls behind is closed and reconnects with a fresh snapshot.
+- A deleted scene stays in the database, hidden, until the server restarts, so undo brings
+  back everything in it and whoever was there.
+- "The scene is read-only" is computed and shown to players, but there is nothing to refuse
+  yet: the token commands of step 5 must check it on the server.
+
+### 3.5 Canvas zoom
+
+- [x] The canvas has its **own zoom** (mouse wheel, pinch, keyboard shortcuts, a zoom
       slider and "fit map" / "100%" buttons).
-- [ ] **Browser zoom (Ctrl +/−, Ctrl+wheel outside the canvas) scales the UI only,
-      never the canvas.**
-- [ ] Ctrl+wheel and pinch **over the canvas** go to canvas zoom and must not trigger
-      browser zoom (`preventDefault` on `wheel` with `ctrlKey`, and
-      `touch-action: none` on the canvas).
+- [x] Pinch **over the canvas** goes to canvas zoom. Browsers report a trackpad pinch as
+      Ctrl+wheel, so both are captured there (`preventDefault` on `wheel` with `ctrlKey`,
+      and `touch-action: none` on the canvas).
+- **Built in step 3** (2026-12-26): dragging with the middle or right button, or one finger,
+  moves the map. The left button does too, except with the **select tool**: there it draws a
+  selection box, as in image programs (decided 2026-12-26). It selects nothing until there are
+  tokens (step 5 of §3.9).
+  - The wheel or a pinch zooms where the pointer is, from 15% to 500%. 15% is the farthest
+    (decided 2026-12-26): a square is always one cell, and cells are still easy to tell apart.
+  - With the map focused: arrows move, + and - zoom, 0 fits, 1 is 100%, Escape drops the box.
+  - Each scene keeps its view until the page closes.
+- **Browser zoom scales the canvas too, like the rest of the page** (decided 2026-12-26).
+  Browsers offer no way to exclude one element and Roll20 doesn't solve it either, so we
+  don't try for now.
 
-> **Open question: how to keep the canvas unaffected by browser zoom.** Not decided yet.
-> The notes below are findings so far, not a decision.
+### 3.6 Moving tokens, walls and doors (decided 2026-12-26)
 
-**Findings so far**
+- [ ] **Who moves what:** the GM moves every token. A player moves the tokens of the
+      documents assigned to them (§8): their character, plus anything else the GM assigns
+      to them, such as a summoned creature.
+  - [x] The GM **assigns a document to a player** from its Overview ("Belongs to"), or takes
+        it back (`POST …/documents/{id}/assign`).
+  - Assigning also lets the player see and edit the sheet, like any owner, so they can
+    track a summon's HP.
+- [ ] **Only the drop is shared.** Nobody else sees a token while it is being dragged. When
+      it is dropped, it lands in place for whoever moved it, and **slides** to its new
+      position for everyone else (it jumps when `motion` is off).
+- [ ] **A move carries the path that was dragged,** not just the destination. Others see the
+      token slide along that path.
+- [ ] **Walls block movement** for players, never for the GM. The server checks the dragged
+      path against them (AGENTS.md rule 3).
+- [ ] **Doors** are walls that can let tokens through. The GM sets each one **locked** or
+      **unlocked**; there is no separate open/closed state. Unlocked, it blocks neither
+      player-controlled tokens nor sight (as far as the token's vision reaches). Locked, it
+      blocks both, like a wall. Good enough for the first version of doors; to be
+      playtested.
 
-- No CSS property, meta tag or API excludes a single element from browser zoom.
-  Browser zoom changes the size of a CSS pixel relative to physical pixels, and
-  everything laid out in CSS pixels scales with it.
-- Browsers don't expose the page zoom level directly. Browser zoom shows up as a change
-  in `window.devicePixelRatio` (DPR) and in the CSS pixel size of the viewport.
-- **Candidate approach:** the canvas only looks zoomed because the renderer draws in CSS
-  pixels. If the camera's scale is defined in **physical pixels** (resize the canvas
-  backing store to `cssSize × DPR` on DPR changes, keep world-per-physical-pixel
-  constant), the map doesn't visibly zoom while the UI does.
-- **Directly blockable, over the canvas only:** Ctrl+wheel and trackpad pinch (a
-  `wheel` event with `ctrlKey`, `preventDefault` with a non-passive listener), and touch
-  pinch (`touch-action: none`). These drive canvas zoom instead.
-- **Not worth blocking:** Ctrl +/−/0 key presses can mostly be intercepted, but that
-  would stop the UI from zooming too, and the browser's menu zoom and per-site zoom
-  memory can't be blocked anyway.
-- **Caveat:** moving the window to a monitor with a different scaling factor also changes
-  DPR, and it can't be reliably told apart from browser zoom. With the candidate approach
-  the map keeps its physical-pixel size, so it looks smaller on a higher-scaled monitor
-  until the user zooms or presses "Fit map". Needs testing on a mixed-DPI setup.
-- The renderer interface (`resize(width, height, pixelRatio)` in ARCHITECTURE.md §10.3)
-  already receives what any of these approaches would need.
+### 3.7 Undo (decided 2026-12-26)
+
+- [ ] Most GM edits can be undone. **Built from the first version,** together with the first
+      edits. When building it, ask about any action that can't be undone cleanly.
+- [ ] **Everyone undoes only their own actions,** the GM included. Each person has their own
+      history: the last 50 actions per scene, forgotten when the server restarts. For now the
+      GM has no automatic way to undo a player's action.
+- [ ] An undo is refused, with a message, when someone else has changed the same thing since.
+
+**Built so far:** the GM's changes to the scene list (create, duplicate, rename, publish,
+reorder, delete), 50 per game, with a button in the Scenes panel and Ctrl+Z inside it. Moving
+players and opening scenes aren't undoable: they change where people are, not a scene. Still
+to do: a history per scene for map images (step 4) and tokens (step 5). Undoing "create
+scene" hides the whole scene, so step 4 must decide what happens when it already has content.
+
+### 3.8 Waiting for playtesting
+
+Each of these keeps its simple default, even if it looks broken, until a later phase:
+
+- Phone layout of the canvas.
+- Compendiums with different distance units in one campaign.
+
+### 3.9 First version
+
+**Scope** (decided 2026-12-26): scenes, map images, square grid and live tokens. Walls and
+doors, fog, and hex grids come later.
+
+**Build order** (agreed 2026-12-26). Each step is usable and tested on its own:
+
+1. [x] **Assign documents:** the GM picks which player a document belongs to, or takes it
+       back. Live for everyone.
+2. [x] **Scenes:** create, rename, reorder, duplicate, delete, mark public, move players
+       (all or some). Toolbar split into two sections, with the Scenes panel. Live sync per
+       scene (sequence number, fresh snapshot after a gap), the read-only rule, and undo.
+3. [x] **Renderer:** `web/packages/tabletop` (PixiJS) replaces the placeholder: square grid,
+       pan, zoom, fit. Grid math in `crates/geometry`, used in the browser through WASM; this
+       adds the wasm32 build to `just`, CI and the Dockerfile.
+4. [ ] **Assets and map images** (rules in §9), in three parts:
+   - [x] **4a. Library:** the Assets tab, GM uploads, the new limits, and document uploads that
+         name their document.
+   - [ ] **4b. Map images:** place from the library or by dropping a file, move, resize with
+         corner snapping, reorder, lock, delete, undo; grid color and opacity. Players may load
+         an image only while they can view a scene that uses it.
+   - [ ] **4c. Players' uploads:** pending approval, expiry and limits.
+5. [ ] **Tokens:** drag a character or NPC from Documents onto the map, move with snapping,
+       select several with the selection box,
+       slide for the others, resize, hide, delete. Linked/instance rule from §6. The move
+       already carries its path, so walls need no protocol change.
+
+**Left out on purpose:** ruler, HP bars on tokens, monsters dragged straight from the
+compendium, drawing, pings.
 
 ---
 
@@ -651,6 +732,10 @@ First sketch of the in-game screen, from the GM's layout prototype (2026-12-16):
 - [ ] **Tools bar:** floating, at the bottom center of the canvas. It holds the canvas
       tools: selector, rulers/measurement, dice, and later templates, fog tools and
       walls (GM). The available tools depend on the role (GM or player).
+  - [x] **Two sections with a divider** (decided 2026-12-26; only Scenes is there so far): general tools on the left
+        (selector, rulers, dice), GM tools on the right (scenes, fog of war, layers). Only
+        the GM sees the GM section, except **Scenes**, which players also get, to open
+        public scenes (§3.4).
   - [x] **Dice roller** (the Dice tool): a panel rises from the bar, everything centered.
         Top to bottom: quick rolls (d4, d6, d8, d10, d12, d20, d100; one die, no
         modifier), a custom roll (number of dice and modifier with − / + steppers, die
@@ -672,7 +757,7 @@ First sketch of the in-game screen, from the GM's layout prototype (2026-12-16):
       - Floating panels: resizable **keeping their proportions**, collapsible. They move
         only to adapt the layout to phones, never by dragging.
       - Sizes, collapsed state and the open tab are remembered per browser.
-- [ ] **Zoom** (§3.5): browser zoom scales these panels; only canvas zoom scales the map.
+- [ ] **Zoom** (§3.5): canvas zoom scales only the map; browser zoom scales everything.
 - [ ] **Motion setting:** panel open/close animations follow the `motion` setting
       (ARCHITECTURE.md §10.4).
 
@@ -690,9 +775,9 @@ First sketch of the in-game screen, from the GM's layout prototype (2026-12-16):
 
 ### Open questions
 
-- Where do GM-only tools like the scene list (§3.4) live: a fourth tab, or elsewhere?
 - Phone/PWA layout (ARCHITECTURE.md §10.5): the floating panels and sidebar won't fit;
-  likely the canvas full screen with panels as bottom sheets or full-screen tabs.
+  likely the canvas full screen with panels as bottom sheets or full-screen tabs. Left
+  for a later phase (§3.8).
 
 ---
 
@@ -1172,8 +1257,8 @@ Documents tab lists them, and opening one shows it in a floating window.
 - **Creating documents:** the GM always can. A GM setting, *Players can create
   documents*, lets players create them too (**default: no**). Players get their PC
   document on registration either way.
-- **Editing:** a document's owner (its creator, or the player of a PC) and the GM edit it;
-  everyone else reads it at most.
+- **Editing:** a document's owner (its creator, the player of a PC, or whoever the GM
+  assigned it to, §3.6) and the GM edit it; everyone else reads it at most.
 - **GM-only notes:** a second Markdown field, never sent to players.
 - **Deleting** a document with a sheet deletes the sheet too, after a confirmation that
   names what goes with it.
@@ -1286,7 +1371,7 @@ therefore:
 These requirements answer several of its open questions (§16):
 
 - **Game system:** D&D 5e.
-- **Grid types:** square and hex from the start.
+- **Grid types:** square first, hex later (§3.9).
 - **Audio:** in scope (the jukebox).
 
 When the architecture is next revised, update §16, §8 (layers, jukebox and compendium

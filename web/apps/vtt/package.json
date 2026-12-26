@@ -13,6 +13,8 @@
   },
   "dependencies": {
     "@leiqvtt/client-sdk": "workspace:*",
+    "@leiqvtt/geometry-wasm": "workspace:*",
+    "@leiqvtt/tabletop": "workspace:*",
     "@solidjs/web": "^2.0.5",
     "markdown-it": "^15.1.0",
     "solid-js": "^2.0.5"

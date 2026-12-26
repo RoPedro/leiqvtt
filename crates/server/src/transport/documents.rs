@@ -1,7 +1,7 @@
 //! Documents and images (protocol `document` module, docs/TODO.md §8).
 //!
 //! Under `/campaigns/{campaign_id}`: `documents` (list, create), `documents/{id}` (read,
-//! edit, delete), `documents/{id}/reveal` and `/hide` (GM), `assets` (upload). Plus
+//! edit, delete), `documents/{id}/reveal`, `/hide` and `/assign` (GM), `assets` (upload). Plus
 //! `GET /assets/{asset_id}` for the image bytes.
 
 use axum::body::Bytes;
@@ -12,8 +12,8 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use leiqvtt_protocol::{
-    ASSET_SIZE_MAX, Asset, CreateDocumentRequest, Document, DocumentList, RevealMode,
-    RevealRequest, UpdateDocumentRequest,
+    ASSET_SIZE_MAX, Asset, AssignDocumentRequest, CreateDocumentRequest, Document, DocumentList,
+    RevealMode, RevealRequest, UpdateDocumentRequest,
 };
 
 use super::auth::{Admin, Auth, who};
@@ -44,6 +44,10 @@ pub fn campaign_router() -> Router<AppState> {
             post(unarchive),
         )
         .route(
+            "/{campaign_id}/documents/{document_id}/assign",
+            post(assign),
+        )
+        .route(
             "/{campaign_id}/assets",
             // Room for the multipart-free raw body plus a little slack.
             post(upload).layer(DefaultBodyLimit::max(ASSET_SIZE_MAX + 1024)),
@@ -61,7 +65,8 @@ impl From<DocumentError> for ApiFailure {
             DocumentError::TitleRequired
             | DocumentError::TitleTooLong
             | DocumentError::TextTooLong
-            | DocumentError::TargetsInvalid => StatusCode::UNPROCESSABLE_ENTITY,
+            | DocumentError::TargetsInvalid
+            | DocumentError::AssigneeInvalid => StatusCode::UNPROCESSABLE_ENTITY,
             DocumentError::VersionConflict => StatusCode::CONFLICT,
             DocumentError::Forbidden
             | DocumentError::CreationDisabled
@@ -226,6 +231,31 @@ async fn hide(
         "{} hid document {:?} ({document_id}) from the players",
         who(&admin.user),
         document.summary.title
+    );
+    Ok(Json(document))
+}
+
+async fn assign(
+    State(state): State<AppState>,
+    Admin(admin): Admin,
+    Path((campaign_id, document_id)): Path<(String, String)>,
+    body: Result<Json<AssignDocumentRequest>, JsonRejection>,
+) -> Result<Json<Document>, ApiFailure> {
+    let Json(request) = body.map_err(ApiFailure::bad_request)?;
+    let document = documents::assign(
+        &state.db,
+        &state.hub,
+        &campaign_id,
+        &document_id,
+        &admin.user,
+        request,
+    )
+    .await?;
+    tracing::info!(
+        "{} assigned document {:?} ({document_id}) to {:?}",
+        who(&admin.user),
+        document.summary.title,
+        document.summary.owner_name.as_deref().unwrap_or("nobody")
     );
     Ok(Json(document))
 }

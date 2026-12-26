@@ -110,6 +110,12 @@ async fn main() -> anyhow::Result<()> {
         Ok(n) => tracing::info!("deleted {n} image files no longer used by any game"),
         Err(error) => tracing::warn!("could not clean up image files: {error}"),
     }
+    // Kept only so that deleting them could be undone.
+    match leiqvtt_server::scenes::purge_deleted(&state.db).await {
+        Ok(0) => {}
+        Ok(n) => tracing::info!("removed {n} deleted scenes"),
+        Err(error) => tracing::warn!("could not remove deleted scenes: {error}"),
+    }
     let app = leiqvtt_server::router(state);
 
     let listener = tokio::net::TcpListener::bind(cli.bind)

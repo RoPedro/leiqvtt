@@ -8,6 +8,7 @@ pub mod compendium;
 pub mod documents;
 pub mod error;
 pub mod invites;
+pub mod scenes;
 pub mod sheets;
 pub mod web;
 pub mod ws;

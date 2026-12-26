@@ -11,6 +11,8 @@
 //!   when `players_can_delete_sheets` is on). Deleting a document deletes its sheet.
 //! - `POST …/{document_id}/archive` and `…/unarchive` → [`Document`]: the GM or the owner.
 //!   Doesn't change `version`, so it never conflicts with an edit in progress.
+//! - `POST …/{document_id}/assign` with [`AssignDocumentRequest`] → [`Document`]: GM only.
+//!   Changes the owner of the document and its sheet. Doesn't change `version` either.
 //! - `POST …/{document_id}/reveal` with [`RevealRequest`] → [`Document`]: GM only
 //! - `POST …/{document_id}/hide` → [`Document`]: GM only; removes every reveal
 //!
@@ -22,7 +24,8 @@
 //! revealed to all; the players it was revealed to. `gm_notes` reaches the GM only.
 //!
 //! Errors: `document_not_found` (404), `document_title_required`,
-//! `document_title_too_long`, `document_text_too_long`, `reveal_targets_invalid` (422),
+//! `document_title_too_long`, `document_text_too_long`, `reveal_targets_invalid`,
+//! `document_assignee_invalid` (422),
 //! `document_version_conflict` (409), `asset_not_found` (404), `asset_too_large` (413),
 //! `asset_type_unsupported` (415), `forbidden`, `document_creation_disabled`,
 //! `document_sheet_gm_only` (403).
@@ -178,10 +181,41 @@ pub struct Asset {
     pub created_at: String,
 }
 
+/// `POST …/assign`: who the document (and its sheet) belongs to from now on. The owner sees
+/// it and may edit it.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct AssignDocumentRequest {
+    /// A player of the game; missing gives it back to the GM.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub user_id: Option<String>,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn assign_request_round_trip() -> Result<(), serde_json::Error> {
+        for (request, json) in [
+            (AssignDocumentRequest { user_id: None }, json!({})),
+            (
+                AssignDocumentRequest {
+                    user_id: Some("u".into()),
+                },
+                json!({"user_id": "u"}),
+            ),
+        ] {
+            assert_eq!(serde_json::to_value(&request)?, json);
+            assert_eq!(
+                serde_json::from_value::<AssignDocumentRequest>(json)?,
+                request
+            );
+        }
+        Ok(())
+    }
 
     #[test]
     fn document_json_round_trip() -> Result<(), serde_json::Error> {

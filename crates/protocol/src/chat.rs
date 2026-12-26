@@ -93,8 +93,12 @@ pub enum ClientFrame {
 #[serde(tag = "type", content = "data", rename_all = "snake_case")]
 #[ts(export)]
 pub enum ServerFrame {
+    /// The first frame: who signed in, and the scenes as they are now.
     Welcome {
         user: User,
+        scenes: crate::SceneList,
+        /// The scene this user is viewing.
+        scene: Option<crate::SceneSnapshot>,
     },
     Chat {
         entry: ChatEntry,
@@ -120,6 +124,27 @@ pub enum ServerFrame {
     /// The game's name or settings changed.
     CampaignChanged {
         campaign: crate::Campaign,
+    },
+    /// The scenes this user may see, or who is where, changed: replaces the whole list.
+    ScenesChanged {
+        scenes: crate::SceneList,
+    },
+    /// This user is now viewing another scene (or none): replaces the viewed scene.
+    SceneOpened {
+        snapshot: Option<crate::SceneSnapshot>,
+    },
+    /// A change to the viewed scene, in order. `seq` may skip numbers: changes this user
+    /// may not see aren't sent.
+    SceneEvent {
+        scene_id: String,
+        #[ts(type = "number")]
+        seq: i64,
+        event: crate::SceneEvent,
+    },
+    /// Whether this user may change the viewed scene (the GM came or left).
+    SceneAccess {
+        scene_id: String,
+        read_only: bool,
     },
     /// The connection is about to close (bad hello, session ended…).
     Error {

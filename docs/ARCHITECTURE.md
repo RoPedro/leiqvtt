@@ -429,6 +429,16 @@ interface Tabletop {
 }
 ```
 
+**Built so far** (2026-12-26): the square grid, pan, zoom and fit, as `createTabletop()`,
+`resize`, `setScene(id)`, `fit`, `zoomTo`, `zoomBy` and `dispose`. The rest of the interface
+above comes with what needs it.
+
+- **World coordinates are grid cells** (D-22). At 100 % zoom a cell is 70 CSS pixels.
+- The app passes the geometry WASM in; the package doesn't import it.
+- PixiJS runs without its event, accessibility and DOM layers, and with its internal ticker
+  stopped: the renderer draws one frame per change. It also uses PixiJS's no-`eval` mode,
+  because of the server's Content-Security-Policy.
+
 - **Layers** (in z-order): map → grid → objects → fog → lighting → tokens → templates →
   effects/particles → interaction overlays (selection, measurement, pings).
 - **Input:** Pointer Events only, which cover mouse, pen and touch. Gestures: drag,
@@ -566,10 +576,10 @@ cookie sessions, ts-rs generation instead of hand-written types, and the discipl
 
 ### 12.2 Release
 
-1. `just gen`: protocol TS types and geometry WASM.
+1. `just wasm`: geometry WASM. (`just gen` also regenerates the protocol TS types.)
 2. `pnpm -C web build`: builds `web/apps/vtt/dist`.
 3. `cargo build --release -p leiqvtt-server --features embed-web` embeds `dist/` through
-   `rust-embed`. `just build` runs steps 2 and 3.
+   `rust-embed`. `just build` runs steps 1 to 3.
 4. Result: one binary, `leiqvtt`. A multi-stage Dockerfile produces a small image.
 
 ### 12.3 Configuration
@@ -630,6 +640,8 @@ also accepts direct TLS through `rustls`, optionally, for setups without a proxy
 | D-19 | Accounts for the alpha: the server admin is the GM of every game and is created from `LEIQVTT_ADMIN_USERNAME` / `LEIQVTT_ADMIN_PASSWORD` on first start. Players have **one account per game**, created through an invite (uses + fixed-time expiry); registering also creates their PC sheet. Commands go over REST (`POST …/chat`, `POST …/rolls`); the WebSocket (`/api/v1/ws`, `hello` frame with the bearer token) only delivers events, each filtered per recipient | Accepted |
 | D-20 | Documents (handouts and characters) are one kind of record; a sheet hangs off a document. Images are stored as files under `data/assets/` with a row per image, uploaded as raw bytes and served only to those who may see a document using them (or for a temporary reveal's duration). Live events go through one per-game hub (`live.rs`) and are re-read and projected for each connection before sending | Accepted |
 | D-17 | A **campaign** in the API and database is a **game** in the GUI (`/api/v1/campaigns`, table `campaigns`). Each has a rules edition (`2014` default, `2024`) and a distance unit (`feet` default, `meters`) | Accepted |
+| D-21 | Scenes for the first version: commands go over REST and events through the existing per-game hub, with a **sequence number per scene** instead of a full room actor. Each connection remembers the scene it views; `welcome` and `scene_opened` carry a snapshot, `scene_event` the changes after it. Players may change a scene only while the GM is connected and viewing it. Undo histories are per person, in memory, 50 actions, and refuse to undo what someone else changed since | Accepted |
+| D-22 | World coordinates, on the wire too, are in **grid cells** (square: 1 × 1), not pixels: the GM lines map images up by resizing them to the grid, so a cell size setting would do nothing. Scenes have **no edges**; "fit" shows what is in the scene. The geometry WASM is built by a program in the workspace (`crates/geometry-wasm`, with `wasm-bindgen-cli-support`) instead of the wasm-bindgen CLI, so `Cargo.lock` keeps both halves at the same version | Accepted |
 
 ---
 

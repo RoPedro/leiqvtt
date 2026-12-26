@@ -13,6 +13,7 @@ mod error;
 mod health;
 mod invite;
 mod roll;
+mod scene;
 mod sheet;
 mod sheet_action;
 mod sheet_feature;
@@ -20,8 +21,8 @@ mod sheet_race;
 
 pub use actor::{ActorKind, ActorList, ActorSummary};
 pub use auth::{
-    DISPLAY_NAME_MAX, GameChoice, LoginRequest, LoginResponse, PASSWORD_MAX, PASSWORD_MIN, Session,
-    USERNAME_MAX, USERNAME_MIN, UpdateProfileRequest, User, UserRole,
+    DISPLAY_NAME_MAX, GameChoice, LoginRequest, LoginResponse, PASSWORD_MAX, PASSWORD_MIN, Player,
+    PlayerList, Session, USERNAME_MAX, USERNAME_MIN, UpdateProfileRequest, User, UserRole,
 };
 pub use campaign::{
     CAMPAIGN_DESCRIPTION_MAX, CAMPAIGN_NAME_MAX, Campaign, CampaignList, CreateCampaignRequest,
@@ -38,9 +39,9 @@ pub use compendium::{
     StartImportRequest, UploadStatus,
 };
 pub use document::{
-    ASSET_SIZE_MAX, Asset, CreateDocumentRequest, DOCUMENT_TEXT_MAX, DOCUMENT_TITLE_MAX, Document,
-    DocumentList, DocumentSummary, DocumentVisibility, RevealMode, RevealRequest,
-    UpdateDocumentRequest,
+    ASSET_SIZE_MAX, Asset, AssignDocumentRequest, CreateDocumentRequest, DOCUMENT_TEXT_MAX,
+    DOCUMENT_TITLE_MAX, Document, DocumentList, DocumentSummary, DocumentVisibility, RevealMode,
+    RevealRequest, UpdateDocumentRequest,
 };
 pub use error::{ApiError, ErrorBody};
 pub use health::{HealthResponse, HealthStatus};
@@ -50,6 +51,11 @@ pub use invite::{
 };
 pub use roll::{
     ROLL_COUNT_MAX, ROLL_MODIFIER_MAX, ROLL_SIDES_MAX, RollRequest, RollResult, RollVisibility,
+};
+pub use scene::{
+    CreateSceneRequest, MoveToSceneRequest, OrderScenesRequest, SCENE_NAME_MAX, Scene, SceneEvent,
+    SceneGmInfo, SceneList, ScenePlayer, SceneSnapshot, SceneUndo, SceneUndoAction,
+    UpdateSceneRequest,
 };
 pub use sheet::{
     ABILITY_SCORE_MAX, ABILITY_SCORE_MIN, AbilityScoreChange, CHARACTER_LEVEL_MAX, RollLabel,

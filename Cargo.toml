@@ -4,6 +4,7 @@ members = [
   "crates/protocol",
   "crates/model",
   "crates/geometry",
+  "crates/geometry-wasm",
   "crates/compendium",
   "crates/dnd5e",
   "crates/server",

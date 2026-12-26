@@ -174,7 +174,9 @@ function DocumentGroup(props: {
                       <span class="sheet-list__name">{doc().title}</span>
                       <span class="muted">
                         <Show when={doc().owner_name}>
-                          {(owner) => m.documents_owner({ name: owner() })}
+                          {/* Read here, not in a callback: that would run once and keep the
+                              old name when the document changes hands. */}
+                          {m.documents_owner({ name: doc().owner_name ?? "" })}
                         </Show>
                         <Show when={props.role === "gm"}>
                           <Show when={doc().owner_name}> · </Show>

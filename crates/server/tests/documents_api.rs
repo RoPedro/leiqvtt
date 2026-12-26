@@ -854,3 +854,204 @@ async fn archiving_moves_documents_aside() -> TestResult {
     );
     Ok(())
 }
+
+#[tokio::test]
+async fn assigning_changes_who_holds_a_document() -> TestResult {
+    let t = table().await?;
+    let wolf = t
+        .create(&t.gm, json!({"title": "Lobo", "sheet": "npc"}))
+        .await?;
+    let path = format!("{}/{}", t.docs(), wolf.json["id"].as_str().ok_or("id")?);
+    let assign = async |token: &str, body: Value| {
+        send(
+            &t.app,
+            Method::POST,
+            &format!("{path}/assign"),
+            token,
+            Payload::Json(body),
+        )
+        .await
+    };
+    let has_wolf = async |token: &str| -> Res<bool> {
+        Ok(t.titles(token).await?.contains(&"Lobo".to_owned()))
+    };
+    let edit = json!({"version": 1, "description": "Fiel."});
+
+    // The GM's NPC: Ana neither sees nor edits it, and can't take it herself.
+    assert!(!has_wolf(&t.ana).await?);
+    let refused = assign(&t.ana, json!({"user_id": t.ana_id})).await?;
+    assert_eq!(refused.status, StatusCode::FORBIDDEN);
+
+    // Given to Ana: hers to see and edit (sheet included), still hidden from Bia.
+    let given = assign(&t.gm, json!({"user_id": t.ana_id})).await?;
+    assert_eq!(given.status, StatusCode::OK);
+    assert_eq!(given.json["owner_id"], json!(t.ana_id));
+    assert_eq!(given.json["owner_name"], "ana");
+    assert_eq!(given.json["version"], 1);
+    assert!(has_wolf(&t.ana).await?);
+    assert!(!has_wolf(&t.bia).await?);
+    let sheet = send(
+        &t.app,
+        Method::GET,
+        &format!("{path}/sheet"),
+        &t.ana,
+        Payload::None,
+    )
+    .await?;
+    assert_eq!(sheet.status, StatusCode::OK);
+    assert_eq!(sheet.json["can_edit"], true);
+    let actors = send(
+        &t.app,
+        Method::GET,
+        &format!("/api/v1/campaigns/{}/actors", t.game),
+        &t.gm,
+        Payload::None,
+    )
+    .await?;
+    let holder = actors.json["actors"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .find(|a| a["name"] == "Lobo")
+        .ok_or("no actor")?;
+    assert_eq!(holder["owner_id"], json!(t.ana_id));
+    let edited = send(
+        &t.app,
+        Method::PATCH,
+        &path,
+        &t.ana,
+        Payload::Json(edit.clone()),
+    )
+    .await?;
+    assert_eq!(edited.status, StatusCode::OK);
+
+    // On to Bia, then back to the GM: whoever loses it loses access.
+    assign(&t.gm, json!({"user_id": t.bia_id})).await?;
+    assert!(!has_wolf(&t.ana).await?);
+    assert!(has_wolf(&t.bia).await?);
+    let edited = send(&t.app, Method::PATCH, &path, &t.ana, Payload::Json(edit)).await?;
+    assert_eq!(edited.status, StatusCode::NOT_FOUND);
+    let back = assign(&t.gm, json!({})).await?;
+    assert_eq!(back.status, StatusCode::OK);
+    assert!(!has_wolf(&t.bia).await?);
+    Ok(())
+}
+
+#[tokio::test]
+async fn documents_are_assigned_only_to_players_of_the_game() -> TestResult {
+    let t = table().await?;
+    let letter = t.create(&t.gm, json!({"title": "Carta"})).await?;
+    let id = letter.json["id"].as_str().ok_or("id")?;
+    let gm_id = letter.json["owner_id"].as_str().ok_or("owner")?;
+
+    // A player of another game.
+    let other = send(
+        &t.app,
+        Method::POST,
+        "/api/v1/campaigns",
+        &t.gm,
+        Payload::Json(json!({"name": "Outra"})),
+    )
+    .await?;
+    let other = other.json["id"].as_str().ok_or("no game")?;
+    let invite = send(
+        &t.app,
+        Method::POST,
+        &format!("/api/v1/campaigns/{other}/invites"),
+        &t.gm,
+        Payload::Json(json!({"uses": 1, "expires_in": "1h"})),
+    )
+    .await?;
+    let invite = invite.json["token"].as_str().ok_or("no invite")?;
+    let outsider = send(
+        &t.app,
+        Method::POST,
+        &format!("/api/v1/invites/{invite}/register"),
+        "",
+        Payload::Json(
+            json!({"username": "caio", "display_name": "caio", "password": "password-1"}),
+        ),
+    )
+    .await?;
+    let outsider = outsider.json["user"]["id"].as_str().ok_or("no id")?;
+
+    for user_id in ["nobody", outsider, gm_id] {
+        let reply = send(
+            &t.app,
+            Method::POST,
+            &format!("{}/{id}/assign", t.docs()),
+            &t.gm,
+            Payload::Json(json!({"user_id": user_id})),
+        )
+        .await?;
+        assert_eq!(reply.status, StatusCode::UNPROCESSABLE_ENTITY, "{user_id}");
+        assert_eq!(code(&reply), "document_assignee_invalid");
+    }
+    let missing = send(
+        &t.app,
+        Method::POST,
+        &format!("{}/nope/assign", t.docs()),
+        &t.gm,
+        Payload::Json(json!({"user_id": t.ana_id})),
+    )
+    .await?;
+    assert_eq!(missing.status, StatusCode::NOT_FOUND);
+
+    // The list to choose from: this game's players, for the GM only.
+    let players = format!("/api/v1/campaigns/{}/players", t.game);
+    let list = send(&t.app, Method::GET, &players, &t.gm, Payload::None).await?;
+    assert_eq!(
+        list.json,
+        json!({"players": [
+            {"id": t.ana_id, "display_name": "ana"},
+            {"id": t.bia_id, "display_name": "bia"},
+        ]})
+    );
+    let refused = send(&t.app, Method::GET, &players, &t.ana, Payload::None).await?;
+    assert_eq!(refused.status, StatusCode::FORBIDDEN);
+    Ok(())
+}
+
+#[tokio::test]
+async fn assigning_reaches_players_live() -> TestResult {
+    let t = table().await?;
+    let wolf = t
+        .create(&t.gm, json!({"title": "Lobo", "sheet": "npc"}))
+        .await?;
+    let id = wolf.json["id"].as_str().ok_or("id")?;
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await?;
+    let addr = listener.local_addr()?;
+    let server = t.app.clone();
+    tokio::spawn(async move { axum::serve(listener, server).await });
+    let (mut ana, _) = tokio_tungstenite::connect_async(format!("ws://{addr}/api/v1/ws")).await?;
+    let hello = json!({"type": "hello", "data": {"token": t.ana, "campaign_id": t.game}});
+    ana.send(Message::text(hello.to_string())).await?;
+    assert_eq!(next_frame(&mut ana).await?["type"], "welcome");
+    let assign = async |body: Value| {
+        send(
+            &t.app,
+            Method::POST,
+            &format!("{}/{id}/assign", t.docs()),
+            &t.gm,
+            Payload::Json(body),
+        )
+        .await
+    };
+
+    assign(json!({"user_id": t.ana_id})).await?;
+    let arrived = next_frame(&mut ana).await?;
+    assert_eq!(arrived["type"], "document_changed");
+    assert_eq!(arrived["data"]["document"]["owner_id"], json!(t.ana_id));
+    assert_eq!(next_frame(&mut ana).await?["type"], "sheet_changed");
+
+    // Taken back: it leaves her list, and nothing more is said about its sheet.
+    assign(json!({})).await?;
+    let gone = next_frame(&mut ana).await?;
+    assert_eq!(gone["type"], "document_removed");
+    assert_eq!(gone["data"]["document_id"], json!(id));
+    t.create(&t.gm, json!({"title": "Outro"})).await?;
+    let next = next_frame(&mut ana).await?;
+    assert_eq!(next["type"], "document_removed");
+    assert_ne!(next["data"]["document_id"], json!(id));
+    Ok(())
+}

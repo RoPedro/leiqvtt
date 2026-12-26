@@ -3,9 +3,16 @@ import type { Campaign } from "./Campaign";
 import type { ChatEntry } from "./ChatEntry";
 import type { Document } from "./Document";
 import type { DocumentSummary } from "./DocumentSummary";
+import type { SceneEvent } from "./SceneEvent";
+import type { SceneList } from "./SceneList";
+import type { SceneSnapshot } from "./SceneSnapshot";
 import type { User } from "./User";
 
 /**
  * Server → client WebSocket frames.
  */
-export type ServerFrame = { "type": "welcome", "data": { user: User, } } | { "type": "chat", "data": { entry: ChatEntry, } } | { "type": "document_changed", "data": { document: DocumentSummary, } } | { "type": "document_removed", "data": { document_id: string, } } | { "type": "document_popup", "data": { document: Document, seconds: number | null, } } | { "type": "sheet_changed", "data": { document_id: string, } } | { "type": "campaign_changed", "data": { campaign: Campaign, } } | { "type": "error", "data": { code: string, } };
+export type ServerFrame = { "type": "welcome", "data": { user: User, scenes: SceneList, 
+/**
+ * The scene this user is viewing.
+ */
+scene: SceneSnapshot | null, } } | { "type": "chat", "data": { entry: ChatEntry, } } | { "type": "document_changed", "data": { document: DocumentSummary, } } | { "type": "document_removed", "data": { document_id: string, } } | { "type": "document_popup", "data": { document: Document, seconds: number | null, } } | { "type": "sheet_changed", "data": { document_id: string, } } | { "type": "campaign_changed", "data": { campaign: Campaign, } } | { "type": "scenes_changed", "data": { scenes: SceneList, } } | { "type": "scene_opened", "data": { snapshot: SceneSnapshot | null, } } | { "type": "scene_event", "data": { scene_id: string, seq: number, event: SceneEvent, } } | { "type": "scene_access", "data": { scene_id: string, read_only: boolean, } } | { "type": "error", "data": { code: string, } };

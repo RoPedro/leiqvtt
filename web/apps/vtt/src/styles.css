@@ -168,25 +168,68 @@ textarea {
   inset: 0;
   display: grid;
   place-items: center;
-  /* Placeholder grid until the tabletop renderer exists. */
   background-color: #241d18;
-  background-image:
-    linear-gradient(rgb(255 255 255 / 0.05) 1px, transparent 1px),
-    linear-gradient(90deg, rgb(255 255 255 / 0.05) 1px, transparent 1px);
-  background-size: 48px 48px;
-  touch-action: none;
+}
+
+/* The renderer draws on it (web/packages/tabletop), transparent where there is nothing. */
+.stage__map {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  cursor: grab;
+  touch-action: none; /* fingers move the map, not the page */
+}
+
+.stage__map[data-tool="select"]:not([data-dragging]) {
+  cursor: default;
+}
+
+.stage__map[data-dragging] {
+  cursor: grabbing;
+}
+
+.stage__map:focus-visible {
+  outline-offset: -3px;
 }
 
 .stage__placeholder {
+  position: relative; /* above the canvas */
   margin: 0;
+  pointer-events: none;
   color: var(--text-muted);
   opacity: 0.6;
+}
+
+/* Why the scene doesn't respond, at the top center (SceneStage.tsx). */
+.stage__notices {
+  position: absolute;
+  top: var(--gap);
+  left: 50%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  max-width: min(420px, calc(100% - 2 * var(--gap)));
+  transform: translateX(-50%);
+}
+
+.stage__notice {
+  margin: 0;
+  padding: 6px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg-panel);
+  box-shadow: var(--shadow);
+  font-size: 0.85rem;
+  text-align: center;
 }
 
 /* Overlay passes pointer input through to the canvas, except on the panels themselves. */
 .stage__overlay {
   position: absolute;
   inset: 0;
+  container: stage / inline-size;
   pointer-events: none;
 }
 
@@ -379,6 +422,35 @@ textarea {
   backdrop-filter: blur(6px);
 }
 
+/* The map's zoom, at the bottom right (ZoomControls.tsx). */
+.zoom-controls {
+  position: absolute;
+  min-width: 0;
+  margin: 0;
+  right: var(--gap);
+  bottom: var(--gap);
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 6px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg-panel);
+  box-shadow: var(--shadow);
+  pointer-events: auto;
+}
+
+.zoom-controls__slider {
+  width: 90px;
+  accent-color: var(--accent);
+}
+
+.zoom-controls__percent {
+  width: 52px;
+  font-size: 0.8rem;
+  font-variant-numeric: tabular-nums;
+}
+
 /* Highlight behind the active tool; ToolsBar.tsx moves it with transform/width. */
 .tools-bar__indicator {
   position: absolute;
@@ -417,6 +489,24 @@ textarea {
 
 .tools-bar__tool[aria-pressed="true"] {
   color: var(--accent);
+}
+
+/* Between the general tools and the GM's. */
+.tools-bar__divider {
+  width: 1px;
+  margin: 4px 6px;
+  background: var(--border);
+}
+
+.tools-dock__panels {
+  display: grid;
+  justify-items: center;
+  align-items: end;
+  pointer-events: none; /* the panels take theirs back while open */
+}
+
+.tools-dock__panels > * {
+  grid-area: 1 / 1;
 }
 
 .tools-bar__label {
@@ -1247,6 +1337,29 @@ textarea {
   line-height: 1;
 }
 
+/* Too narrow for the centered bar and notice beside the left panels: icons only (each has
+   its name as a tooltip), and the notice wraps. */
+@container stage (max-width: 1040px) {
+  .tools-bar__label {
+    display: none;
+  }
+
+  .stage__notices {
+    max-width: min(290px, calc(100% - 2 * var(--gap)));
+  }
+
+  .zoom-controls__slider {
+    width: 70px;
+  }
+}
+
+/* No room beside the bar any more: above it, on the right. */
+@container stage (max-width: 780px) {
+  .zoom-controls {
+    bottom: calc(var(--gap) + 60px);
+  }
+}
+
 /* ── Narrow screens (phone layout is not designed yet; docs/TODO.md §4) ── */
 
 @media (max-width: 720px) {
@@ -1297,6 +1410,89 @@ textarea {
     opacity var(--transition-panel),
     transform var(--transition-panel),
     visibility 0s;
+}
+
+/* The Scenes tool's panel (ScenesPanel.tsx), on the dice panel's frame. */
+.scenes-panel {
+  align-items: stretch;
+  gap: 10px;
+}
+
+.scene-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  text-align: left;
+}
+
+.scene-row {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: rgb(0 0 0 / 0.18);
+}
+
+.scene-row--current {
+  border-color: var(--accent);
+}
+
+.scene-row__main {
+  display: flex;
+  align-items: center;
+  padding-right: 6px;
+}
+
+.scene-row__open {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  padding: 8px 10px;
+  border: 0;
+  background: none;
+  text-align: left;
+  cursor: pointer;
+}
+
+.scene-row__name {
+  overflow-wrap: anywhere;
+  font-weight: 700;
+}
+
+.scene-row__meta {
+  font-size: 0.8rem;
+  color: var(--text-muted);
+}
+
+.scene-row__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 0 10px 10px;
+}
+
+.scenes-panel__create {
+  display: flex;
+  flex: 1 1 100%;
+  gap: 6px;
+}
+
+.scenes-panel__name {
+  flex: 1;
+  min-width: 0;
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg-input);
+}
+
+.scenes-panel__undo {
+  align-self: center;
+  max-width: 100%;
+  overflow-wrap: anywhere;
 }
 
 .dice-panel__section {

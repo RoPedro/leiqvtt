@@ -1,4 +1,5 @@
 import { ApiRequestError, type Document, type DocumentVisibility } from "@leiqvtt/client-sdk";
+import type { JSX } from "@solidjs/web";
 import { createEffect, createSignal, Match, onSettled, Show, Switch } from "solid-js";
 import { api } from "../api";
 import { user } from "../auth";
@@ -19,6 +20,7 @@ import type { Role } from "../session";
 import { ClassicSheet } from "../sheet/ClassicSheet";
 import { useSheetFeatures } from "../sheet/featureStore";
 import { useSheet } from "../sheet/sheetStore";
+import { AssignDocument } from "./AssignDocument";
 import { ariaBool } from "./aria";
 import { DeleteDocumentDialog, mayDelete } from "./DeleteDocumentDialog";
 import { FloatingWindow } from "./FloatingWindow";
@@ -105,12 +107,15 @@ export function DocumentWindow(props: { window: OpenDocument; gameId: string; ro
     }
   };
 
-  // Reload when someone else changes it (the list's version moves), unless editing.
+  // Reload when someone else changes it (the list's version moves) or the GM gives it to
+  // someone else (the version stays), unless editing.
   if (!temporary) {
     createEffect(
-      () => findDocument(id)?.version,
-      (version) => {
-        if (version !== undefined && version !== document()?.version && !editing()) void reload();
+      () => findDocument(id),
+      (listed) => {
+        if (!listed || editing()) return;
+        const shown = document();
+        if (listed.version !== shown?.version || listed.owner_id !== shown.owner_id) void reload();
       },
     );
   }
@@ -266,7 +271,22 @@ export function DocumentWindow(props: { window: OpenDocument; gameId: string; ro
                 <SheetTab gameId={props.gameId} documentId={id} />
               </Match>
               <Match when={true}>
-                <DocumentOverview document={doc()} isGm={isGm()} />
+                <DocumentOverview
+                  document={doc()}
+                  isGm={isGm()}
+                  assign={
+                    <Show when={isGm() && !temporary}>
+                      <AssignDocument
+                        document={doc()}
+                        gameId={props.gameId}
+                        onAssigned={(updated) => {
+                          setDocument(updated);
+                          documentSaved(updated);
+                        }}
+                      />
+                    </Show>
+                  }
+                />
               </Match>
             </Switch>
           )}
@@ -297,7 +317,7 @@ function metaLine(document: Document, isGm: boolean): string {
   return parts.join(" · ");
 }
 
-function DocumentOverview(props: { document: Document; isGm: boolean }) {
+function DocumentOverview(props: { document: Document; isGm: boolean; assign: JSX.Element }) {
   return (
     <div class="doc-overview">
       <Show when={props.document.image_asset_id} keyed>
@@ -306,6 +326,7 @@ function DocumentOverview(props: { document: Document; isGm: boolean }) {
         )}
       </Show>
       <p class="doc-overview__meta muted">{metaLine(props.document, props.isGm)}</p>
+      {props.assign}
       <Show
         when={props.document.description.trim() !== ""}
         fallback={<p class="placeholder">{m.document_no_description()}</p>}

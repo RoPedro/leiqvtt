@@ -11,9 +11,9 @@
 use std::time::Duration;
 
 use leiqvtt_protocol::{
-    ActorKind, CreateDocumentRequest, DOCUMENT_TEXT_MAX, DOCUMENT_TITLE_MAX, Document,
-    DocumentSummary, DocumentVisibility, RevealMode, RevealRequest, UpdateDocumentRequest, User,
-    UserRole,
+    ActorKind, AssignDocumentRequest, CreateDocumentRequest, DOCUMENT_TEXT_MAX, DOCUMENT_TITLE_MAX,
+    Document, DocumentSummary, DocumentVisibility, RevealMode, RevealRequest,
+    UpdateDocumentRequest, User, UserRole,
 };
 use sqlx::sqlite::SqliteRow;
 use sqlx::{Row, SqliteConnection, SqlitePool};
@@ -61,6 +61,8 @@ pub enum DocumentError {
     AssetNotFound,
     #[error("reveal targets must be players of this game")]
     TargetsInvalid,
+    #[error("documents are assigned to players of this game")]
+    AssigneeInvalid,
     #[error(transparent)]
     Database(#[from] sqlx::Error),
 }
@@ -78,6 +80,7 @@ impl DocumentError {
             DocumentError::SheetGmOnly => "document_sheet_gm_only",
             DocumentError::AssetNotFound => "asset_not_found",
             DocumentError::TargetsInvalid => "reveal_targets_invalid",
+            DocumentError::AssigneeInvalid => "document_assignee_invalid",
             DocumentError::Database(_) => "internal",
         }
     }
@@ -495,6 +498,21 @@ pub async fn delete(
     Ok(document)
 }
 
+async fn is_player(
+    pool: &SqlitePool,
+    campaign_id: &str,
+    user_id: &str,
+) -> Result<bool, sqlx::Error> {
+    sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM users
+                        WHERE id = ? AND campaign_id = ? AND role = 'player')",
+    )
+    .bind(user_id)
+    .bind(campaign_id)
+    .fetch_one(pool)
+    .await
+}
+
 /// Checks that every target is a player of the game.
 async fn check_targets(
     pool: &SqlitePool,
@@ -505,15 +523,7 @@ async fn check_targets(
         return Err(DocumentError::TargetsInvalid);
     }
     for user_id in user_ids {
-        let player: bool = sqlx::query_scalar(
-            "SELECT EXISTS (SELECT 1 FROM users
-                            WHERE id = ? AND campaign_id = ? AND role = 'player')",
-        )
-        .bind(user_id)
-        .bind(campaign_id)
-        .fetch_one(pool)
-        .await?;
-        if !player {
+        if !is_player(pool, campaign_id, user_id).await? {
             return Err(DocumentError::TargetsInvalid);
         }
     }
@@ -620,6 +630,65 @@ pub async fn set_archived(
         },
     );
     get(pool, campaign_id, id, user).await
+}
+
+/// GM only (the caller checks). Changes who a document and its sheet belong to: a player of
+/// the game, or the GM again. A player who loses it, and may not see it otherwise, is told
+/// by the live event. Leaves `version` alone, like archiving.
+pub async fn assign(
+    pool: &SqlitePool,
+    hub: &Hub,
+    campaign_id: &str,
+    id: &str,
+    gm: &User,
+    request: AssignDocumentRequest,
+) -> Result<Document, DocumentError> {
+    let ownership = ownership(pool, campaign_id, id).await?;
+    let owner_id = match request.user_id {
+        Some(user_id) => {
+            if !is_player(pool, campaign_id, &user_id).await? {
+                return Err(DocumentError::AssigneeInvalid);
+            }
+            user_id
+        }
+        None => gm.id.clone(),
+    };
+    let mut tx = pool.begin().await?;
+    sqlx::query(
+        "UPDATE documents SET owner_id = ?, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+         WHERE id = ?",
+    )
+    .bind(&owner_id)
+    .bind(id)
+    .execute(&mut *tx)
+    .await?;
+    if let Some(actor_id) = &ownership.actor_id {
+        sqlx::query(
+            "UPDATE actors SET owner_id = ?, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+             WHERE id = ?",
+        )
+        .bind(&owner_id)
+        .bind(actor_id)
+        .execute(&mut *tx)
+        .await?;
+    }
+    tx.commit().await?;
+    hub.publish(
+        campaign_id,
+        LiveEvent::DocumentChanged {
+            document_id: id.to_owned(),
+        },
+    );
+    if ownership.actor_id.is_some() {
+        // Open sheets re-read whether their viewer may edit them.
+        hub.publish(
+            campaign_id,
+            LiveEvent::SheetChanged {
+                document_id: id.to_owned(),
+            },
+        );
+    }
+    get(pool, campaign_id, id, gm).await
 }
 
 pub async fn hide(

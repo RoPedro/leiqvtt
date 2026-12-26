@@ -1,11 +1,14 @@
 import { Show } from "solid-js";
 import { m } from "../paraglide/messages.js";
-import { currentRole } from "../session";
+import { useGameScenes } from "../scenes";
+import { currentRole, type Role } from "../session";
 import { ChatPanel } from "./ChatPanel";
 import { DocumentLayer } from "./DocumentLayer";
 import { FloatingPanel } from "./FloatingPanel";
 import { RightPanel } from "./RightPanel";
+import { SceneCanvas, SceneNotice } from "./SceneStage";
 import { ToolsBar } from "./ToolsBar";
+import { ZoomControls } from "./ZoomControls";
 
 /**
  * The in-game screen (docs/TODO.md §4): the canvas fills the stage, floating panels and the
@@ -16,10 +19,17 @@ export function Shell(props: { gameId?: string | undefined }) {
   return (
     <div class="vtt">
       <main class="stage">
-        {/* Placeholder until the PixiJS tabletop renderer (web/packages/tabletop) exists. */}
-        <div class="stage__canvas" role="img" aria-label={m.canvas_label()}>
-          <p class="stage__placeholder">{m.canvas_placeholder()}</p>
-        </div>
+        <Show
+          when={props.gameId}
+          keyed
+          fallback={
+            <div class="stage__canvas">
+              <p class="stage__placeholder">{m.canvas_placeholder()}</p>
+            </div>
+          }
+        >
+          {(gameId) => <GameScene gameId={gameId} role={role} />}
+        </Show>
 
         <div class="stage__overlay">
           <div class="stage__left">
@@ -49,7 +59,11 @@ export function Shell(props: { gameId?: string | undefined }) {
             </FloatingPanel>
           </div>
 
-          <ToolsBar gameId={props.gameId} />
+          <Show when={props.gameId} keyed>
+            {(gameId) => <SceneNotice role={role} gameId={gameId} />}
+          </Show>
+          <ToolsBar gameId={props.gameId} role={role} />
+          <ZoomControls />
         </div>
       </main>
 
@@ -60,4 +74,10 @@ export function Shell(props: { gameId?: string | undefined }) {
       </Show>
     </div>
   );
+}
+
+/** Keeps the game's scenes, and shows the one being viewed. */
+function GameScene(props: { gameId: string; role: Role }) {
+  useGameScenes(props.gameId);
+  return <SceneCanvas role={props.role} />;
 }

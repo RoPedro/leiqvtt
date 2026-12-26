@@ -7,8 +7,8 @@
 use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use leiqvtt_protocol::{
-    DISPLAY_NAME_MAX, GameChoice, LoginRequest, LoginResponse, PASSWORD_MAX, PASSWORD_MIN, Session,
-    USERNAME_MAX, USERNAME_MIN, UpdateProfileRequest, User, UserRole,
+    DISPLAY_NAME_MAX, GameChoice, LoginRequest, LoginResponse, PASSWORD_MAX, PASSWORD_MIN, Player,
+    Session, USERNAME_MAX, USERNAME_MIN, UpdateProfileRequest, User, UserRole,
 };
 use rand::RngExt;
 use sha2::{Digest, Sha256};
@@ -328,6 +328,25 @@ pub async fn login(
 }
 
 // ── Profile ───────────────────────────────────────────────────────────────
+
+/// The players of a game, by name.
+pub async fn players(pool: &SqlitePool, campaign_id: &str) -> Result<Vec<Player>, sqlx::Error> {
+    sqlx::query(
+        "SELECT id, display_name FROM users WHERE campaign_id = ? AND role = 'player'
+         ORDER BY display_name COLLATE NOCASE, id",
+    )
+    .bind(campaign_id)
+    .fetch_all(pool)
+    .await?
+    .iter()
+    .map(|row| {
+        Ok(Player {
+            id: row.try_get("id")?,
+            display_name: row.try_get("display_name")?,
+        })
+    })
+    .collect()
+}
 
 pub async fn get_user(pool: &SqlitePool, id: &str) -> Result<User, AccountError> {
     let row =

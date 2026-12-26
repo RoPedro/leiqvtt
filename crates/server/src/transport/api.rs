@@ -21,6 +21,7 @@ pub fn router() -> Router<AppState> {
             "/campaigns",
             super::campaigns::router()
                 .merge(super::documents::campaign_router())
+                .merge(super::scenes::campaign_router())
                 .merge(super::sheets::campaign_router()),
         )
         .nest("/compendium", super::compendium::router())

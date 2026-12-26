@@ -9,6 +9,7 @@
 //! - `POST /auth/logout` → 204 (ends the current session)
 //! - `GET /me` → [`User`]
 //! - `PATCH /me` with [`UpdateProfileRequest`] → [`User`]
+//! - `GET /campaigns/{id}/players` → [`PlayerList`]: GM only, sorted by name
 //!
 //! Every other endpoint except `/health` and the public invite endpoints needs
 //! `Authorization: Bearer <token>` (AGENTS.md rule 2). Errors: `unauthenticated` (401),
@@ -48,6 +49,20 @@ pub struct User {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub campaign_id: Option<String>,
+}
+
+/// A player of a game, for choosing one (never the username, which is for signing in).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct Player {
+    pub id: String,
+    pub display_name: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct PlayerList {
+    pub players: Vec<Player>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -104,4 +119,24 @@ pub struct UpdateProfileRequest {
     #[serde(default)]
     #[ts(optional)]
     pub new_password: Option<String>,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn player_list_round_trip() -> Result<(), serde_json::Error> {
+        let list = PlayerList {
+            players: vec![Player {
+                id: "u".into(),
+                display_name: "Ana".into(),
+            }],
+        };
+        let json = json!({"players": [{"id": "u", "display_name": "Ana"}]});
+        assert_eq!(serde_json::to_value(&list)?, json);
+        assert_eq!(serde_json::from_value::<PlayerList>(json)?, list);
+        Ok(())
+    }
 }
