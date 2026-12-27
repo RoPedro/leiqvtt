@@ -46,9 +46,11 @@ pub enum SheetGrantKind {
     Weapon,
     Tool,
     Language,
+    /// A feat, from a background.
+    Feat,
 }
 
-/// Something a character can be proficient in.
+/// Something a character can be proficient in, or a feat.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct SheetGrant {
@@ -58,6 +60,10 @@ pub struct SheetGrant {
     /// speech`), or `other` for one only the race's text names. Single weapons, tools and
     /// anything unknown are the compendium's own words, to show as they are.
     pub value: String,
+    /// A feat's name; its `value` is its compendium key. Not needed in requests.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub name: Option<String>,
 }
 
 /// A proficiency on the sheet and where it comes from.
@@ -66,11 +72,11 @@ pub struct SheetGrant {
 pub struct SheetGrantLine {
     #[serde(flatten)]
     pub grant: SheetGrant,
-    /// The race's or class's name.
+    /// The race's, background's or class's name.
     pub origin: String,
 }
 
-/// "Choose `count` of these", from the race.
+/// "Choose `count` of these", from the race or background.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct SheetGrantChoice {
@@ -122,6 +128,7 @@ mod tests {
             grant: SheetGrant {
                 kind: SheetGrantKind::Weapon,
                 value: "longsword".into(),
+                name: None,
             },
             origin: "Elf".into(),
         };

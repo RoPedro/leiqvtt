@@ -2,6 +2,7 @@
 import type { AbilityScoreChange } from "./AbilityScoreChange";
 import type { SaveProficiencyChange } from "./SaveProficiencyChange";
 import type { SheetAbility } from "./SheetAbility";
+import type { SheetAlignment } from "./SheetAlignment";
 import type { SkillProficiencyChange } from "./SkillProficiencyChange";
 
 /**
@@ -11,4 +12,4 @@ export type UpdateSheetRequest = {
 /**
  * 1 to [`CHARACTER_LEVEL_MAX`].
  */
-level?: number, abilities?: Array<AbilityScoreChange>, save_proficiencies?: Array<SaveProficiencyChange>, skill_proficiencies?: Array<SkillProficiencyChange>, spellcasting_ability?: SheetAbility, auto_damage?: boolean, };
+level?: number, alignment?: SheetAlignment, abilities?: Array<AbilityScoreChange>, save_proficiencies?: Array<SaveProficiencyChange>, skill_proficiencies?: Array<SkillProficiencyChange>, spellcasting_ability?: SheetAbility, auto_damage?: boolean, };

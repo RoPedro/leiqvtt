@@ -6,7 +6,7 @@ import type { SheetGrantKind } from "./SheetGrantKind";
  */
 export type SheetGrantLine = { 
 /**
- * The race's or class's name.
+ * The race's, background's or class's name.
  */
 origin: string, kind: SheetGrantKind, 
 /**
@@ -15,4 +15,8 @@ origin: string, kind: SheetGrantKind,
  * speech`), or `other` for one only the race's text names. Single weapons, tools and
  * anything unknown are the compendium's own words, to show as they are.
  */
-value: string, };
+value: string, 
+/**
+ * A feat's name; its `value` is its compendium key. Not needed in requests.
+ */
+name?: string, };

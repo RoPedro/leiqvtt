@@ -30,6 +30,7 @@ const LIST: SheetFeatures = {
   class: TESTER,
   subclass_level: 3,
   race_choices: [],
+  background_choices: [],
   proficiencies: [],
   features: [
     feature("Fury", { action: "bonus" }),
@@ -47,6 +48,7 @@ function fakeStore(list: SheetFeatures) {
     error: () => undefined,
     setClass: vi.fn(async () => {}),
     setRace: vi.fn(async () => {}),
+    setBackground: vi.fn(async () => {}),
     update: vi.fn(async () => {}),
     share: vi.fn(async () => {}),
     open: vi.fn(),
@@ -148,29 +150,46 @@ describe("features column", () => {
     return found;
   };
 
-  it("splits the class's and the race's features and descriptions into tabs", async () => {
+  it("splits the class's and the origin's features and descriptions into tabs", async () => {
     const aboutRace = { kind: "race", key: "elf (high)|phb" };
     const aboutSubclass = { kind: "subclass_feature", key: "path of tests" };
+    const aboutBackground = { kind: "background", key: "sage|phb" };
     const store = await mount({
       ...LIST,
+      background: { key: "sage|phb", name: "Sage", source: "PHB", about: aboutBackground },
       subclass: { key: "tests", name: "Path of Tests", source: "PHB", about: aboutSubclass },
       race: { key: "elf|phb", name: "Elf", source: "PHB" },
       subrace: { key: "elf (high)|phb", name: "High", source: "PHB", about: aboutRace },
       features: [
         ...LIST.features,
-        feature("Darkvision", { kind: "race_trait", key: "elf (high)|phb|darkvision" }),
+        feature("Darkvision", {
+          kind: "race_trait",
+          key: "elf (high)|phb|darkvision",
+          given_by: "race",
+        }),
+        feature("Researcher", { kind: "background_feature", given_by: "background" }),
+        feature("Lucky", { kind: "feat", given_by: "background" }),
+        feature("Tavern Brawler", { kind: "feat", added: true }),
       ],
     });
     expect(tab("Classe").getAttribute("aria-selected")).toBe("true");
-    expect(names()).toEqual(["Fury", "Tough"]);
+    expect(names()).toEqual(["Fury", "Tough", "Tavern Brawler"]);
     expect(button("Sobre Elf (High)")).toBeUndefined();
+    expect(button("Sobre Sage")).toBeUndefined();
     button("Sobre Path of Tests")?.click();
     expect(store.open).toHaveBeenLastCalledWith(aboutSubclass, "Path of Tests");
 
-    tab("Raça").click();
+    tab("Origem").click();
     await flush();
-    expect(tab("Raça").getAttribute("aria-selected")).toBe("true");
-    expect(names()).toEqual(["Darkvision"]);
+    expect(tab("Origem").getAttribute("aria-selected")).toBe("true");
+    expect(names()).toEqual(["Darkvision", "Researcher", "Lucky"]);
+    // The race's description first, the background's beneath it.
+    expect(open(".features-box__about").map((each) => each.textContent)).toEqual([
+      "Sobre Elf (High)",
+      "Sobre Sage",
+    ]);
+    button("Sobre Sage")?.click();
+    expect(store.open).toHaveBeenLastCalledWith(aboutBackground, "Sage");
     expect(button("Sobre Path of Tests")).toBeUndefined();
     button("Sobre Elf (High)")?.click();
     expect(store.open).toHaveBeenLastCalledWith(aboutRace, "Elf (High)");
@@ -188,10 +207,10 @@ describe("features column", () => {
     });
   });
 
-  it("asks for a race only in the race tab", async () => {
+  it("asks for a race or background only in the origin tab", async () => {
     await mount(LIST);
     expect(paneText()).not.toContain("Escolha uma raça");
-    tab("Raça").click();
+    tab("Origem").click();
     await flush();
     expect(paneText()).toContain("Escolha uma raça");
     expect(paneText()).not.toContain("Escolha uma subclasse");
@@ -202,6 +221,36 @@ describe("features column", () => {
     expect(host.querySelectorAll(".feature__open")).toHaveLength(2);
     expect(host.querySelector(".feature__share")).toBeNull();
     expect(button("Editar")).toBeUndefined();
+  });
+
+  it("keeps the subclass in its place, greyed out, while there's none to pick", async () => {
+    vi.mocked(api.compendiumEntry).mockResolvedValue({
+      kind: "class",
+      ...TESTER,
+      source_name: "PHB",
+      page: null,
+      data: {},
+      subclasses: [],
+    });
+    const subclass = () => host.querySelectorAll("select")[1];
+    const show = async (list: SheetFeatures) => {
+      dispose?.();
+      dispose = render(
+        () => <ClassPicker features={fakeStore(list)} canEdit level={list.level} />,
+        host,
+      );
+      await flush();
+      await flush();
+    };
+    const { class: _, ...noClass } = LIST;
+    await show(noClass);
+    expect(subclass()?.disabled).toBe(true);
+    expect(subclass()?.textContent).toBe("Nenhuma opção de subclasse");
+
+    await show({ ...LIST, level: 1 });
+    expect(subclass()?.disabled).toBe(true);
+    expect(subclass()?.textContent).toBe("Nenhuma opção de subclasse");
+    expect(subclass()?.closest("label")?.title ?? subclass()?.title).toContain("3");
   });
 
   it("picks a class, then one of its subclasses", async () => {

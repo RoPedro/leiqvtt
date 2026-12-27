@@ -1,13 +1,15 @@
-//! What a race or class makes a character proficient in (docs/CLASS_SHEETS.md §6.9).
+//! What a race, background or class makes a character proficient in (docs/CLASS_SHEETS.md §6.9).
 //!
 //! 5etools already stores this as data (`"skillProficiencies": [{"perception": true}]`),
-//! so nothing is read from the prose. [`race`] and [`class`] turn those fields into
+//! so nothing is read from the prose. [`race`], [`background`] and [`class`] turn those fields into
 //! [`Grant`]s; the few races whose text says more than their data are in [`CORRECTIONS`].
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
-use crate::core::Skill;
+use std::collections::BTreeMap;
+
+use crate::core::{Proficiency, Skill};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -17,12 +19,14 @@ pub enum GrantKind {
     Weapon,
     Tool,
     Language,
+    /// A feat, which only backgrounds give.
+    Feat,
 }
 
 /// One proficiency. `value` is a stable code for skills (`sleight_of_hand`), armor
 /// (`light`, `medium`, `heavy`, `shield`), weapon groups (`simple`, `martial`) and
 /// languages (`deep speech`; `other` when only the book's text names it), and the
-/// compendium's own lowercase name for single weapons and tools (`thieves' tools`).
+/// compendium's own lowercase name for single weapons and tools (`thieves' tools`). A feat's is its compendium key.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Grant {
     pub kind: GrantKind,
@@ -55,7 +59,7 @@ pub struct GrantChoice {
     pub options: Vec<Grant>,
 }
 
-/// Everything a race gives: what every member gets, and what the player picks.
+/// Everything a race or background gives: what everyone with it gets, and what the player picks.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Grants {
     pub fixed: Vec<Grant>,
@@ -203,6 +207,26 @@ fn named(kind: GrantKind, text: &str) -> Option<Grant> {
     (!name.is_empty()).then(|| Grant::new(kind, &name))
 }
 
+/// The group some lists name in the singular ("a gaming set or a musical instrument").
+fn group_alias(kind: GrantKind, name: &str) -> &str {
+    match (kind, name) {
+        (GrantKind::Tool, "gaming set") => "anyGamingSet",
+        (GrantKind::Tool, "musical instrument") => "anyMusicalInstrument",
+        (GrantKind::Tool, "artisan's tools") => "anyArtisansTool",
+        _ => name,
+    }
+}
+
+/// An option of a choice: one proficiency, or every one in a group.
+fn option(kind: GrantKind, text: &str) -> Vec<Grant> {
+    let name = group_alias(kind, text);
+    if name.starts_with("any") {
+        group(kind, name)
+    } else {
+        named(kind, name).into_iter().collect()
+    }
+}
+
 fn count(value: Option<&Value>) -> usize {
     value
         .and_then(Value::as_u64)
@@ -213,6 +237,7 @@ fn count(value: Option<&Value>) -> usize {
 /// Reads one `{"perception": true, "any": 1, "choose": {…}}`.
 fn read(kind: GrantKind, set: &Map<String, Value>, out: &mut Grants) {
     for (name, value) in set {
+        let name = group_alias(kind, name);
         let choice = if name == "choose" {
             let listed = value.get("from").and_then(Value::as_array);
             let martial = value
@@ -228,7 +253,8 @@ fn read(kind: GrantKind, set: &Map<String, Value>, out: &mut Grants) {
                 listed
                     .into_iter()
                     .flatten()
-                    .filter_map(|v| named(kind, v.as_str()?))
+                    .filter_map(Value::as_str)
+                    .flat_map(|text| option(kind, text))
                     .collect()
             };
             GrantChoice {
@@ -294,27 +320,186 @@ pub fn race(key: &str, data: &Value) -> Grants {
             .into_iter()
             .flatten()
             .filter_map(Value::as_str)
-            .flat_map(|name| {
-                let kind = match name {
-                    "anySkill" => GrantKind::Skill,
-                    "anyLanguage" => GrantKind::Language,
-                    _ => GrantKind::Tool,
-                };
-                group(kind, name)
-            })
+            .flat_map(|name| group(mixed_kind(name), name))
             .collect();
         out.choices.push(GrantChoice {
             count: count(choice.get("count")),
             options,
         });
     }
-    // What everyone of this race already has isn't worth picking.
-    let fixed = &out.fixed;
-    for choice in &mut out.choices {
+    without_known(out)
+}
+
+/// What everyone already has isn't worth picking.
+fn without_known(mut grants: Grants) -> Grants {
+    let fixed = &grants.fixed;
+    for choice in &mut grants.choices {
         choice.options.retain(|option| !fixed.contains(option));
     }
-    out.choices.retain(|c| c.count > 0 && !c.options.is_empty());
-    out
+    grants
+        .choices
+        .retain(|c| c.count > 0 && !c.options.is_empty());
+    grants
+}
+
+/// Adds what one of several alternative sets gives. The player isn't asked which set:
+/// they pick from everything in them, as many as most sets give ("two from the House
+/// Tool Proficiencies table").
+fn add_either(sets: Vec<Grants>, out: &mut Grants) {
+    if sets.len() < 2 {
+        for set in sets {
+            out.fixed.extend(set.fixed);
+            out.choices.extend(set.choices);
+        }
+        return;
+    }
+    let sizes: Vec<usize> = sets
+        .iter()
+        .map(|s| s.fixed.len() + s.choices.iter().map(|c| c.count).sum::<usize>())
+        .collect();
+    let usual = sizes
+        .iter()
+        .copied()
+        .max_by_key(|size| (sizes.iter().filter(|s| *s == size).count(), *size))
+        .unwrap_or(1);
+    let mut options: Vec<Grant> = Vec::new();
+    for grant in sets.into_iter().flat_map(|s| {
+        s.fixed
+            .into_iter()
+            .chain(s.choices.into_iter().flat_map(|c| c.options))
+    }) {
+        if !options.contains(&grant) {
+            options.push(grant);
+        }
+    }
+    out.choices.push(GrantChoice {
+        count: usual,
+        options,
+    });
+}
+
+fn sets<'a>(data: &'a Value, field: &str) -> impl Iterator<Item = &'a Map<String, Value>> {
+    data.get(field)
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_object)
+}
+
+fn feat_categories(set: &Map<String, Value>) -> impl Iterator<Item = &str> {
+    set.get("anyFromCategory")
+        .and_then(|any| any.get("category")?.as_array())
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+}
+
+fn feat_keys(set: &Map<String, Value>) -> impl Iterator<Item = String> {
+    set.iter()
+        .filter(|(_, given)| given.as_bool() == Some(true))
+        .map(|(key, _)| key.to_lowercase())
+}
+
+/// A background's choices from several kinds at once.
+const MIXED: &str = "skillToolLanguageProficiencies";
+
+/// The feats a background's data names, by key, and the categories it lets the player
+/// pick from (`DG`, the Dark Gifts).
+pub fn background_feats(data: &Value) -> (Vec<String>, Vec<String>) {
+    (
+        sets(data, "feats").flat_map(feat_keys).collect(),
+        sets(data, "feats")
+            .flat_map(feat_categories)
+            .map(str::to_owned)
+            .collect(),
+    )
+}
+
+/// What a background gives. `feats_in` lists the keys of a category's feats.
+pub fn background(data: &Value, feats_in: impl Fn(&str) -> Vec<String>) -> Grants {
+    let mut out = Grants::default();
+    for (field, kind) in [
+        ("skillProficiencies", GrantKind::Skill),
+        ("toolProficiencies", GrantKind::Tool),
+        ("languageProficiencies", GrantKind::Language),
+    ] {
+        // "Two languages or tools of your choice" also lists its languages by themselves.
+        if kind != GrantKind::Skill && data.get(MIXED).is_some() {
+            continue;
+        }
+        let read_set = |set| {
+            let mut given = Grants::default();
+            read(kind, set, &mut given);
+            given
+        };
+        add_either(sets(data, field).map(read_set).collect(), &mut out);
+    }
+    // `{"anyLanguage": 1, "anyTool": 1}`: "two of your choice" from both.
+    let mixed = sets(data, MIXED).map(|set| Grants {
+        fixed: Vec::new(),
+        choices: set
+            .iter()
+            .map(|(name, value)| GrantChoice {
+                count: count(Some(value)),
+                options: group(mixed_kind(name), name),
+            })
+            .collect(),
+    });
+    add_either(mixed.collect(), &mut out);
+    let feat = |key: String| Grant::new(GrantKind::Feat, &key);
+    let feats = sets(data, "feats").map(|set| {
+        let any: Vec<Grant> = feat_categories(set).flat_map(&feats_in).map(feat).collect();
+        Grants {
+            fixed: feat_keys(set).map(feat).collect(),
+            choices: (!any.is_empty())
+                .then(|| GrantChoice {
+                    count: count(set.get("anyFromCategory").and_then(|a| a.get("count"))),
+                    options: any,
+                })
+                .into_iter()
+                .collect(),
+        }
+    });
+    add_either(feats.collect(), &mut out);
+    without_known(out)
+}
+
+/// The kind of a group in a list that mixes them.
+fn mixed_kind(name: &str) -> GrantKind {
+    match name {
+        "anySkill" => GrantKind::Skill,
+        "anyLanguage" => GrantKind::Language,
+        _ => GrantKind::Tool,
+    }
+}
+
+/// Swaps the skills one origin (race or background) gave for its `new` ones, and returns
+/// those that are now its own. A skill the character already had stays the player's; one
+/// the `other` origin also gave belongs to both, and goes away with the last of them.
+pub(crate) fn replace_skills(
+    proficiencies: &mut BTreeMap<Skill, Proficiency>,
+    old: Vec<Skill>,
+    new: &[Skill],
+    other: &[Skill],
+) -> Vec<Skill> {
+    let (mut given, gone): (Vec<_>, Vec<_>) = old.into_iter().partition(|s| new.contains(s));
+    for skill in gone {
+        if !other.contains(&skill) && proficiencies.get(&skill) == Some(&Proficiency::Proficient) {
+            proficiencies.remove(&skill);
+        }
+    }
+    for skill in new {
+        if given.contains(skill) {
+            continue;
+        }
+        if !proficiencies.contains_key(skill) {
+            proficiencies.insert(*skill, Proficiency::Proficient);
+            given.push(*skill);
+        } else if other.contains(skill) {
+            given.push(*skill);
+        }
+    }
+    given
 }
 
 /// The armor, weapons and tools a class starts with. Its lists are written for reading:
@@ -468,6 +653,77 @@ mod tests {
                 "{key} {field}"
             );
         }
+    }
+
+    #[test]
+    fn a_background_gives_and_offers() {
+        let none = |_: &str| Vec::new();
+        let data = json!({
+            "skillProficiencies": [{"history": true, "choose": {"from": ["arcana", "religion"]}}],
+            "toolProficiencies": [{"choose": {"from": ["musical instrument", "disguise kit"]}}],
+            "languageProficiencies": [{"dwarvish": true}, {"anyStandard": 1}],
+        });
+        let grants = background(&data, none);
+        assert_eq!(grants.fixed, [Grant::skill(Skill::History)]);
+        let sizes: Vec<_> = grants
+            .choices
+            .iter()
+            .map(|c| (c.count, c.options.len()))
+            .collect();
+        assert_eq!(
+            sizes,
+            [(1, 2), (1, INSTRUMENTS.len() + 1), (1, LANGUAGES.len())],
+            "a group is opened up; Dwarvish or another one is a single choice"
+        );
+
+        // "Two from the table", whose lines aren't all the same size.
+        let house = json!({"toolProficiencies": [
+            {"smith's tools": true, "tinker's tools": true},
+            {"disguise kit": true, "gaming set": true},
+            {"vehicles (water)": true, "vehicles (air)": true, "navigator's tools": true}]});
+        let grants = background(&house, none);
+        assert!(grants.fixed.is_empty());
+        assert_eq!(grants.choices[0].count, 2);
+        assert_eq!(grants.choices[0].options.len(), 6 + GAMING_SETS.len());
+
+        let custom = json!({"languageProficiencies": [{"anyStandard": 2}],
+            "skillToolLanguageProficiencies":
+            [{"anyLanguage": 2}, {"anyLanguage": 1, "anyTool": 1}, {"anyTool": 1}]});
+        let [both] = background(&custom, none).choices.try_into().unwrap();
+        assert_eq!(both.count, 2);
+        assert!(
+            both.options
+                .contains(&Grant::new(GrantKind::Language, "orc"))
+        );
+        assert!(both.options.contains(&Grant::new(GrantKind::Tool, "lute")));
+        assert_eq!(background(&json!({}), none), Grants::default());
+    }
+
+    #[test]
+    fn a_background_gives_a_feat_or_a_choice_of_them() {
+        let gifts = |category: &str| match category {
+            "DG" => vec!["a|tst".to_owned(), "b|tst".to_owned()],
+            _ => Vec::new(),
+        };
+        let feat = |key: &str| Grant::new(GrantKind::Feat, key);
+        let one = json!({"feats": [{"Skilled|xphb": true}]});
+        assert_eq!(background(&one, gifts).fixed, [feat("skilled|xphb")]);
+        let either = json!({"feats": [{"survivor|tst": true},
+            {"anyFromCategory": {"category": ["DG"]}}]});
+        assert_eq!(
+            background(&either, gifts),
+            Grants {
+                fixed: Vec::new(),
+                choices: vec![GrantChoice {
+                    count: 1,
+                    options: vec![feat("survivor|tst"), feat("a|tst"), feat("b|tst")],
+                }],
+            }
+        );
+        assert_eq!(
+            background_feats(&either),
+            (vec!["survivor|tst".to_owned()], vec!["DG".to_owned()])
+        );
     }
 
     #[test]

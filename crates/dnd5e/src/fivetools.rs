@@ -103,6 +103,7 @@ pub fn monster(entry: &Value) -> Result<Conversion, ConvertError> {
         class: None,
         feature_choices: Vec::new(),
         race: None,
+        background: None,
         name,
     };
     Ok(Conversion {

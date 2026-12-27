@@ -11,7 +11,8 @@
 //! - [`class_features`]: the features a class and subclass give at a level.
 //! - [`races`]: races with their subraces, and the skills they put on a sheet.
 //! - [`race_traits`]: the traits a race gives at a level.
-//! - [`proficiencies`]: what a race or class makes a character proficient in.
+//! - [`backgrounds`]: backgrounds, their features and the skills they put on a sheet.
+//! - [`proficiencies`]: what a race, background or class makes a character proficient in.
 //! - [`rollable`]: roll buttons and limited uses, read from 5etools text tags.
 //! - [`drafts`]: attacks and spells filled in from compendium weapons and spells.
 //! - [`fivetools`]: converts compendium monster entries into creatures.
@@ -20,6 +21,7 @@
 //! so the web app can run the same rules.
 
 pub mod actions;
+pub mod backgrounds;
 pub mod checks;
 pub mod class_features;
 pub mod core;
