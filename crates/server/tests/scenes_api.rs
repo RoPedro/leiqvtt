@@ -390,7 +390,10 @@ async fn every_change_can_be_undone_in_turn() -> TestResult {
         ("created", json!("A"), vec![]),
     ] {
         let next = t.list(&t.gm).await?["gm"]["undo"].clone();
-        assert_eq!(next, json!({"action": action, "scene_name": scene_name}));
+        assert_eq!(
+            (&next["action"], &next["scene_name"]),
+            (&json!(action), &scene_name)
+        );
         assert_eq!(t.undo(&t.gm).await?.0, StatusCode::NO_CONTENT);
         let list = t.list(&t.gm).await?;
         assert_eq!(names(&list), after, "after undoing {action}");
@@ -521,5 +524,390 @@ async fn deleted_scenes_go_away_at_startup() -> TestResult {
         .await?;
     assert_eq!(left, ["Torre"]);
     assert_eq!(t.viewing(&t.gm).await?.as_deref(), Some("Torre"));
+    Ok(())
+}
+
+impl Table {
+    /// Uploads a blank image and returns its id. `query`: `""` for the library, or
+    /// `?document_id=…`.
+    async fn upload(&self, token: &str, query: &str, width: u32, height: u32) -> Res<String> {
+        let mut png = std::io::Cursor::new(Vec::new());
+        image::DynamicImage::new_rgba8(width, height)
+            .write_to(&mut png, image::ImageFormat::Png)?;
+        let request = Request::builder()
+            .method(Method::POST)
+            .uri(format!("/api/v1/campaigns/{}/assets{query}", self.game))
+            .header(header::AUTHORIZATION, format!("Bearer {token}"))
+            .body(Body::from(png.into_inner()))?;
+        let response = self.app.clone().oneshot(request).await?;
+        assert_eq!(response.status(), StatusCode::CREATED);
+        let bytes = response.into_body().collect().await?.to_bytes();
+        text(&serde_json::from_slice::<Value>(&bytes)?["id"])
+    }
+
+    /// Whether this user can load an image: the answer's status.
+    async fn load(&self, token: &str, asset: &str) -> Res<u16> {
+        let request = Request::builder()
+            .uri(format!("/api/v1/assets/{asset}"))
+            .header(header::AUTHORIZATION, format!("Bearer {token}"))
+            .body(Body::empty())?;
+        Ok(self.app.clone().oneshot(request).await?.status().as_u16())
+    }
+
+    async fn place(&self, scene: &str, asset: &str, x: f64, y: f64) -> Res<Value> {
+        let source = json!({"type": "asset", "data": {"asset_id": asset}});
+        let reply = self
+            .post(
+                &self.gm,
+                &format!("/{scene}/images"),
+                json!({"source": source, "x": x, "y": y}),
+            )
+            .await?;
+        assert_eq!(reply.0, StatusCode::CREATED, "{}", reply.1);
+        Ok(reply.1)
+    }
+
+    /// Changes one image; answers with it alone.
+    async fn change(
+        &self,
+        scene: &str,
+        image: &Value,
+        mut body: Value,
+    ) -> Res<(StatusCode, Value)> {
+        body["image_id"] = image["id"].clone();
+        let (status, reply) = self.change_all(scene, json!([body])).await?;
+        let one = reply["images"].get(0).cloned();
+        Ok((status, one.unwrap_or(reply)))
+    }
+
+    async fn change_all(&self, scene: &str, changes: Value) -> Res<(StatusCode, Value)> {
+        self.patch(&format!("{scene}/images"), json!({"changes": changes}))
+            .await
+    }
+
+    async fn remove(&self, scene: &str, images: &[&Value]) -> Res<(StatusCode, Value)> {
+        let ids: Vec<&Value> = images.iter().map(|image| &image["id"]).collect();
+        let path = format!("/{scene}/images/delete");
+        self.post(&self.gm, &path, json!({"image_ids": ids})).await
+    }
+
+    async fn undo_in(&self, scene: &str) -> Res<(StatusCode, Value)> {
+        self.post(&self.gm, &format!("/{scene}/undo"), Value::Null)
+            .await
+    }
+
+    /// The images of a scene as stored: (id, rect), in drawing order.
+    async fn images(&self, scene: &str) -> Res<Vec<(String, [f64; 4])>> {
+        Ok(leiqvtt_server::scene_images::list(&self.db, scene)
+            .await?
+            .into_iter()
+            .map(|image| {
+                let rect = image.rect;
+                (image.id, [rect.x, rect.y, rect.width, rect.height])
+            })
+            .collect())
+    }
+}
+
+fn rect(x: f64, y: f64, width: f64, height: f64) -> Value {
+    json!({"rect": {"x": x, "y": y, "width": width, "height": height}})
+}
+
+#[tokio::test]
+async fn images_are_placed_by_what_they_are() -> TestResult {
+    let t = table().await?;
+    let scene = t.scene("Vila").await?;
+    let map = t.upload(&t.gm, "", 1400, 2100).await?;
+    // From the library: 70 pixels per cell, corners on junctions.
+    let placed = t.place(&scene, &map, 0.3, 0.2).await?;
+    assert_eq!(
+        (&placed["layer"], &placed["locked"]),
+        (&json!("map"), &json!(false))
+    );
+    assert_eq!(placed["rect"], rect(-10.0, -15.0, 20.0, 30.0)["rect"]);
+
+    // From a document: one cell, above the maps.
+    let documents = format!("/campaigns/{}/documents", t.game);
+    let npc = json!({"title": "Goblin", "sheet": "npc"});
+    let npc = t.send(&t.gm, Method::POST, &documents, npc).await?.1;
+    let npc_id = text(&npc["id"])?;
+    let from_npc = |free: bool| {
+        json!({"source": {"type": "document", "data": {"document_id": npc_id}},
+               "x": 3.9, "y": 2.2, "free": free})
+    };
+    let images = format!("/{scene}/images");
+    let none = t.post(&t.gm, &images, from_npc(false)).await?;
+    assert_eq!(code(&none), (422, "document_image_missing"));
+    let query = format!("?document_id={npc_id}");
+    let portrait = t.upload(&t.gm, &query, 40, 80).await?;
+    // As before images had their size noted down.
+    sqlx::query("UPDATE assets SET width = NULL, height = NULL WHERE id = ?")
+        .bind(&portrait)
+        .execute(&t.db)
+        .await?;
+    let update = json!({"version": npc["version"], "image_asset_id": portrait});
+    let saved = t
+        .send(
+            &t.gm,
+            Method::PATCH,
+            &format!("{documents}/{npc_id}"),
+            update,
+        )
+        .await?;
+    assert_eq!(saved.0, StatusCode::OK, "{}", saved.1);
+    let token = t.post(&t.gm, &images, from_npc(false)).await?.1;
+    assert_eq!(token["layer"], "tokens");
+    assert_eq!(token["rect"], rect(3.25, 2.0, 0.5, 1.0)["rect"]);
+    let free = t.post(&t.gm, &images, from_npc(true)).await?.1;
+    assert_eq!(free["rect"]["y"], 1.7);
+
+    // Nobody else, nothing that isn't there, nothing out of bounds.
+    let body = json!({"source": {"type": "asset", "data": {"asset_id": map}}, "x": 0, "y": 0});
+    let player = t.post(&t.ana, &images, body.clone()).await?;
+    assert_eq!(code(&player), (403, "forbidden"));
+    let nowhere = t.post(&t.gm, "/nope/images", body).await?;
+    assert_eq!(code(&nowhere), (404, "scene_not_found"));
+    let missing =
+        json!({"source": {"type": "asset", "data": {"asset_id": "nope"}}, "x": 0, "y": 0});
+    let missing = t.post(&t.gm, &images, missing).await?;
+    assert_eq!(code(&missing), (404, "asset_not_found"));
+    for bad in [rect(0.0, 0.0, 0.0, 5.0), rect(1e6, 0.0, 5.0, 5.0)] {
+        let reply = t.change(&scene, &placed, bad).await?;
+        assert_eq!(code(&reply), (422, "scene_rect_invalid"));
+    }
+    Ok(())
+}
+
+#[tokio::test]
+async fn edits_inside_a_scene_are_undone_in_turn() -> TestResult {
+    let t = table().await?;
+    let scene = t.scene("Vila").await?;
+    let other = t.scene("Torre").await?;
+    let asset = t.upload(&t.gm, "", 70, 70).await?;
+    let a = t.place(&scene, &asset, 0.5, 0.5).await?;
+    let b = t.place(&scene, &asset, 5.5, 0.5).await?;
+    t.place(&other, &asset, 0.5, 0.5).await?;
+    let placed = t.images(&scene).await?;
+    assert_eq!(placed[0].0, text(&a["id"])?);
+
+    t.change(&scene, &a, rect(2.0, 3.0, 4.0, 5.0)).await?;
+    let front = t.change(&scene, &a, json!({"order": "front"})).await?.1;
+    assert!(front["z"].as_i64() > b["z"].as_i64());
+    // Already there: nothing to undo.
+    t.change(&scene, &a, json!({"order": "front"})).await?;
+    t.change(&scene, &a, json!({"locked": true})).await?;
+    for refused in [
+        t.change(&scene, &a, rect(0.0, 0.0, 1.0, 1.0)).await?,
+        t.change(&scene, &a, json!({"order": "back"})).await?,
+        t.remove(&scene, &[&a]).await?,
+    ] {
+        assert_eq!(code(&refused), (409, "scene_image_locked"));
+    }
+    t.change(&scene, &a, json!({"locked": false})).await?;
+    let grid = json!({"grid": {"color": "#FF0000", "opacity": 60}});
+    assert_eq!(t.patch(&scene, grid).await?.1["grid"]["color"], "#ff0000");
+    for bad in [
+        json!({"color": "red", "opacity": 1}),
+        json!({"color": "#ff0000", "opacity": 101}),
+    ] {
+        let reply = t.patch(&scene, json!({"grid": bad})).await?;
+        assert_eq!(code(&reply), (422, "scene_grid_invalid"));
+    }
+    assert_eq!(t.remove(&scene, &[&a]).await?.0, StatusCode::NO_CONTENT);
+    assert_eq!(t.images(&scene).await?.len(), 1);
+
+    t.undo_in(&scene).await?; // the deletion: back in front, where it was
+    assert_eq!(t.images(&scene).await?[1].1, [2.0, 3.0, 4.0, 5.0]);
+    t.undo_in(&scene).await?; // the grid
+    let list = t.list(&t.gm).await?;
+    assert_eq!(
+        list["scenes"][0]["grid"],
+        json!({"color": "#ffffff", "opacity": 10})
+    );
+    for _ in 0..4 {
+        assert_eq!(t.undo_in(&scene).await?.0, StatusCode::NO_CONTENT); // unlock, lock, order, move
+    }
+    assert_eq!(t.images(&scene).await?, placed);
+    t.undo_in(&scene).await?;
+    t.undo_in(&scene).await?;
+    assert_eq!(t.images(&scene).await?, []);
+    assert_eq!(code(&t.undo_in(&scene).await?), (409, "undo_empty"));
+    // The other scene has its own history.
+    assert_eq!(t.images(&other).await?.len(), 1);
+    assert_eq!(t.undo_in(&other).await?.0, StatusCode::NO_CONTENT);
+    Ok(())
+}
+
+#[tokio::test]
+async fn an_edit_that_someone_else_changed_is_not_undone() -> TestResult {
+    let t = table().await?;
+    let scene = t.scene("Vila").await?;
+    let asset = t.upload(&t.gm, "", 70, 70).await?;
+    let image = t.place(&scene, &asset, 0.5, 0.5).await?;
+    t.change(&scene, &image, rect(2.0, 2.0, 1.0, 1.0)).await?;
+    sqlx::query("UPDATE scene_images SET x = 9")
+        .execute(&t.db)
+        .await?;
+    assert_eq!(code(&t.undo_in(&scene).await?), (409, "undo_conflict"));
+    assert_eq!(t.images(&scene).await?[0].1[0], 9.0);
+    // An image deleted from the scene and then from the library can't come back.
+    let gone = t.upload(&t.gm, "", 70, 70).await?;
+    let image = t.place(&scene, &gone, 0.5, 0.5).await?;
+    t.remove(&scene, &[&image]).await?;
+    let path = format!("/campaigns/{}/assets/{gone}", t.game);
+    let deleted = t.send(&t.gm, Method::DELETE, &path, Value::Null).await?;
+    assert_eq!(deleted.0, StatusCode::NO_CONTENT);
+    assert_eq!(code(&t.undo_in(&scene).await?), (409, "undo_conflict"));
+    Ok(())
+}
+
+#[tokio::test]
+async fn creating_a_scene_with_images_is_not_undone() -> TestResult {
+    let t = table().await?;
+    let scene = t.scene("Vila").await?;
+    let asset = t.upload(&t.gm, "", 70, 70).await?;
+    t.place(&scene, &asset, 0.5, 0.5).await?;
+    t.patch(&scene, json!({"grid": {"color": "#000000", "opacity": 50}}))
+        .await?;
+    // A copy has the same content; while untouched, making it can be undone.
+    let copy = t
+        .post(&t.gm, &format!("/{scene}/duplicate"), Value::Null)
+        .await?
+        .1;
+    assert_eq!(copy["grid"]["opacity"], 50);
+    let copy_id = text(&copy["id"])?;
+    let (original, copied) = (t.images(&scene).await?, t.images(&copy_id).await?);
+    assert_eq!(original[0].1, copied[0].1);
+    assert_ne!(original[0].0, copied[0].0);
+    assert_eq!(t.undo(&t.gm).await?.0, StatusCode::NO_CONTENT);
+    assert_eq!(names(&t.list(&t.gm).await?), ["Vila"]);
+
+    assert_eq!(code(&t.undo(&t.gm).await?), (409, "undo_scene_in_use"));
+    assert_eq!(names(&t.list(&t.gm).await?), ["Vila"]);
+    // Deleting it can, and brings the images back.
+    t.delete(&scene).await?;
+    t.undo(&t.gm).await?;
+    assert_eq!(t.images(&scene).await?.len(), 1);
+    Ok(())
+}
+
+#[tokio::test]
+async fn players_load_images_only_of_scenes_they_may_open() -> TestResult {
+    let t = table().await?;
+    let party = t.scene("Vila").await?;
+    let secret = t.scene("Torre").await?;
+    let (shown, hidden) = (
+        t.upload(&t.gm, "", 70, 70).await?,
+        t.upload(&t.gm, "", 70, 70).await?,
+    );
+    t.place(&party, &shown, 0.0, 0.0).await?;
+    t.place(&secret, &hidden, 0.0, 0.0).await?;
+    assert_eq!(t.load(&t.ana, &shown).await?, 404);
+    t.post(&t.gm, &format!("/{party}/move"), json!({})).await?;
+    assert_eq!(t.load(&t.ana, &shown).await?, 200);
+    assert_eq!(t.load(&t.ana, &hidden).await?, 404);
+    t.patch(&secret, json!({"public": true})).await?;
+    assert_eq!(t.load(&t.ana, &hidden).await?, 200);
+
+    // In use: the library keeps it. A deleted scene doesn't count.
+    let path = format!("/campaigns/{}/assets/{hidden}", t.game);
+    let refused = t.send(&t.gm, Method::DELETE, &path, Value::Null).await?;
+    assert_eq!(code(&refused), (409, "asset_in_use"));
+    t.delete(&secret).await?;
+    assert_eq!(t.load(&t.ana, &hidden).await?, 404);
+    let deleted = t.send(&t.gm, Method::DELETE, &path, Value::Null).await?;
+    assert_eq!(deleted.0, StatusCode::NO_CONTENT);
+    Ok(())
+}
+
+#[tokio::test]
+async fn image_changes_arrive_live_and_undo_only_at_its_author() -> TestResult {
+    let t = table().await?;
+    let scene = t.scene("Vila").await?;
+    t.post(&t.gm, &format!("/{scene}/move"), json!({})).await?;
+    let asset = t.upload(&t.gm, "", 70, 70).await?;
+    let first = t.place(&scene, &asset, 0.5, 0.5).await?;
+    let addr = t.listen().await?;
+    let (mut gm, welcome) = t.connect(addr, &t.gm).await?;
+    assert_eq!(welcome["scene"]["images"], json!([first]));
+    assert_eq!(welcome["scene"]["undo"], "image_placed");
+    let (mut ana, welcome) = t.connect(addr, &t.ana).await?;
+    assert_eq!(welcome["scene"]["images"], json!([first]));
+    assert_eq!(welcome["scene"]["undo"], Value::Null);
+
+    t.change(&scene, &first, rect(4.0, 0.0, 1.0, 1.0)).await?;
+    let event = frames(&mut ana, &["scene_event"]).await?;
+    assert_eq!(event["event"]["type"], "images_changed");
+    assert_eq!(event["event"]["data"]["images"][0]["rect"]["x"], 4.0);
+    let undo = frames(&mut gm, &["scene_event", "scene_undo"]).await?;
+    assert_eq!(undo["undo"], "image_moved");
+
+    t.remove(&scene, &[&first]).await?;
+    // Right after the change: no undo frame in between for a player.
+    let event = frames(&mut ana, &["scene_event"]).await?;
+    assert_eq!(event["event"]["type"], "images_removed");
+    let undo = frames(&mut gm, &["scene_event", "scene_undo"]).await?;
+    assert_eq!(undo["undo"], "image_deleted");
+    Ok(())
+}
+
+#[tokio::test]
+async fn several_images_change_and_are_undone_together() -> TestResult {
+    let t = table().await?;
+    let scene = t.scene("Vila").await?;
+    let asset = t.upload(&t.gm, "", 70, 70).await?;
+    let mut images = Vec::new();
+    for x in 0..3 {
+        images.push(t.place(&scene, &asset, f64::from(x) + 0.5, 0.5).await?);
+    }
+    let [a, b, c] = &images[..] else {
+        return Err("three images".into());
+    };
+    let placed = t.images(&scene).await?;
+    let to = |image: &Value, x: f64| {
+        let mut change = rect(x, 5.0, 1.0, 1.0);
+        change["image_id"] = image["id"].clone();
+        change
+    };
+    let moved = t
+        .change_all(&scene, json!([to(a, 7.0), to(b, 8.0)]))
+        .await?;
+    assert_eq!(moved.1["images"].as_array().map(Vec::len), Some(2));
+    assert_eq!(t.images(&scene).await?[1].1, [8.0, 5.0, 1.0, 1.0]);
+    t.undo_in(&scene).await?;
+    assert_eq!(t.images(&scene).await?, placed);
+
+    // To the front, keeping their own order.
+    let front = |image: &Value| json!({"image_id": image["id"], "order": "front"});
+    t.change_all(&scene, json!([front(a), front(b)])).await?;
+    let order: Vec<Value> = t
+        .images(&scene)
+        .await?
+        .into_iter()
+        .map(|(id, _)| json!(id))
+        .collect();
+    assert_eq!(order, [c["id"].clone(), a["id"].clone(), b["id"].clone()]);
+    t.undo_in(&scene).await?;
+
+    // All or none.
+    t.change(&scene, b, json!({"locked": true})).await?;
+    let refused = t
+        .change_all(&scene, json!([to(a, 7.0), to(b, 8.0)]))
+        .await?;
+    assert_eq!(code(&refused), (409, "scene_image_locked"));
+    assert_eq!(
+        code(&t.remove(&scene, &[a, b]).await?),
+        (409, "scene_image_locked")
+    );
+    let ghost = json!({"id": "nope"});
+    let missing = t.remove(&scene, &[a, &ghost]).await?;
+    assert_eq!(code(&missing), (404, "scene_image_not_found"));
+    assert_eq!(t.images(&scene).await?, placed);
+    t.undo_in(&scene).await?;
+
+    t.remove(&scene, &[a, b, c]).await?;
+    assert_eq!(t.images(&scene).await?, []);
+    t.undo_in(&scene).await?;
+    assert_eq!(t.images(&scene).await?, placed);
     Ok(())
 }

@@ -7,15 +7,17 @@
 use std::collections::{HashMap, HashSet};
 
 use leiqvtt_protocol::{
-    CreateSceneRequest, MoveToSceneRequest, OrderScenesRequest, SCENE_NAME_MAX, Scene, SceneEvent,
-    SceneGmInfo, SceneList, ScenePlayer, SceneSnapshot, SceneUndo, SceneUndoAction,
-    UpdateSceneRequest, User, UserRole,
+    CreateSceneRequest, MoveToSceneRequest, OrderScenesRequest, SCENE_IMAGES_MAX, SCENE_NAME_MAX,
+    Scene, SceneEvent, SceneGmInfo, SceneGrid, SceneList, ScenePlayer, SceneSnapshot, SceneUndo,
+    SceneUndoAction, UpdateSceneRequest, User, UserRole,
 };
 use sqlx::{Row, SqliteConnection, SqlitePool};
 
 use crate::accounts;
 use crate::live::{Hub, LiveEvent};
+use crate::scene_images::{self, Edit, Editor};
 use crate::undo::UndoLog;
+use crate::{assets, documents};
 
 #[derive(Debug, thiserror::Error)]
 pub enum SceneError {
@@ -33,6 +35,24 @@ pub enum SceneError {
     UndoEmpty,
     #[error("this changed again since: it can't be undone")]
     UndoConflict,
+    #[error("the grid needs a #rrggbb color and an opacity from 0 to 100")]
+    GridInvalid,
+    #[error("no such image in this scene")]
+    ImageNotFound,
+    #[error("the image is locked")]
+    ImageLocked,
+    #[error("the image would be too small, too large or too far away")]
+    RectInvalid,
+    #[error("the document has no image")]
+    DocumentImageMissing,
+    #[error("a scene has at most {SCENE_IMAGES_MAX} images")]
+    Full,
+    #[error("the scene has images: delete it instead")]
+    UndoSceneInUse,
+    #[error(transparent)]
+    Document(#[from] documents::DocumentError),
+    #[error(transparent)]
+    Asset(#[from] assets::AssetError),
     #[error(transparent)]
     Database(#[from] sqlx::Error),
 }
@@ -47,6 +67,15 @@ impl SceneError {
             SceneError::TargetsInvalid => "scene_targets_invalid",
             SceneError::UndoEmpty => "undo_empty",
             SceneError::UndoConflict => "undo_conflict",
+            SceneError::GridInvalid => "scene_grid_invalid",
+            SceneError::ImageNotFound => "scene_image_not_found",
+            SceneError::ImageLocked => "scene_image_locked",
+            SceneError::RectInvalid => "scene_rect_invalid",
+            SceneError::DocumentImageMissing => "document_image_missing",
+            SceneError::Full => "scene_full",
+            SceneError::UndoSceneInUse => "undo_scene_in_use",
+            SceneError::Document(error) => error.code(),
+            SceneError::Asset(error) => error.code(),
             SceneError::Database(_) => "internal",
         }
     }
@@ -79,7 +108,24 @@ pub enum Action {
     },
 }
 
-pub type SceneUndoLog = UndoLog<Action>;
+/// What each GM can undo. Kept apart: a history per game for the list of scenes, and one per
+/// scene for what is inside it.
+#[derive(Default)]
+pub struct SceneUndoLog {
+    pub list: UndoLog<Action>,
+    pub edits: UndoLog<Edit>,
+}
+
+fn valid_grid(grid: SceneGrid) -> Result<SceneGrid, SceneError> {
+    let color = grid.color.to_ascii_lowercase();
+    let hex = color
+        .strip_prefix('#')
+        .is_some_and(|hex| hex.len() == 6 && hex.bytes().all(|b| b.is_ascii_hexdigit()));
+    if !hex || grid.opacity > 100 {
+        return Err(SceneError::GridInvalid);
+    }
+    Ok(SceneGrid { color, ..grid })
+}
 
 fn valid_name(name: &str) -> Result<String, SceneError> {
     let name = name.trim();
@@ -131,7 +177,7 @@ pub struct Board {
 impl Board {
     pub async fn load(pool: &SqlitePool, campaign_id: &str) -> Result<Self, sqlx::Error> {
         let rows = sqlx::query(
-            "SELECT id, campaign_id, name, public, seq, deleted_at IS NOT NULL AS deleted
+            "SELECT id, campaign_id, name, public, grid_color, grid_opacity, seq, deleted_at IS NOT NULL AS deleted
              FROM scenes WHERE campaign_id = ? ORDER BY position, id",
         )
         .bind(campaign_id)
@@ -145,6 +191,10 @@ impl Board {
                     campaign_id: row.try_get("campaign_id")?,
                     name: row.try_get("name")?,
                     public: row.try_get::<i64, _>("public")? != 0,
+                    grid: SceneGrid {
+                        color: row.try_get("grid_color")?,
+                        opacity: row.try_get("grid_opacity")?,
+                    },
                 },
                 seq: row.try_get("seq")?,
                 deleted: row.try_get::<i64, _>("deleted")? != 0,
@@ -238,17 +288,27 @@ impl Board {
 
     /// The viewed scene, as `viewer` gets it. `gms` are the GMs connected to the game:
     /// players change nothing unless one of them is in the same scene.
-    fn snapshot(&self, viewer: &User, gms: &[String]) -> Option<SceneSnapshot> {
-        let row = self.current(viewer)?;
+    async fn snapshot(
+        &self,
+        pool: &SqlitePool,
+        undo: &SceneUndoLog,
+        viewer: &User,
+        gms: &[String],
+    ) -> Result<Option<SceneSnapshot>, sqlx::Error> {
+        let Some(row) = self.current(viewer) else {
+            return Ok(None);
+        };
         let gm_here = gms.iter().any(|gm| {
             self.gm_scene(gm)
                 .is_some_and(|theirs| theirs.scene.id == row.scene.id)
         });
-        Some(SceneSnapshot {
+        Ok(Some(SceneSnapshot {
             scene: row.scene.clone(),
             seq: row.seq,
             read_only: !is_gm(viewer) && !gm_here,
-        })
+            images: scene_images::list(pool, &row.scene.id).await?,
+            undo: scene_images::latest(undo, &viewer.id, &row.scene.id),
+        }))
     }
 
     fn undo_info(&self, action: &Action) -> SceneUndo {
@@ -336,6 +396,7 @@ async fn list_from(
         gm: Some(SceneGmInfo {
             players,
             undo: undo
+                .list
                 .latest(&viewer.id, campaign_id)
                 .map(|action| board.undo_info(&action)),
         }),
@@ -352,18 +413,48 @@ pub async fn view(
 ) -> Result<(SceneList, Option<SceneSnapshot>), sqlx::Error> {
     let board = Board::load(pool, campaign_id).await?;
     let scenes = list_from(pool, undo, &board, campaign_id, viewer).await?;
-    Ok((scenes, board.snapshot(viewer, &hub.gms(campaign_id))))
+    let snapshot = board
+        .snapshot(pool, undo, viewer, &hub.gms(campaign_id))
+        .await?;
+    Ok((scenes, snapshot))
 }
 
 /// The viewed scene of `viewer`, with whether they may change it.
 pub async fn snapshot(
     pool: &SqlitePool,
+    undo: &SceneUndoLog,
     hub: &Hub,
     campaign_id: &str,
     viewer: &User,
 ) -> Result<Option<SceneSnapshot>, sqlx::Error> {
     let board = Board::load(pool, campaign_id).await?;
-    Ok(board.snapshot(viewer, &hub.gms(campaign_id)))
+    board
+        .snapshot(pool, undo, viewer, &hub.gms(campaign_id))
+        .await
+}
+
+/// Whether a player may open a scene that shows this image.
+pub async fn show_asset(
+    pool: &SqlitePool,
+    campaign_id: &str,
+    asset_id: &str,
+    player: &User,
+) -> Result<bool, sqlx::Error> {
+    let scene_ids: Vec<String> =
+        sqlx::query_scalar("SELECT DISTINCT scene_id FROM scene_images WHERE asset_id = ?")
+            .bind(asset_id)
+            .fetch_all(pool)
+            .await?;
+    if scene_ids.is_empty() {
+        return Ok(false);
+    }
+    let board = Board::load(pool, campaign_id).await?;
+    let home = board.home(&player.id).map(|row| &row.scene.id);
+    Ok(scene_ids.iter().any(|id| {
+        board
+            .find(Some(id))
+            .is_some_and(|row| row.scene.public || home == Some(id))
+    }))
 }
 
 /// Numbers the scenes in this order.
@@ -382,21 +473,26 @@ async fn insert(
     conn: &mut SqliteConnection,
     campaign_id: &str,
     name: &str,
+    grid: SceneGrid,
 ) -> Result<Scene, sqlx::Error> {
     let scene = Scene {
         id: uuid::Uuid::now_v7().to_string(),
         campaign_id: campaign_id.to_owned(),
         name: name.to_owned(),
         public: false,
+        grid,
     };
     sqlx::query(
-        "INSERT INTO scenes (id, campaign_id, name, position, created_at, updated_at)
-         VALUES (?, ?, ?, 0, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'),
+        "INSERT INTO scenes (id, campaign_id, name, grid_color, grid_opacity, position, created_at,
+                             updated_at)
+         VALUES (?, ?, ?, ?, ?, 0, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'),
                  strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))",
     )
     .bind(&scene.id)
     .bind(campaign_id)
     .bind(name)
+    .bind(&scene.grid.color)
+    .bind(scene.grid.opacity)
     .execute(conn)
     .await?;
     Ok(scene)
@@ -415,11 +511,11 @@ pub async fn create(
     let name = valid_name(&request.name)?;
     let mut order = Board::load(pool, campaign_id).await?.order();
     let mut tx = pool.begin().await?;
-    let scene = insert(&mut tx, campaign_id, &name).await?;
+    let scene = insert(&mut tx, campaign_id, &name, SceneGrid::default()).await?;
     order.push(scene.id.clone());
     write_order(&mut tx, &order).await?;
     tx.commit().await?;
-    undo.push(
+    undo.list.push(
         &gm.id,
         campaign_id,
         Action::Created {
@@ -431,7 +527,7 @@ pub async fn create(
     Ok(scene)
 }
 
-/// A private copy right after the original.
+/// A private copy, with its images, right after the original.
 pub async fn duplicate(
     pool: &SqlitePool,
     undo: &SceneUndoLog,
@@ -445,7 +541,8 @@ pub async fn duplicate(
     let taken = board.live().map(|row| row.scene.name.as_str()).collect();
     let name = copy_name(&original.scene.name, &taken);
     let mut tx = pool.begin().await?;
-    let copy = insert(&mut tx, campaign_id, &name).await?;
+    let copy = insert(&mut tx, campaign_id, &name, original.scene.grid.clone()).await?;
+    scene_images::copy(&mut tx, scene_id, &copy.id).await?;
     let mut order = board.order();
     let after = order
         .iter()
@@ -454,7 +551,7 @@ pub async fn duplicate(
     order.insert(after, copy.id.clone());
     write_order(&mut tx, &order).await?;
     tx.commit().await?;
-    undo.push(
+    undo.list.push(
         &gm.id,
         campaign_id,
         Action::Created {
@@ -466,17 +563,19 @@ pub async fn duplicate(
     Ok(copy)
 }
 
-/// Writes a scene's name and visibility, and tells whoever is viewing it. Players browsing a
+/// Writes a scene's name, grid and visibility, and tells whoever is viewing it. Players browsing a
 /// scene that stops being public go back to where the GM put them.
 async fn write_scene(pool: &SqlitePool, hub: &Hub, scene: &Scene) -> Result<(), sqlx::Error> {
     let mut tx = pool.begin().await?;
     let seq: i64 = sqlx::query_scalar(
-        "UPDATE scenes SET name = ?, public = ?, seq = seq + 1,
+        "UPDATE scenes SET name = ?, public = ?, grid_color = ?, grid_opacity = ?, seq = seq + 1,
                 updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
          WHERE id = ? RETURNING seq",
     )
     .bind(&scene.name)
     .bind(i64::from(scene.public))
+    .bind(&scene.grid.color)
+    .bind(scene.grid.opacity)
     .bind(&scene.id)
     .fetch_one(&mut *tx)
     .await?;
@@ -514,18 +613,21 @@ pub async fn update(
     request: UpdateSceneRequest,
 ) -> Result<Scene, SceneError> {
     let name = request.name.as_deref().map(valid_name).transpose()?;
+    let grid = request.grid.map(valid_grid).transpose()?;
+    let _writing = hub.scene_writes.lock().await;
     let board = Board::load(pool, campaign_id).await?;
     let before = &board.require(scene_id)?.scene;
     let after = Scene {
         name: name.unwrap_or_else(|| before.name.clone()),
         public: request.public.unwrap_or(before.public),
+        grid: grid.unwrap_or_else(|| before.grid.clone()),
         ..before.clone()
     };
     if after == *before {
         return Ok(after);
     }
     if after.name != before.name {
-        undo.push(
+        undo.list.push(
             &gm.id,
             campaign_id,
             Action::Renamed {
@@ -536,7 +638,7 @@ pub async fn update(
         );
     }
     if after.public != before.public {
-        undo.push(
+        undo.list.push(
             &gm.id,
             campaign_id,
             Action::Published {
@@ -546,6 +648,25 @@ pub async fn update(
         );
     }
     write_scene(pool, hub, &after).await?;
+    if after.grid != before.grid {
+        undo.edits.push(
+            &gm.id,
+            scene_id,
+            Edit::Grid {
+                before: before.grid.clone(),
+                after: after.grid.clone(),
+            },
+        );
+        Editor {
+            pool,
+            undo,
+            hub,
+            campaign_id,
+            scene_id,
+            gm,
+        }
+        .publish_undo();
+    }
     Ok(after)
 }
 
@@ -571,7 +692,8 @@ pub async fn reorder(
     let mut tx = pool.begin().await?;
     write_order(&mut tx, &to).await?;
     tx.commit().await?;
-    undo.push(&gm.id, campaign_id, Action::Reordered { from, to });
+    undo.list
+        .push(&gm.id, campaign_id, Action::Reordered { from, to });
     hub.publish(campaign_id, LiveEvent::ScenesChanged);
     Ok(())
 }
@@ -606,7 +728,7 @@ pub async fn delete(
     let board = Board::load(pool, campaign_id).await?;
     let scene = board.require(scene_id)?.scene.clone();
     set_deleted(&mut *pool.acquire().await?, scene_id, true).await?;
-    undo.push(
+    undo.list.push(
         &gm.id,
         campaign_id,
         Action::Deleted {
@@ -627,17 +749,37 @@ pub async fn undo(
     campaign_id: &str,
     gm: &User,
 ) -> Result<(), SceneError> {
-    let action = undo.pop(&gm.id, campaign_id).ok_or(SceneError::UndoEmpty)?;
-    let result = revert(pool, hub, campaign_id, &action).await;
+    let action = undo
+        .list
+        .pop(&gm.id, campaign_id)
+        .ok_or(SceneError::UndoEmpty)?;
+    let _writing = hub.scene_writes.lock().await;
+    let result = revert(pool, undo, hub, campaign_id, &action).await;
     if matches!(result, Err(SceneError::Database(_))) {
-        undo.push(&gm.id, campaign_id, action);
+        undo.list.push(&gm.id, campaign_id, action);
     }
     hub.publish(campaign_id, LiveEvent::ScenesChanged);
     result
 }
 
+/// Puts the grid back as it was. The caller holds `scene_writes`.
+pub async fn revert_grid(
+    editor: &Editor<'_>,
+    before: &SceneGrid,
+    after: &SceneGrid,
+) -> Result<(), SceneError> {
+    let board = Board::load(editor.pool, editor.campaign_id).await?;
+    let mut scene = board.require(editor.scene_id)?.scene.clone();
+    if scene.grid != *after {
+        return Err(SceneError::UndoConflict);
+    }
+    scene.grid = before.clone();
+    Ok(write_scene(editor.pool, editor.hub, &scene).await?)
+}
+
 async fn revert(
     pool: &SqlitePool,
+    undo: &SceneUndoLog,
     hub: &Hub,
     campaign_id: &str,
     action: &Action,
@@ -652,6 +794,10 @@ async fn revert(
     match action {
         Action::Created { scene_id, .. } => {
             scene(scene_id)?;
+            // A copy that nobody touched goes away with the images it was made with.
+            if undo.edits.any(scene_id) && !scene_images::list(pool, scene_id).await?.is_empty() {
+                return Err(SceneError::UndoSceneInUse);
+            }
             set_deleted(&mut *pool.acquire().await?, scene_id, true).await?;
         }
         Action::Renamed { scene_id, from, to } => {

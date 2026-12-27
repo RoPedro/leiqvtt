@@ -5,6 +5,7 @@ import { currentRole, type Role } from "../session";
 import { ChatPanel } from "./ChatPanel";
 import { DocumentLayer } from "./DocumentLayer";
 import { FloatingPanel } from "./FloatingPanel";
+import { ImageBar } from "./ImageBar";
 import { RightPanel } from "./RightPanel";
 import { SceneCanvas, SceneNotice } from "./SceneStage";
 import { ToolsBar } from "./ToolsBar";
@@ -60,7 +61,14 @@ export function Shell(props: { gameId?: string | undefined }) {
           </div>
 
           <Show when={props.gameId} keyed>
-            {(gameId) => <SceneNotice role={role} gameId={gameId} />}
+            {(gameId) => (
+              <div class="stage__top">
+                <SceneNotice role={role} gameId={gameId} />
+                <Show when={role === "gm"}>
+                  <ImageBar gameId={gameId} />
+                </Show>
+              </div>
+            )}
           </Show>
           <ToolsBar gameId={props.gameId} role={role} />
           <ZoomControls />
@@ -79,5 +87,5 @@ export function Shell(props: { gameId?: string | undefined }) {
 /** Keeps the game's scenes, and shows the one being viewed. */
 function GameScene(props: { gameId: string; role: Role }) {
   useGameScenes(props.gameId);
-  return <SceneCanvas role={props.role} />;
+  return <SceneCanvas role={props.role} gameId={props.gameId} />;
 }

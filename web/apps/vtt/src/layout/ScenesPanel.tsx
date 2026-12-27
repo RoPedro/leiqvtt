@@ -1,5 +1,5 @@
-import type { Scene, ScenePlayer, SceneUndo } from "@leiqvtt/client-sdk";
-import { createSignal, For, Show } from "solid-js";
+import type { Scene, ScenePlayer, SceneUndo, UpdateSceneRequest } from "@leiqvtt/client-sdk";
+import { createSignal, For, onSettled, Show } from "solid-js";
 import { api } from "../api";
 import { initialValue } from "../components/initialValue";
 import { locale } from "../i18n";
@@ -8,6 +8,7 @@ import { sceneErrorText, sceneList } from "../scenes";
 import type { Role } from "../session";
 import { ariaBool } from "./aria";
 import { ChevronIcon } from "./icons";
+import { isUndoKey, undoTarget } from "./undoKey";
 
 /** The server's limit (`SCENE_NAME_MAX` in crates/protocol). */
 const NAME_MAX = 80;
@@ -65,6 +66,15 @@ export function ScenesPanel(props: {
     }
   };
   const undoLast = () => run(() => api.undoScenes(props.gameId));
+  onSettled(() => {
+    const onUndoKey = (event: KeyboardEvent) => {
+      if (undoTarget(event) !== "scenes" || !isGm() || !undo()) return;
+      event.preventDefault();
+      void undoLast();
+    };
+    window.addEventListener("keydown", onUndoKey);
+    return () => window.removeEventListener("keydown", onUndoKey);
+  });
 
   const create = async (form: HTMLFormElement) => {
     const name = String(new FormData(form).get("name") ?? "");
@@ -89,11 +99,6 @@ export function ScenesPanel(props: {
       inert={!props.open}
       onKeyDown={(event) => {
         if (event.key === "Escape") props.onClose();
-        const typing = event.target instanceof HTMLInputElement;
-        if (event.key === "z" && (event.ctrlKey || event.metaKey) && !typing && undo()) {
-          event.preventDefault();
-          void undoLast();
-        }
       }}
     >
       <h3 class="dice-panel__title">{m.tool_scenes()}</h3>
@@ -124,6 +129,7 @@ export function ScenesPanel(props: {
                 onDuplicate={() => void run(() => api.duplicateScene(props.gameId, scene().id))}
                 onDelete={() => void run(() => api.deleteScene(props.gameId, scene().id))}
                 onShift={(by) => void shift(scene(), by)}
+                onUndoGrid={() => void run(() => api.undoSceneEdit(props.gameId, scene().id))}
               />
             )}
           </For>
@@ -187,10 +193,12 @@ function SceneRow(props: {
   onExpand: () => void;
   /** Without ids: the whole party. */
   onMove: (userIds?: string[]) => void;
-  onUpdate: (change: { name?: string; public?: boolean }) => Promise<boolean>;
+  onUpdate: (change: UpdateSceneRequest) => Promise<boolean>;
   onDuplicate: () => void;
   onDelete: () => void;
   onShift: (by: -1 | 1) => void;
+  /** The grid is in the history of the scene itself, with its images. */
+  onUndoGrid: () => void;
 }) {
   const [renaming, setRenaming] = createSignal(false);
   const actionsId = () => `scene-actions-${props.scene.id}`;
@@ -314,6 +322,43 @@ function SceneRow(props: {
           >
             {m.document_delete()}
           </button>
+          {/* biome-ignore lint/a11y/noStaticElementInteractions: a shortcut of the fields inside */}
+          <div
+            class="scene-row__grid"
+            onKeyDown={(event) => {
+              if (!isUndoKey(event)) return;
+              event.preventDefault();
+              props.onUndoGrid();
+            }}
+          >
+            <label>
+              {m.scene_grid_color()}
+              <input
+                type="color"
+                value={props.scene.grid.color}
+                onChange={(event) =>
+                  void props.onUpdate({
+                    grid: { ...props.scene.grid, color: event.currentTarget.value },
+                  })
+                }
+              />
+            </label>
+            <label>
+              {m.scene_grid_opacity()}
+              <input
+                type="range"
+                min="0"
+                max="100"
+                step="5"
+                value={props.scene.grid.opacity}
+                onChange={(event) =>
+                  void props.onUpdate({
+                    grid: { ...props.scene.grid, opacity: event.currentTarget.valueAsNumber },
+                  })
+                }
+              />
+            </label>
+          </div>
           <Show when={renaming()}>
             <form
               class="scenes-panel__create"

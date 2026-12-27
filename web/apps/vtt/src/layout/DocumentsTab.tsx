@@ -4,6 +4,7 @@ import { createSignal, For, Show } from "solid-js";
 import { api } from "../api";
 import { user } from "../auth";
 import { documentSaved, documents, documentsLoadFailed, openDocument } from "../documents";
+import { dragToMap } from "../mapDrag";
 import { m } from "../paraglide/messages.js";
 import type { Role } from "../session";
 import { ArchiveDialog, mayArchive } from "./ArchiveDialog";
@@ -161,7 +162,11 @@ function DocumentGroup(props: {
             <ul class="sheet-list">
               <For each={props.items} keyed={(doc) => doc.id}>
                 {(doc) => (
-                  <li class="doc-row">
+                  <li
+                    class="doc-row"
+                    draggable={props.role === "gm" ? "true" : "false"}
+                    onDragStart={(event) => dragToMap(event, "document", doc().id)}
+                  >
                     <button
                       type="button"
                       class={[

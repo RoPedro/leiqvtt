@@ -3,6 +3,7 @@ import type { Campaign } from "./Campaign";
 import type { ChatEntry } from "./ChatEntry";
 import type { Document } from "./Document";
 import type { DocumentSummary } from "./DocumentSummary";
+import type { SceneEdit } from "./SceneEdit";
 import type { SceneEvent } from "./SceneEvent";
 import type { SceneList } from "./SceneList";
 import type { SceneSnapshot } from "./SceneSnapshot";
@@ -15,4 +16,4 @@ export type ServerFrame = { "type": "welcome", "data": { user: User, scenes: Sce
 /**
  * The scene this user is viewing.
  */
-scene: SceneSnapshot | null, } } | { "type": "chat", "data": { entry: ChatEntry, } } | { "type": "document_changed", "data": { document: DocumentSummary, } } | { "type": "document_removed", "data": { document_id: string, } } | { "type": "document_popup", "data": { document: Document, seconds: number | null, } } | { "type": "sheet_changed", "data": { document_id: string, } } | { "type": "campaign_changed", "data": { campaign: Campaign, } } | { "type": "scenes_changed", "data": { scenes: SceneList, } } | { "type": "scene_opened", "data": { snapshot: SceneSnapshot | null, } } | { "type": "scene_event", "data": { scene_id: string, seq: number, event: SceneEvent, } } | { "type": "scene_access", "data": { scene_id: string, read_only: boolean, } } | { "type": "error", "data": { code: string, } };
+scene: SceneSnapshot | null, } } | { "type": "chat", "data": { entry: ChatEntry, } } | { "type": "document_changed", "data": { document: DocumentSummary, } } | { "type": "document_removed", "data": { document_id: string, } } | { "type": "document_popup", "data": { document: Document, seconds: number | null, } } | { "type": "sheet_changed", "data": { document_id: string, } } | { "type": "campaign_changed", "data": { campaign: Campaign, } } | { "type": "scenes_changed", "data": { scenes: SceneList, } } | { "type": "scene_opened", "data": { snapshot: SceneSnapshot | null, } } | { "type": "scene_event", "data": { scene_id: string, seq: number, event: SceneEvent, } } | { "type": "scene_access", "data": { scene_id: string, read_only: boolean, } } | { "type": "scene_undo", "data": { scene_id: string, undo: SceneEdit | null, } } | { "type": "error", "data": { code: string, } };

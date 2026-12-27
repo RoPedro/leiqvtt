@@ -15,6 +15,7 @@ import {
 } from "../documents";
 import { findGame } from "../games";
 import { DOCUMENT_IMAGE_SIZE_MAX, imageErrorText, imageSideMax } from "../images";
+import { dragToMap } from "../mapDrag";
 import { renderMarkdown } from "../markdown";
 import { m } from "../paraglide/messages.js";
 import type { Role } from "../session";
@@ -317,7 +318,14 @@ function DocumentOverview(props: { document: Document; isGm: boolean; assign: JS
     <div class="doc-overview">
       <Show when={props.document.image_asset_id} keyed>
         {(assetId) => (
-          <AssetImage assetId={assetId} alt={props.document.title} class="doc-overview__image" />
+          <AssetImage
+            assetId={assetId}
+            alt={props.document.title}
+            class="doc-overview__image"
+            onDragStart={
+              props.isGm ? (event) => dragToMap(event, "document", props.document.id) : undefined
+            }
+          />
         )}
       </Show>
       <p class="doc-overview__meta muted">{metaLine(props.document, props.isGm)}</p>

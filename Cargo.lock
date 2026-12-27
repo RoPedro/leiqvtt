@@ -1210,6 +1210,7 @@ dependencies = [
  "image",
  "leiqvtt-compendium",
  "leiqvtt-dnd5e",
+ "leiqvtt-geometry",
  "leiqvtt-model",
  "leiqvtt-protocol",
  "mime_guess",

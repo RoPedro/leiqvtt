@@ -12,6 +12,7 @@ pub mod documents;
 pub mod invites;
 pub mod live;
 pub mod rolls;
+pub mod scene_images;
 pub mod scenes;
 pub mod sheet_actions;
 pub mod sheet_background;
@@ -42,7 +43,7 @@ pub struct AppState {
     pub hub: std::sync::Arc<live::Hub>,
     /// Where uploaded images live (`<data_dir>/assets`).
     pub assets_dir: std::path::PathBuf,
-    /// What the GM can undo in the list of scenes.
+    /// What the GM can undo in the list of scenes and in each scene.
     pub scene_undo: std::sync::Arc<scenes::SceneUndoLog>,
     /// Temporary-reveal access to images.
     pub grants: std::sync::Arc<assets::Grants>,

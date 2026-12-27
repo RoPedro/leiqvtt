@@ -20,6 +20,7 @@ vi.mock("../api", () => ({
     moveToScene: vi.fn(),
     viewScene: vi.fn(),
     undoScenes: vi.fn(),
+    undoSceneEdit: vi.fn(async () => {}),
   },
 }));
 // jsdom has no WebGL: a stand-in for the renderer.
@@ -27,6 +28,7 @@ const table = vi.hoisted(() => ({
   resize: vi.fn(),
   setScene: vi.fn(),
   setTool: vi.fn(),
+  setEditable: vi.fn(),
   fit: vi.fn(),
   zoomTo: vi.fn(),
   zoomBy: vi.fn(),
@@ -42,6 +44,7 @@ const scene = (id: string, name: string, open = false) => ({
   campaign_id: "game-1",
   name,
   public: open,
+  grid: { color: "#ffffff", opacity: 10 },
 });
 const VILLAGE = scene("s1", "Vila");
 const TOWER = scene("s2", "Torre", true);
@@ -63,7 +66,7 @@ function Game(props: { role: Role }) {
   useGameScenes("game-1");
   return (
     <>
-      <SceneCanvas role={props.role} />
+      <SceneCanvas role={props.role} gameId="game-1" />
       <SceneNotice role={props.role} gameId="game-1" />
       <ToolsBar role={props.role} gameId="game-1" />
       <ZoomControls />
@@ -96,7 +99,9 @@ describe("scenes", () => {
       data: {
         user: { id: "u", username: "u", display_name: "U", role: "player", campaign_id: "game-1" },
         scenes,
-        scene: viewed ? { scene: viewed, seq: 3, read_only: readOnly } : null,
+        scene: viewed
+          ? { scene: viewed, seq: 3, read_only: readOnly, images: [], undo: null }
+          : null,
       },
     };
   };
@@ -163,6 +168,26 @@ describe("scenes", () => {
     expect(api.orderScenes).toHaveBeenCalledWith("game-1", { scene_ids: ["s2", "s1"] });
   });
 
+  it("changes how the grid looks", async () => {
+    await show("gm", welcome(GM_LIST));
+    await click(m.scene_actions({ name: "Vila" }));
+    const change = async (selector: string, value: string) => {
+      const field = panel()?.querySelector<HTMLInputElement>(selector);
+      if (!field) throw new Error(`no ${selector}`);
+      field.value = value;
+      field.dispatchEvent(new Event("change", { bubbles: true }));
+      await flush();
+    };
+    await change('input[type="range"]', "60");
+    expect(api.updateScene).toHaveBeenLastCalledWith("game-1", "s1", {
+      grid: { color: "#ffffff", opacity: 60 },
+    });
+    await change('input[type="color"]', "#ff0000");
+    expect(api.updateScene).toHaveBeenLastCalledWith("game-1", "s1", {
+      grid: { color: "#ff0000", opacity: 10 },
+    });
+  });
+
   it("keeps the new name in the field when the server refuses it", async () => {
     vi.mocked(api.createScene).mockRejectedValueOnce(
       new ApiRequestError(422, "scene_name_too_long", ""),
@@ -181,27 +206,36 @@ describe("scenes", () => {
     expect(field.value).toBe("");
   });
 
-  it("undoes with the button or Ctrl+Z, but not while typing", async () => {
+  const ctrlZ = async (target: Element | null | undefined) => {
+    target?.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "z", ctrlKey: true, bubbles: true, cancelable: true }),
+    );
+    await flush();
+  };
+
+  it("undoes with Ctrl+Z, but not while typing", async () => {
     await show("gm", welcome(GM_LIST));
-    const ctrlZ = async (target: Element | null | undefined) => {
-      target?.dispatchEvent(
-        new KeyboardEvent("keydown", { key: "z", ctrlKey: true, bubbles: true }),
-      );
-      await flush();
-    };
-    await click(m.scene_undo_renamed({ name: "Vila" }));
-    expect(api.undoScenes).toHaveBeenCalledTimes(1);
+    await ctrlZ(document.body);
+    expect(api.undoScenes).not.toHaveBeenCalled(); // closed: that is the map's
+    await click(m.tool_scenes());
     await ctrlZ(panel());
-    expect(api.undoScenes).toHaveBeenCalledTimes(2);
+    expect(api.undoScenes).toHaveBeenCalledTimes(1);
     await ctrlZ(panel()?.querySelector("input"));
+    expect(api.undoScenes).toHaveBeenCalledTimes(1);
+    // The button just pressed went away, and the focus with it.
+    await ctrlZ(document.body);
     expect(api.undoScenes).toHaveBeenCalledTimes(2);
-    // The label follows the server's list.
-    const deleted: SceneList = {
-      ...GM_LIST,
-      gm: { players: [], undo: { action: "deleted", scene_name: "Covil" } },
-    };
-    await push({ type: "scenes_changed", data: { scenes: deleted } });
-    expect(button(m.scene_undo_deleted({ name: "Covil" }))).toBeTruthy();
+    await ctrlZ(host.querySelector("canvas"));
+    expect(api.undoScenes).toHaveBeenCalledTimes(2);
+  });
+
+  it("undoes a change to the grid in the scene's own history", async () => {
+    await show("gm", welcome(GM_LIST));
+    panel()?.querySelectorAll<HTMLButtonElement>("button[aria-expanded]")[1]?.click();
+    await flush();
+    await ctrlZ(panel()?.querySelector('input[type="range"]'));
+    expect(api.undoSceneEdit).toHaveBeenCalledWith("game-1", "s2");
+    expect(api.undoScenes).not.toHaveBeenCalled();
   });
 
   it("follows the viewed scene and whether it is read-only", async () => {
@@ -236,7 +270,7 @@ describe("scenes", () => {
     expect(api.viewScene).toHaveBeenCalledWith("game-1", "s1");
     await push({
       type: "scene_opened",
-      data: { snapshot: { scene: VILLAGE, seq: 3, read_only: false } },
+      data: { snapshot: { scene: VILLAGE, seq: 3, read_only: false, images: [], undo: null } },
     });
     expect(notice()).toBe("");
   });
@@ -244,13 +278,13 @@ describe("scenes", () => {
   it("gives the renderer the scene being viewed, and stops it with the screen", async () => {
     await show("player", welcome(PLAYER_LIST));
     await started();
-    expect(table.setScene).toHaveBeenLastCalledWith("s1");
+    expect(table.setScene).toHaveBeenLastCalledWith(expect.objectContaining({ id: "s1" }));
     await push({
       type: "scene_opened",
-      data: { snapshot: { scene: TOWER, seq: 1, read_only: false } },
+      data: { snapshot: { scene: TOWER, seq: 1, read_only: false, images: [], undo: null } },
     });
-    expect(table.setScene).toHaveBeenLastCalledWith("s2");
-    // A new name isn't another scene: the renderer ignores the one it already shows.
+    expect(table.setScene).toHaveBeenLastCalledWith(expect.objectContaining({ id: "s2" }));
+    // A new name isn't another scene.
     await push({
       type: "scene_event",
       data: {
@@ -259,7 +293,7 @@ describe("scenes", () => {
         event: { type: "scene_changed", data: { scene: { ...TOWER, name: "Farol" } } },
       },
     });
-    expect(table.setScene).toHaveBeenLastCalledWith("s2");
+    expect(table.setScene).toHaveBeenLastCalledWith(expect.objectContaining({ id: "s2" }));
     dispose?.();
     dispose = undefined;
     expect(table.dispose).toHaveBeenCalledTimes(1);

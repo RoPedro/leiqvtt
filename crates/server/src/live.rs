@@ -39,6 +39,8 @@ pub enum LiveEvent {
         seq: i64,
         event: SceneEvent,
     },
+    /// What this user can undo in a scene changed.
+    SceneUndoChanged { scene_id: String, user_id: String },
     /// The GM connected or left: scenes may have become read-only, or stopped being so.
     GmPresenceChanged,
 }
@@ -48,6 +50,9 @@ pub struct Hub {
     channels: Mutex<HashMap<String, broadcast::Sender<Arc<LiveEvent>>>>,
     /// Open connections of each GM: (game, user id) → how many.
     gms: Mutex<HashMap<(String, String), usize>>,
+    /// Held from reading a scene until its change is published: clients drop events that
+    /// arrive out of order.
+    pub scene_writes: tokio::sync::Mutex<()>,
 }
 
 /// Counts one GM connection to a game while it lives.

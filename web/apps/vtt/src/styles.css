@@ -189,8 +189,9 @@ textarea {
   cursor: grabbing;
 }
 
+/* No outline: it surrounded the whole map after any key press. */
 .stage__map:focus-visible {
-  outline-offset: -3px;
+  outline: none;
 }
 
 .stage__placeholder {
@@ -201,8 +202,20 @@ textarea {
   opacity: 0.6;
 }
 
-/* Why the scene doesn't respond, at the top center (SceneStage.tsx). */
-.stage__notices {
+.stage__map[data-tool="select"][data-hover="move"]:not([data-dragging]) {
+  cursor: move;
+}
+
+.stage__map[data-tool="select"][data-hover="resize-down"]:not([data-dragging]) {
+  cursor: nwse-resize;
+}
+
+.stage__map[data-tool="select"][data-hover="resize-up"]:not([data-dragging]) {
+  cursor: nesw-resize;
+}
+
+/* The top center: notices, then the actions of the selected image (ImageBar.tsx). */
+.stage__top {
   position: absolute;
   top: var(--gap);
   left: 50%;
@@ -210,8 +223,40 @@ textarea {
   flex-direction: column;
   align-items: center;
   gap: 6px;
+  width: max-content;
   max-width: min(420px, calc(100% - 2 * var(--gap)));
   transform: translateX(-50%);
+}
+
+/* Why the scene doesn't respond (SceneStage.tsx). */
+.stage__notices {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+
+.image-bar {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+  padding: 6px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg-panel);
+  box-shadow: var(--shadow);
+}
+
+.image-bar__count {
+  align-self: center;
+  padding: 0 4px;
+  color: var(--text-muted);
+  font-size: 0.85rem;
+}
+
+.asset-card[draggable="true"] {
+  cursor: grab;
 }
 
 .stage__notice {
@@ -1472,6 +1517,22 @@ textarea {
   flex-wrap: wrap;
   gap: 6px;
   padding: 0 10px 10px;
+}
+
+.scene-row__grid {
+  accent-color: var(--accent);
+  display: flex;
+  flex: 1 1 100%;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 14px;
+  font-size: 0.85rem;
+}
+
+.scene-row__grid label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
 }
 
 .scenes-panel__create {

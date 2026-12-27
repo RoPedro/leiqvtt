@@ -59,9 +59,11 @@ pub use roll::{
     ROLL_COUNT_MAX, ROLL_MODIFIER_MAX, ROLL_SIDES_MAX, RollRequest, RollResult, RollVisibility,
 };
 pub use scene::{
-    CreateSceneRequest, MoveToSceneRequest, OrderScenesRequest, SCENE_NAME_MAX, Scene, SceneEvent,
-    SceneGmInfo, SceneList, ScenePlayer, SceneSnapshot, SceneUndo, SceneUndoAction,
-    UpdateSceneRequest,
+    CreateSceneRequest, DeleteSceneImagesRequest, ImageOrder, ImageSource, MoveToSceneRequest,
+    OrderScenesRequest, PlaceImageRequest, SCENE_IMAGES_MAX, SCENE_NAME_MAX, Scene, SceneEdit,
+    SceneEvent, SceneGmInfo, SceneGrid, SceneImage, SceneImageChange, SceneImages, SceneLayer,
+    SceneList, ScenePlayer, SceneRect, SceneSnapshot, SceneUndo, SceneUndoAction,
+    UpdateSceneImagesRequest, UpdateSceneRequest,
 };
 pub use sheet::{
     ABILITY_SCORE_MAX, ABILITY_SCORE_MIN, AbilityScoreChange, CHARACTER_LEVEL_MAX, RollLabel,

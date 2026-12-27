@@ -7,7 +7,8 @@ use axum::http::StatusCode;
 use axum::routing::{get, patch, post};
 use axum::{Json, Router};
 use leiqvtt_protocol::{
-    CreateSceneRequest, MoveToSceneRequest, OrderScenesRequest, Scene, SceneList,
+    CreateSceneRequest, DeleteSceneImagesRequest, MoveToSceneRequest, OrderScenesRequest,
+    PlaceImageRequest, Scene, SceneImage, SceneImages, SceneList, UpdateSceneImagesRequest,
     UpdateSceneRequest,
 };
 
@@ -15,6 +16,7 @@ use super::auth::{Admin, Auth, who};
 use super::error::ApiFailure;
 use crate::AppState;
 use crate::campaigns;
+use crate::scene_images::Editor;
 use crate::scenes::{self, SceneError};
 
 pub fn campaign_router() -> Router<AppState> {
@@ -32,17 +34,39 @@ pub fn campaign_router() -> Router<AppState> {
         )
         .route("/{campaign_id}/scenes/{scene_id}/move", post(move_players))
         .route("/{campaign_id}/scenes/{scene_id}/view", post(view))
+        .route("/{campaign_id}/scenes/{scene_id}/undo", post(undo_edit))
+        .route(
+            "/{campaign_id}/scenes/{scene_id}/images",
+            post(place_image).patch(update_images),
+        )
+        .route(
+            "/{campaign_id}/scenes/{scene_id}/images/delete",
+            post(remove_images),
+        )
 }
 
 impl From<SceneError> for ApiFailure {
     fn from(error: SceneError) -> Self {
+        let error = match error {
+            SceneError::Document(error) => return error.into(),
+            SceneError::Asset(error) => return error.into(),
+            error => error,
+        };
         let status = match &error {
-            SceneError::NotFound => StatusCode::NOT_FOUND,
+            SceneError::NotFound | SceneError::ImageNotFound => StatusCode::NOT_FOUND,
             SceneError::NameRequired
             | SceneError::NameTooLong
             | SceneError::OrderInvalid
-            | SceneError::TargetsInvalid => StatusCode::UNPROCESSABLE_ENTITY,
-            SceneError::UndoEmpty | SceneError::UndoConflict => StatusCode::CONFLICT,
+            | SceneError::TargetsInvalid
+            | SceneError::GridInvalid
+            | SceneError::RectInvalid
+            | SceneError::DocumentImageMissing => StatusCode::UNPROCESSABLE_ENTITY,
+            SceneError::UndoEmpty
+            | SceneError::UndoConflict
+            | SceneError::UndoSceneInUse
+            | SceneError::ImageLocked
+            | SceneError::Full => StatusCode::CONFLICT,
+            SceneError::Document(_) | SceneError::Asset(_) => StatusCode::INTERNAL_SERVER_ERROR, // above
             SceneError::Database(e) => return ApiFailure::internal(e),
         };
         ApiFailure::new(status, error.code(), error.to_string())
@@ -227,5 +251,81 @@ async fn view(
 ) -> Result<StatusCode, ApiFailure> {
     auth.require_game(&campaign_id)?;
     scenes::open(&state.db, &state.hub, &campaign_id, &scene_id, &auth.user).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+fn editor<'a>(
+    state: &'a AppState,
+    admin: &'a Auth,
+    campaign_id: &'a str,
+    scene_id: &'a str,
+) -> Editor<'a> {
+    Editor {
+        pool: &state.db,
+        undo: &state.scene_undo,
+        hub: &state.hub,
+        campaign_id,
+        scene_id,
+        gm: &admin.user,
+    }
+}
+
+async fn place_image(
+    State(state): State<AppState>,
+    Admin(admin): Admin,
+    Path((campaign_id, scene_id)): Path<(String, String)>,
+    body: Result<Json<PlaceImageRequest>, JsonRejection>,
+) -> Result<(StatusCode, Json<SceneImage>), ApiFailure> {
+    let Json(request) = body.map_err(ApiFailure::bad_request)?;
+    let image = editor(&state, &admin, &campaign_id, &scene_id)
+        .place(&state.assets_dir, request)
+        .await?;
+    tracing::info!(
+        "{} placed image {} on scene {scene_id}",
+        who(&admin.user),
+        image.asset_id
+    );
+    Ok((StatusCode::CREATED, Json(image)))
+}
+
+async fn update_images(
+    State(state): State<AppState>,
+    Admin(admin): Admin,
+    Path((campaign_id, scene_id)): Path<(String, String)>,
+    body: Result<Json<UpdateSceneImagesRequest>, JsonRejection>,
+) -> Result<Json<SceneImages>, ApiFailure> {
+    let Json(request) = body.map_err(ApiFailure::bad_request)?;
+    let images = editor(&state, &admin, &campaign_id, &scene_id)
+        .update(request)
+        .await?;
+    Ok(Json(SceneImages { images }))
+}
+
+async fn remove_images(
+    State(state): State<AppState>,
+    Admin(admin): Admin,
+    Path((campaign_id, scene_id)): Path<(String, String)>,
+    body: Result<Json<DeleteSceneImagesRequest>, JsonRejection>,
+) -> Result<StatusCode, ApiFailure> {
+    let Json(request) = body.map_err(ApiFailure::bad_request)?;
+    let count = request.image_ids.len();
+    editor(&state, &admin, &campaign_id, &scene_id)
+        .delete(request)
+        .await?;
+    tracing::info!(
+        "{} removed {count} images from scene {scene_id}",
+        who(&admin.user)
+    );
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn undo_edit(
+    State(state): State<AppState>,
+    Admin(admin): Admin,
+    Path((campaign_id, scene_id)): Path<(String, String)>,
+) -> Result<StatusCode, ApiFailure> {
+    editor(&state, &admin, &campaign_id, &scene_id)
+        .undo()
+        .await?;
     Ok(StatusCode::NO_CONTENT)
 }

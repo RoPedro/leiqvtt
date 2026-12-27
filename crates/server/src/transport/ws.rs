@@ -18,7 +18,7 @@ use tokio::sync::broadcast::error::RecvError;
 
 use crate::AppState;
 use crate::live::{GmPresence, LiveEvent};
-use crate::{accounts, campaigns, chat, documents, scenes};
+use crate::{accounts, campaigns, chat, documents, scene_images, scenes};
 
 /// Time allowed for the hello frame.
 const HELLO_TIMEOUT: Duration = Duration::from_secs(10);
@@ -230,7 +230,9 @@ async fn frames_for(
                 .collect()
         }
         LiveEvent::GmPresenceChanged => {
-            let scene = scenes::snapshot(&state.db, &state.hub, campaign_id, user).await?;
+            let scene =
+                scenes::snapshot(&state.db, &state.scene_undo, &state.hub, campaign_id, user)
+                    .await?;
             viewed.catch_up(scene).into_iter().collect()
         }
         LiveEvent::SceneEvent {
@@ -238,6 +240,14 @@ async fn frames_for(
             seq,
             event,
         } => viewed.event(scene_id, *seq, event).into_iter().collect(),
+        LiveEvent::SceneUndoChanged { scene_id, user_id }
+            if *user_id == user.id && viewed.scene_id.as_ref() == Some(scene_id) =>
+        {
+            vec![ServerFrame::SceneUndo {
+                scene_id: scene_id.clone(),
+                undo: scene_images::latest(&state.scene_undo, user_id, scene_id),
+            }]
+        }
         other => frame_for(state, other, user, campaign_id)
             .await?
             .into_iter()
@@ -308,8 +318,9 @@ async fn frame_for(
             Err(error) => return Err(error.into()),
         },
         // Handled by `frames_for`.
-        LiveEvent::ScenesChanged | LiveEvent::SceneEvent { .. } | LiveEvent::GmPresenceChanged => {
-            None
-        }
+        LiveEvent::ScenesChanged
+        | LiveEvent::SceneEvent { .. }
+        | LiveEvent::SceneUndoChanged { .. }
+        | LiveEvent::GmPresenceChanged => None,
     })
 }

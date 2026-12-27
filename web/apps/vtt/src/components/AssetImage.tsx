@@ -24,6 +24,8 @@ export function AssetImage(props: {
   class?: string | undefined;
   /** The small version; only library images have one. */
   thumbnail?: boolean;
+  /** Makes it draggable. Without it, dragging the picture drags what it is in. */
+  onDragStart?: ((event: DragEvent) => void) | undefined;
 }) {
   const [src, setSrc] = createSignal<string | undefined>();
   onSettled(() => {
@@ -37,6 +39,16 @@ export function AssetImage(props: {
     };
   });
   return (
-    <Show when={src()}>{(url) => <img src={url()} alt={props.alt} class={props.class} />}</Show>
+    <Show when={src()}>
+      {(url) => (
+        <img
+          src={url()}
+          alt={props.alt}
+          class={props.class}
+          draggable={props.onDragStart ? "true" : "false"}
+          onDragStart={(event) => props.onDragStart?.(event)}
+        />
+      )}
+    </Show>
   );
 }

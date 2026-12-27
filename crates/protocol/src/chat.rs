@@ -89,7 +89,7 @@ pub enum ClientFrame {
 }
 
 /// Server → client WebSocket frames.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 #[serde(tag = "type", content = "data", rename_all = "snake_case")]
 #[ts(export)]
 pub enum ServerFrame {
@@ -145,6 +145,11 @@ pub enum ServerFrame {
     SceneAccess {
         scene_id: String,
         read_only: bool,
+    },
+    /// What this user can now undo in the viewed scene.
+    SceneUndo {
+        scene_id: String,
+        undo: Option<crate::SceneEdit>,
     },
     /// The connection is about to close (bad hello, session ended…).
     Error {

@@ -471,13 +471,17 @@ Playing music for all players should be easy.
 
 - [ ] Each scene has a grid type: **square**, **hex (pointy-top)**, **hex (flat-top)**,
       or none (gridless).
-- [ ] Grid settings: color and opacity (with map images, step 4 of §3.9), and the distance per
+- [ ] Grid settings: color and opacity (done, in the Scenes panel), and the distance per
       cell, for example 5 ft (with the ruler). There is no cell size: positions are measured
       in cells, and map images are resized to fit them (ARCHITECTURE.md D-22).
-- [ ] **Lining up a map image with the grid** (decided 2026-12-26): the GM moves and
+- [x] **Lining up a map image with the grid** (decided 2026-12-26): the GM moves and
       resizes the image, and its **corners snap to grid junctions**. Holding Alt places it
       freely. On hex grids there is no corner snapping: it is always free. A scene can hold
       **several images**.
+  - Resizing keeps the proportions, and snaps to the closest fit; Shift stretches freely.
+  - An image from the library is placed at 70 pixels per cell, in whole cells. One dropped
+    from a document (its row, or the picture in its window) always fits in **one cell**, on the
+    Tokens layer.
 - [ ] **Distance unit follows the game data, not the GUI language** (ARCHITECTURE.md
       D-15).
       - [ ] Detect the unit from the campaign's compendium data on import (speeds,
@@ -616,8 +620,11 @@ at any time:
       and `touch-action: none` on the canvas).
 - **Built in step 3** (2026-12-26): dragging with the middle or right button, or one finger,
   moves the map. The left button does too, except with the **select tool**: there it draws a
-  selection box, as in image programs (decided 2026-12-26). It selects nothing until there are
-  tokens (step 5 of §3.9).
+  selection box, as in image programs (decided 2026-12-26).
+  - The box selects the tokens it touches (2026-12-27). A map image has to be whole inside it,
+    or every box would catch the map; a locked image is never caught. Shift adds to the
+    selection, with the box or a click. What is selected moves, is reordered, locked and
+    deleted together, in one step to undo.
   - The wheel or a pinch zooms where the pointer is, from 15% to 500%. 15% is the farthest
     (decided 2026-12-26): a square is always one cell, and cells are still easy to tell apart.
   - With the map focused: arrows move, + and - zoom, 0 fits, 1 is 100%, Escape drops the box.
@@ -658,10 +665,18 @@ at any time:
 - [ ] An undo is refused, with a message, when someone else has changed the same thing since.
 
 **Built so far:** the GM's changes to the scene list (create, duplicate, rename, publish,
-reorder, delete), 50 per game, with a button in the Scenes panel and Ctrl+Z inside it. Moving
-players and opening scenes aren't undoable: they change where people are, not a scene. Still
-to do: a history per scene for map images (step 4) and tokens (step 5). Undoing "create
-scene" hides the whole scene, so step 4 must decide what happens when it already has content.
+reorder, delete), 50 per game, with Ctrl+Z while the Scenes panel is open. Moving players and
+opening scenes aren't undoable: they change where people are, not a scene. Inside each scene
+(step 4b), a separate history covers its images and grid, with Ctrl+Z anywhere in the game
+except text fields and windows. While the Scenes panel is open, only on the map itself and on
+the panel's grid fields. Still to do: tokens (step 5).
+
+- Undoing "create scene" is refused once the scene has images (`undo_scene_in_use`); deleting
+  the scene still works, and can be undone. An untouched copy can be undone with its images.
+- **What it costs** (measured 2026-12-27, release build): a full history of 50 changes takes
+  about 31 KB of memory per scene and GM, until the server restarts. Remembering a change takes
+  under 1 µs. An undo costs the same as any edit: about 1 ms of processor time, plus the disk.
+  Changing several images at once is one change, but takes about 0.6 KB for each image.
 
 ### 3.8 Waiting for playtesting
 
@@ -688,7 +703,7 @@ doors, fog, and hex grids come later.
 4. [ ] **Assets and map images** (rules in §9), in three parts:
    - [x] **4a. Library:** the Assets tab, GM uploads, the new limits, and document uploads that
          name their document.
-   - [ ] **4b. Map images:** place from the library or by dropping a file, move, resize with
+   - [x] **4b. Map images:** place from the library or by dropping a file, move, resize with
          corner snapping, reorder, lock, delete, undo; grid color and opacity. Players may load
          an image only while they can view a scene that uses it.
    - [ ] **4c. Players' uploads:** pending approval, expiry and limits.
@@ -1376,7 +1391,8 @@ therefore:
       "New document". The GM sees every image; a player sees only their own. Players get the
       tab when they can upload (below). Images uploaded in a document stay out of the library.
 - [ ] **Dropping an image file on the grid** asks "Do you wish to upload this <size> asset?".
-      The GM's is uploaded and placed where it was dropped. A player's only goes to approval.
+      The GM's is uploaded and placed where it was dropped (done). A player's only goes to
+      approval (with 4c; until then it is refused).
 - [x] **Limits:** 50 MB per file (images uploaded in a document stay at 10 MB), and **8,192
       pixels per side** for the GM or **4,096** for players, who don't upload maps. Graphics
       memory depends on pixels, not on the file's size: 4 bytes each, so up to 256 MB and 64 MB

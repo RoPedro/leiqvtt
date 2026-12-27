@@ -435,6 +435,10 @@ above comes with what needs it.
 
 - **World coordinates are grid cells** (D-22). At 100 % zoom a cell is 70 CSS pixels.
 - The app passes the geometry WASM in; the package doesn't import it.
+- **Images** (2026-12-27): `setScene` takes the whole scene and works out what changed. The app
+  gives a `loadImage` function and hears `onSelect` and `onMoveImages`; `setEditable` turns
+  editing on for the GM. Each file is on the graphics card once, with mipmaps, and only while
+  the viewed scene uses it. Larger images than the card can hold are shrunk.
 - PixiJS runs without its event, accessibility and DOM layers, and with its internal ticker
   stopped: the renderer draws one frame per change. It also uses PixiJS's no-`eval` mode,
   because of the server's Content-Security-Policy.
@@ -643,6 +647,7 @@ also accepts direct TLS through `rustls`, optionally, for setups without a proxy
 | D-21 | Scenes for the first version: commands go over REST and events through the existing per-game hub, with a **sequence number per scene** instead of a full room actor. Each connection remembers the scene it views; `welcome` and `scene_opened` carry a snapshot, `scene_event` the changes after it. Players may change a scene only while the GM is connected and viewing it. Undo histories are per person, in memory, 50 actions, and refuse to undo what someone else changed since | Accepted |
 | D-22 | World coordinates, on the wire too, are in **grid cells** (square: 1 × 1), not pixels: the GM lines map images up by resizing them to the grid, so a cell size setting would do nothing. Scenes have **no edges**; "fit" shows what is in the scene. The geometry WASM is built by a program in the workspace (`crates/geometry-wasm`, with `wasm-bindgen-cli-support`) instead of the wasm-bindgen CLI, so `Cargo.lock` keeps both halves at the same version | Accepted |
 | D-23 | Image library: uploads without a document go to the game's library (GM only for now, 50 MB); uploads that name a document stay out of it (its owner or the GM, 10 MB). At most 8,192 pixels per side, 4,096 for players. The server makes a 256 px WebP thumbnail of each library image, decoding one at a time, because lists can't load originals of up to 256 MB decoded. Files stay under `assets/<id>`, not content-addressed as §7.2 planned. | Accepted |
+| D-24 | Images on scenes are rows with a rectangle in cells, a layer (`map` or `tokens`), a `z` and a lock. The **server** decides the size of what is placed; snapping is in `crates/geometry`, used by the server when placing and by the web client while dragging (WASM). One request changes several images, all or none: one `scene_event` with the whole images, and one step to undo. Undo keeps each image before and after, and applies the first only if the second is still true for all. A player may load an image while they may open a scene that shows it. Images dropped from a document note which one in the database, not on the wire: step 5 makes tokens of them | Accepted |
 
 ---
 

@@ -3,7 +3,7 @@
 //!
 //! The type is detected from the bytes (PNG, JPEG, WebP), never from what the client
 //! says. A player may read an asset they uploaded, or one used by a document they may
-//! see, or one shown to them by a temporary reveal while it is open ([`Grants`]).
+//! see or a scene they may open, or one shown to them by a temporary reveal while it is open ([`Grants`]).
 
 use std::collections::HashMap;
 use std::io::Cursor;
@@ -22,12 +22,13 @@ use sqlx::sqlite::SqliteRow;
 use sqlx::{Row, SqlitePool};
 
 use crate::documents::VISIBLE_TO_PLAYER;
+use crate::scenes;
 
 #[derive(Debug, thiserror::Error)]
 pub enum AssetError {
     #[error("no such image")]
     NotFound,
-    #[error("the image is used by a document")]
+    #[error("the image is used by a document or a scene")]
     InUse,
     #[error("the image is larger than {0} bytes")]
     TooLarge(usize),
@@ -254,7 +255,7 @@ pub async fn library(
     Ok(rows.iter().map(from_row).collect::<Result<_, _>>()?)
 }
 
-/// Deletes a library image and its files, unless a document uses it.
+/// Deletes a library image and its files, unless a document or a scene uses it.
 pub async fn delete(
     pool: &SqlitePool,
     dir: &Path,
@@ -264,7 +265,9 @@ pub async fn delete(
     let deleted = sqlx::query(
         "DELETE FROM assets
          WHERE id = ? AND campaign_id = ? AND in_library = 1
-           AND NOT EXISTS (SELECT 1 FROM documents WHERE image_asset_id = assets.id)",
+           AND NOT EXISTS (SELECT 1 FROM documents WHERE image_asset_id = assets.id)
+           AND NOT EXISTS (SELECT 1 FROM scene_images i JOIN scenes s ON s.id = i.scene_id
+                           WHERE i.asset_id = assets.id AND s.deleted_at IS NULL)",
     )
     .bind(id)
     .bind(campaign_id)
@@ -339,7 +342,28 @@ pub async fn may_read(
         .bind(&viewer.id)
         .fetch_one(pool)
         .await?;
-    Ok(visible)
+    Ok(visible
+        || scenes::show_asset(pool, &stored.asset.campaign_id, &stored.asset.id, viewer).await?)
+}
+
+/// Width and height in pixels. Images from before the library have none noted down: they are
+/// read from the file, once.
+pub async fn pixels(
+    pool: &SqlitePool,
+    dir: &Path,
+    asset: &Asset,
+) -> Result<(u32, u32), AssetError> {
+    if let (Some(width), Some(height)) = (asset.width, asset.height) {
+        return Ok((width, height));
+    }
+    let (width, height) = dimensions(&read(dir, &asset.id).await?)?;
+    sqlx::query("UPDATE assets SET width = ?, height = ? WHERE id = ?")
+        .bind(width)
+        .bind(height)
+        .bind(&asset.id)
+        .execute(pool)
+        .await?;
+    Ok((width, height))
 }
 
 pub async fn read(dir: &Path, id: &str) -> Result<Vec<u8>, AssetError> {

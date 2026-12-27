@@ -7,7 +7,7 @@ use std::sync::{Mutex, MutexGuard};
 /// Actions remembered per history.
 pub const LIMIT: usize = 50;
 
-/// One history per user and game.
+/// One history per user and per game or scene.
 type Owner = (String, String);
 
 pub struct UndoLog<A> {
@@ -27,10 +27,11 @@ impl<A: Clone> UndoLog<A> {
         self.histories.lock().unwrap_or_else(|e| e.into_inner())
     }
 
-    pub fn push(&self, user_id: &str, campaign_id: &str, action: A) {
+    /// `scope`: the game or scene the history is about.
+    pub fn push(&self, user_id: &str, scope: &str, action: A) {
         let mut histories = self.lock();
         let history = histories
-            .entry((user_id.to_owned(), campaign_id.to_owned()))
+            .entry((user_id.to_owned(), scope.to_owned()))
             .or_default();
         if history.len() == LIMIT {
             history.pop_front();
@@ -39,15 +40,22 @@ impl<A: Clone> UndoLog<A> {
     }
 
     /// Takes the latest action out of the history.
-    pub fn pop(&self, user_id: &str, campaign_id: &str) -> Option<A> {
+    pub fn pop(&self, user_id: &str, scope: &str) -> Option<A> {
         self.lock()
-            .get_mut(&(user_id.to_owned(), campaign_id.to_owned()))?
+            .get_mut(&(user_id.to_owned(), scope.to_owned()))?
             .pop_back()
     }
 
-    pub fn latest(&self, user_id: &str, campaign_id: &str) -> Option<A> {
+    /// Whether anyone has something to undo there.
+    pub fn any(&self, scope: &str) -> bool {
         self.lock()
-            .get(&(user_id.to_owned(), campaign_id.to_owned()))?
+            .iter()
+            .any(|((_, each), history)| each == scope && !history.is_empty())
+    }
+
+    pub fn latest(&self, user_id: &str, scope: &str) -> Option<A> {
+        self.lock()
+            .get(&(user_id.to_owned(), scope.to_owned()))?
             .back()
             .cloned()
     }

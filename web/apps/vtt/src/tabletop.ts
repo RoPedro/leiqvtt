@@ -1,8 +1,9 @@
 // The app's side of the tabletop renderer (web/packages/tabletop): loads it, gives it the
 // geometry WASM, and shares it between the canvas and the zoom controls.
 
-import type { Tabletop } from "@leiqvtt/tabletop";
+import type { ImageMove, Tabletop } from "@leiqvtt/tabletop";
 import { createSignal } from "solid-js";
+import { api } from "./api";
 
 type State = "loading" | "ready" | "failed";
 
@@ -10,13 +11,19 @@ const [tabletop, setTabletop] = createSignal<Tabletop | null>(null);
 const [state, setState] = createSignal<State>("loading");
 const [zoom, setZoom] = createSignal(1);
 
-export { state as tabletopState, tabletop, zoom as tabletopZoom };
+const [selected, setSelected] = createSignal<readonly string[]>([]);
+
+export { selected as selectedImageIds, state as tabletopState, tabletop, zoom as tabletopZoom };
 
 /**
  * Starts the renderer on a canvas that fills `host`, and keeps their sizes equal. Returns
  * how to stop it. The code loads here and not with the page: signing in doesn't need it.
  */
-export function mountTabletop(host: HTMLElement, canvas: HTMLCanvasElement): () => void {
+export function mountTabletop(
+  host: HTMLElement,
+  canvas: HTMLCanvasElement,
+  onMoveImages: (moves: readonly ImageMove[]) => void,
+): () => void {
   let stopped = false;
   let stop = () => {};
   const start = async () => {
@@ -26,7 +33,13 @@ export function mountTabletop(host: HTMLElement, canvas: HTMLCanvasElement): () 
     ]);
     await geometry.loadGeometry();
     if (stopped) return;
-    const table = await renderer.createTabletop(canvas, { geometry, onZoom: setZoom });
+    const table = await renderer.createTabletop(canvas, {
+      geometry,
+      onZoom: setZoom,
+      loadImage: (assetId) => api.assetBlob(assetId),
+      onSelect: setSelected,
+      onMoveImages,
+    });
     if (stopped) {
       table.dispose();
       return;
@@ -38,6 +51,7 @@ export function mountTabletop(host: HTMLElement, canvas: HTMLCanvasElement): () 
     stop = () => {
       observer.disconnect();
       setTabletop(null);
+      setSelected([]);
       table.dispose();
     };
     setTabletop(table);
