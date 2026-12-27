@@ -2097,6 +2097,84 @@ button.sheet-list__item:hover {
   rotate: 45deg;
 }
 
+/* The Assets tab: as many columns as the sidebar's width allows. */
+.asset-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+  gap: 10px;
+  margin: var(--gap) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.asset-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: 6px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.asset-card__picture {
+  display: grid;
+  place-items: center;
+  height: 110px;
+  margin-bottom: 6px;
+  overflow: hidden;
+  border-radius: 4px;
+  background: var(--bg-input);
+}
+
+.asset-card__picture img {
+  width: 100%;
+  height: 110px;
+  object-fit: contain;
+}
+
+.asset-card__name {
+  overflow: hidden;
+  font-size: 0.85rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.asset-card__facts {
+  font-size: 0.75rem;
+}
+
+.asset-card--choice {
+  width: 100%;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.asset-card--choice:hover,
+.asset-card--choice:focus-visible {
+  border-color: var(--accent);
+}
+
+.asset-picker__search {
+  flex: none;
+}
+
+.asset-picker__grid {
+  max-height: 55vh;
+  margin: 0;
+  overflow-y: auto;
+}
+
+.asset-card__delete {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  background: var(--bg-panel);
+}
+
 /* "New ▾" menu: opens on hover; locked (greyed) for players when the GM says so. */
 .new-doc {
   position: relative;
@@ -2118,8 +2196,14 @@ button.sheet-list__item:hover {
   padding: 4px;
   border: 1px solid var(--border);
   border-radius: 8px;
-  background: var(--bg-panel);
+  background: var(--bg-sidebar);
   box-shadow: var(--shadow);
+}
+
+/* Lined up with the button's left edge. */
+.new-doc__menu--start {
+  right: auto;
+  left: 0;
 }
 
 .new-doc__item {

@@ -14,17 +14,14 @@
 //! - `POST …/{document_id}/reveal` with [`RevealRequest`] → [`Document`]: GM only
 //! - `POST …/{document_id}/hide` → [`Document`]: GM only; removes every reveal
 //!
-//! Images: `POST /campaigns/{id}/assets` with the raw image as the body (PNG, JPEG or WebP,
-//! at most [`ASSET_SIZE_MAX`] bytes) → [`Asset`] (201); `GET /assets/{asset_id}` → the
-//! bytes, for members who may see a document using it (or who uploaded it).
+//! Images are in the `asset` module.
 //!
 //! Who sees a document: the GM; its owner; everyone for PC documents (§6); everyone when
 //! revealed to all; the players it was revealed to. `gm_notes` reaches the GM only.
 //!
 //! Errors: `document_not_found` (404), `document_title_required`,
 //! `document_title_too_long`, `document_text_too_long`, `reveal_targets_invalid` (422),
-//! `document_version_conflict` (409), `asset_not_found` (404), `asset_too_large` (413),
-//! `asset_type_unsupported` (415), `forbidden`, `document_creation_disabled`,
+//! `document_version_conflict` (409), `asset_not_found` (404), `forbidden`, `document_creation_disabled`,
 //! `document_sheet_gm_only` (403).
 
 use serde::{Deserialize, Serialize};
@@ -36,8 +33,6 @@ use crate::ActorKind;
 pub const DOCUMENT_TITLE_MAX: usize = 120;
 /// Longest description or GM notes, in characters.
 pub const DOCUMENT_TEXT_MAX: usize = 20_000;
-/// Largest image upload, in bytes (10 MB).
-pub const ASSET_SIZE_MAX: usize = 10_000_000;
 
 /// A document in a list: no texts.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -163,19 +158,6 @@ pub struct RevealRequest {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub user_ids: Option<Vec<String>>,
-}
-
-/// An uploaded image. Fetch it with `GET /api/v1/assets/{id}` and the bearer token.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
-pub struct Asset {
-    pub id: String,
-    pub campaign_id: String,
-    /// `image/png`, `image/jpeg` or `image/webp`, detected from the bytes.
-    pub content_type: String,
-    #[ts(type = "number")]
-    pub size_bytes: u64,
-    pub created_at: String,
 }
 
 #[cfg(test)]

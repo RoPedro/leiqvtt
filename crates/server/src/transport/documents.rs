@@ -1,25 +1,21 @@
 //! Documents and images (protocol `document` module, docs/TODO.md §8).
 //!
 //! Under `/campaigns/{campaign_id}`: `documents` (list, create), `documents/{id}` (read,
-//! edit, delete), `documents/{id}/reveal` and `/hide` (GM), `assets` (upload). Plus
-//! `GET /assets/{asset_id}` for the image bytes.
+//! edit, delete), `documents/{id}/reveal` and `/hide` (GM). Images
+//! are in [`super::assets`].
 
-use axum::body::Bytes;
-use axum::extract::rejection::{BytesRejection, JsonRejection};
-use axum::extract::{DefaultBodyLimit, Path, State};
-use axum::http::{StatusCode, header};
-use axum::response::{IntoResponse, Response};
+use axum::extract::rejection::JsonRejection;
+use axum::extract::{Path, State};
+use axum::http::StatusCode;
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use leiqvtt_protocol::{
-    ASSET_SIZE_MAX, Asset, CreateDocumentRequest, Document, DocumentList, RevealMode,
-    RevealRequest, UpdateDocumentRequest,
+    CreateDocumentRequest, Document, DocumentList, RevealMode, RevealRequest, UpdateDocumentRequest,
 };
 
 use super::auth::{Admin, Auth, who};
 use super::error::ApiFailure;
 use crate::AppState;
-use crate::assets::{self, AssetError};
 use crate::campaigns;
 use crate::documents::{self, DocumentError};
 
@@ -43,15 +39,6 @@ pub fn campaign_router() -> Router<AppState> {
             "/{campaign_id}/documents/{document_id}/unarchive",
             post(unarchive),
         )
-        .route(
-            "/{campaign_id}/assets",
-            // Room for the multipart-free raw body plus a little slack.
-            post(upload).layer(DefaultBodyLimit::max(ASSET_SIZE_MAX + 1024)),
-        )
-}
-
-pub fn assets_router() -> Router<AppState> {
-    Router::new().route("/assets/{asset_id}", get(download))
 }
 
 impl From<DocumentError> for ApiFailure {
@@ -67,19 +54,6 @@ impl From<DocumentError> for ApiFailure {
             | DocumentError::CreationDisabled
             | DocumentError::SheetGmOnly => StatusCode::FORBIDDEN,
             DocumentError::Database(e) => return ApiFailure::internal(e),
-        };
-        ApiFailure::new(status, error.code(), error.to_string())
-    }
-}
-
-impl From<AssetError> for ApiFailure {
-    fn from(error: AssetError) -> Self {
-        let status = match &error {
-            AssetError::NotFound => StatusCode::NOT_FOUND,
-            AssetError::TooLarge => StatusCode::PAYLOAD_TOO_LARGE,
-            AssetError::UnsupportedType => StatusCode::UNSUPPORTED_MEDIA_TYPE,
-            AssetError::Io(e) => return ApiFailure::internal(e),
-            AssetError::Database(e) => return ApiFailure::internal(e),
         };
         ApiFailure::new(status, error.code(), error.to_string())
     }
@@ -269,65 +243,4 @@ async fn set_archived(
         document.summary.title
     );
     Ok(Json(document))
-}
-
-async fn upload(
-    State(state): State<AppState>,
-    auth: Auth,
-    Path(campaign_id): Path<String>,
-    body: Result<Bytes, BytesRejection>,
-) -> Result<(StatusCode, Json<Asset>), ApiFailure> {
-    auth.require_game(&campaign_id)?;
-    campaigns::get(&state.db, &campaign_id).await?;
-    let bytes = body.map_err(|rejection| match rejection {
-        BytesRejection::FailedToBufferBody(_)
-            if rejection.status() == StatusCode::PAYLOAD_TOO_LARGE =>
-        {
-            AssetError::TooLarge.into()
-        }
-        other => ApiFailure::bad_request(other),
-    })?;
-    let asset = assets::store(
-        &state.db,
-        &state.assets_dir,
-        &campaign_id,
-        &auth.user,
-        &bytes,
-    )
-    .await?;
-    tracing::info!(
-        "{} uploaded image {} ({}, {} bytes) to game {campaign_id}",
-        who(&auth.user),
-        asset.id,
-        asset.content_type,
-        asset.size_bytes
-    );
-    Ok((StatusCode::CREATED, Json(asset)))
-}
-
-async fn download(
-    State(state): State<AppState>,
-    auth: Auth,
-    Path(asset_id): Path<String>,
-) -> Result<Response, ApiFailure> {
-    let stored = assets::get(&state.db, &asset_id).await?;
-    // Outsiders and players who may not see it get the same answer: no such image.
-    if auth.require_game(&stored.asset.campaign_id).is_err()
-        || !assets::may_read(&state.db, &state.grants, &stored, &auth.user).await?
-    {
-        return Err(AssetError::NotFound.into());
-    }
-    let bytes = assets::read(&state.assets_dir, &asset_id).await?;
-    Ok((
-        [
-            (header::CONTENT_TYPE, stored.asset.content_type),
-            // Asset bytes never change; private: it needs a token.
-            (
-                header::CACHE_CONTROL,
-                "private, max-age=31536000, immutable".to_owned(),
-            ),
-        ],
-        bytes,
-    )
-        .into_response())
 }

@@ -14,7 +14,16 @@ use tower::ServiceExt;
 type TestResult = Result<(), Box<dyn std::error::Error>>;
 type Res<T> = Result<T, Box<dyn std::error::Error>>;
 
-const PNG: &[u8] = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR fake but typed";
+/// A real image of that size.
+fn picture(width: u32, height: u32, format: image::ImageFormat) -> Res<Vec<u8>> {
+    let mut bytes = std::io::Cursor::new(Vec::new());
+    image::RgbImage::new(width, height).write_to(&mut bytes, format)?;
+    Ok(bytes.into_inner())
+}
+
+fn png(width: u32, height: u32) -> Res<Vec<u8>> {
+    picture(width, height, image::ImageFormat::Png)
+}
 
 enum Payload {
     None,
@@ -510,24 +519,12 @@ async fn images_follow_document_visibility() -> TestResult {
         (svg.status, code(&svg)),
         (StatusCode::UNSUPPORTED_MEDIA_TYPE, "asset_type_unsupported")
     );
-    let huge = send(
-        &t.app,
-        Method::POST,
-        &assets,
-        &t.gm,
-        Payload::Raw(vec![0x89; 10_000_001]),
-    )
-    .await?;
-    assert_eq!(
-        (huge.status, code(&huge)),
-        (StatusCode::PAYLOAD_TOO_LARGE, "asset_too_large")
-    );
     let upload = send(
         &t.app,
         Method::POST,
         &assets,
         &t.gm,
-        Payload::Raw(PNG.to_vec()),
+        Payload::Raw(png(8, 8)?),
     )
     .await?;
     assert_eq!(
@@ -590,12 +587,13 @@ async fn images_follow_document_visibility() -> TestResult {
     );
 
     // A player's own upload is theirs to read; images can't cross games.
+    let sheet = t.sheet_of(&t.ana_id).await?;
     let own = send(
         &t.app,
         Method::POST,
-        &assets,
+        &format!("{assets}?document_id={sheet}"),
         &t.ana,
-        Payload::Raw(PNG.to_vec()),
+        Payload::Raw(png(8, 8)?),
     )
     .await?;
     let own_path = format!("/api/v1/assets/{}", own.json["id"].as_str().ok_or("id")?);
@@ -852,5 +850,153 @@ async fn archiving_moves_documents_aside() -> TestResult {
         (own.status, own.json["archived"].clone()),
         (StatusCode::OK, json!(true))
     );
+    Ok(())
+}
+
+impl Table {
+    /// The document of a player's character sheet.
+    async fn sheet_of(&self, user_id: &str) -> Res<String> {
+        let list = send(
+            &self.app,
+            Method::GET,
+            &self.docs(),
+            &self.gm,
+            Payload::None,
+        )
+        .await?;
+        let documents = list.json["documents"].as_array().ok_or("documents")?;
+        let sheet = documents
+            .iter()
+            .find(|d| d["owner_id"] == user_id && d["sheet"] == "pc")
+            .ok_or("no sheet")?;
+        Ok(sheet["id"].as_str().ok_or("id")?.to_owned())
+    }
+
+    async fn upload(&self, token: &str, query: &str, bytes: Vec<u8>) -> Res<Reply> {
+        let path = format!("/api/v1/campaigns/{}/assets{query}", self.game);
+        send(&self.app, Method::POST, &path, token, Payload::Raw(bytes)).await
+    }
+
+    async fn library(&self, token: &str) -> Res<Vec<Value>> {
+        let path = format!("/api/v1/campaigns/{}/assets", self.game);
+        let list = send(&self.app, Method::GET, &path, token, Payload::None).await?;
+        Ok(list.json["assets"].as_array().ok_or("assets")?.clone())
+    }
+}
+
+#[tokio::test]
+async fn library_holds_the_gms_images_with_thumbnails() -> TestResult {
+    let t = table().await?;
+    let map = t
+        .upload(&t.gm, "?name=Vila%20velha.jpg", {
+            picture(600, 300, image::ImageFormat::Jpeg)?
+        })
+        .await?;
+    assert_eq!(map.status, StatusCode::CREATED);
+    assert_eq!(
+        (&map.json["name"], &map.json["width"], &map.json["height"]),
+        (&json!("Vila velha.jpg"), &json!(600), &json!(300))
+    );
+    // An image for a document stays out of the library.
+    let sheet = t.sheet_of(&t.ana_id).await?;
+    let token = t
+        .upload(&t.gm, &format!("?document_id={sheet}"), png(8, 8)?)
+        .await?;
+    assert_eq!(token.status, StatusCode::CREATED);
+    assert_eq!(t.library(&t.gm).await?, std::slice::from_ref(&map.json));
+    assert!(t.library(&t.ana).await?.is_empty());
+
+    let id = map.json["id"].as_str().ok_or("id")?;
+    let small = format!("/api/v1/assets/{id}/thumbnail");
+    let request = Request::builder()
+        .uri(&small)
+        .header(header::AUTHORIZATION, format!("Bearer {}", t.gm))
+        .body(Body::empty())?;
+    let bytes = t.app.clone().oneshot(request).await?.into_body();
+    let thumbnail = image::load_from_memory(&bytes.collect().await?.to_bytes())?;
+    assert_eq!((thumbnail.width(), thumbnail.height()), (256, 128));
+    let hidden = send(&t.app, Method::GET, &small, &t.ana, Payload::None).await?;
+    assert_eq!(hidden.status, StatusCode::NOT_FOUND);
+
+    // Deleting: the GM only, and not while a document uses it.
+    let path = format!("/api/v1/campaigns/{}/assets/{id}", t.game);
+    let refused = send(&t.app, Method::DELETE, &path, &t.ana, Payload::None).await?;
+    assert_eq!(refused.status, StatusCode::FORBIDDEN);
+    let document = t
+        .create(&t.gm, json!({"title": "Mapa", "image_asset_id": id}))
+        .await?;
+    let used = send(&t.app, Method::DELETE, &path, &t.gm, Payload::None).await?;
+    assert_eq!(
+        (used.status, code(&used)),
+        (StatusCode::CONFLICT, "asset_in_use")
+    );
+    let document = format!("{}/{}", t.docs(), document.json["id"].as_str().ok_or("id")?);
+    send(&t.app, Method::DELETE, &document, &t.gm, Payload::None).await?;
+    let deleted = send(&t.app, Method::DELETE, &path, &t.gm, Payload::None).await?;
+    assert_eq!(deleted.status, StatusCode::NO_CONTENT);
+    assert!(t.library(&t.gm).await?.is_empty());
+    let left: Vec<String> = std::fs::read_dir(t._dir.path().join("assets"))?
+        .map(|e| Ok(e?.file_name().to_string_lossy().into_owned()))
+        .collect::<Result<_, std::io::Error>>()?;
+    assert_eq!(left, [token.json["id"].as_str().ok_or("id")?]);
+    Ok(())
+}
+
+#[tokio::test]
+async fn players_upload_only_for_their_own_documents() -> TestResult {
+    let t = table().await?;
+    let (own, other) = (t.sheet_of(&t.ana_id).await?, t.sheet_of(&t.bia_id).await?);
+    let secret = t.create(&t.gm, json!({"title": "Segredo"})).await?;
+    let secret = secret.json["id"].as_str().ok_or("id")?.to_owned();
+    for (query, status) in [
+        (String::new(), StatusCode::FORBIDDEN),
+        (format!("?document_id={other}"), StatusCode::FORBIDDEN),
+        (format!("?document_id={secret}"), StatusCode::NOT_FOUND),
+        (format!("?document_id={own}"), StatusCode::CREATED),
+    ] {
+        let reply = t.upload(&t.ana, &query, png(8, 8)?).await?;
+        assert_eq!(reply.status, status, "{query}: {}", reply.json);
+    }
+
+    // Attaching someone else's image would let her see it.
+    let map = t.upload(&t.gm, "?name=mapa.png", png(8, 8)?).await?;
+    let stolen = send(
+        &t.app,
+        Method::PATCH,
+        &format!("{}/{own}", t.docs()),
+        &t.ana,
+        Payload::Json(json!({"version": 1, "image_asset_id": map.json["id"]})),
+    )
+    .await?;
+    assert_eq!(
+        (stolen.status, code(&stolen)),
+        (StatusCode::NOT_FOUND, "asset_not_found")
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn image_limits_depend_on_who_uploads_and_for_what() -> TestResult {
+    let t = table().await?;
+    let own = format!("?document_id={}", t.sheet_of(&t.ana_id).await?);
+    for (token, query, bytes, expected) in [
+        (&t.gm, "", png(8192, 1)?, ""),
+        (&t.gm, "", png(1, 8193)?, "asset_dimensions_too_large"),
+        (&t.ana, own.as_str(), png(4096, 1)?, ""),
+        (&t.ana, &own, png(4097, 1)?, "asset_dimensions_too_large"),
+        // 10 MB for a document, 50 MB for the library (where this isn't an image).
+        (&t.gm, &own, vec![0; 10_000_001], "asset_too_large"),
+        (&t.gm, "", vec![0; 10_000_001], "asset_type_unsupported"),
+        (&t.gm, "", vec![0; 50_000_001], "asset_too_large"),
+    ] {
+        let size = bytes.len();
+        let reply = t.upload(token, query, bytes).await?;
+        assert_eq!(code(&reply), expected, "{size} bytes to {query:?}");
+    }
+    // The header alone isn't enough for the library: the image must be whole.
+    let mut cut = png(64, 64)?;
+    cut.truncate(40);
+    let reply = t.upload(&t.gm, "", cut).await?;
+    assert_eq!(code(&reply), "asset_type_unsupported");
     Ok(())
 }

@@ -1256,6 +1256,10 @@ Not done in phase 1:
 - [ ] Unused images stay on disk after their document is deleted or the image is
       replaced (no clean-up yet; deleting a game removes its images' rows, and orphan
       files are swept on start).
+- [ ] **Later: players changing a sheet's image** (decided 2026-12-26). A cooldown between
+      changes, for players only (its length is not decided). The image it replaces is always
+      deleted from the server, with a clear warning before the change. It must not delete an
+      image still used elsewhere (another document, a scene, the library).
 - [ ] Reveal to chosen players in the UI (phase 3; the API has it).
 - [ ] Phone layout for windows.
 
@@ -1278,6 +1282,36 @@ therefore:
 ### Open questions
 
 - None right now.
+
+---
+
+## 9. Assets (decided 2026-12-26)
+
+- [x] **Assets tab** in the right sidebar: the game's image library, with an upload button like
+      "New document". The GM sees every image; a player sees only their own. Players get the
+      tab when they can upload (below). Images uploaded in a document stay out of the library.
+- [ ] **Dropping an image file on the grid** asks "Do you wish to upload this <size> asset?".
+      The GM's is uploaded and placed where it was dropped. A player's only goes to approval.
+- [x] **Limits:** 50 MB per file (images uploaded in a document stay at 10 MB), and **8,192
+      pixels per side** for the GM or **4,096** for players, who don't upload maps. Graphics
+      memory depends on pixels, not on the file's size: 4 bytes each, so up to 256 MB and 64 MB
+      per image. The server checks both and refuses what is over.
+- [ ] **Players' uploads need the GM's approval.** They wait **on the server**, in a separate
+      area that isn't part of the library:
+  - Only the GM and the player who sent it can open it. The GM's Assets tab lists it under
+    **Pending approval** (who, name, size) and loads the image only when the GM opens it.
+  - Approved: it moves to the library. Refused: it is deleted at once.
+  - Not answered in **5 days**: it is deleted.
+  - At most **3 waiting images per player**.
+  - Considered and dropped: keeping it in the player's browser until approval. Both would have
+    to be online at the same time, and the image would travel three times.
+- [x] **Exception:** the image of a document assigned to the player (their sheet, mainly) needs
+      no approval, and may become its token. The upload must name that document, and the server
+      checks who it is assigned to. Accepted trade-off: everyone may see such an image before the
+      GM does; the GM can remove it.
+- [x] **Choosing a document's image** opens a menu on hover: *Upload*, or *From game Assets* to
+      pick one from the library (decided 2026-12-26). Players see only their own images there,
+      so it is empty for them until they can upload to the library.
 
 ---
 
