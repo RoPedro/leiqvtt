@@ -7,6 +7,7 @@
 //! compendium shows it. Sharing puts the text in the chat message itself, so the
 //! compendium stays closed to everyone else (docs/CLASS_SHEETS.md §6.2).
 
+use leiqvtt_dnd5e::backgrounds::BACKGROUND_FEATURE;
 use leiqvtt_dnd5e::class_features::{
     self, ClassChoice, Entry, FEATURE_CHOICES_MAX, FeatureAction, FeatureChoice, action_of,
 };
@@ -15,28 +16,30 @@ use leiqvtt_dnd5e::race_traits::RACE_TRAIT;
 use leiqvtt_dnd5e::{Ability, Creature, Proficiency};
 use leiqvtt_protocol::{
     ChatBody, CompendiumEntry, RollVisibility, SetSheetClassRequest, SheetClassInfo, SheetFeature,
-    SheetFeatureAction, SheetFeatureActionChoice, SheetFeatureRef, SheetFeatureStatus,
-    SheetFeatureText, SheetFeatures, UpdateSheetFeatureRequest, User, UserRole,
+    SheetFeatureAction, SheetFeatureActionChoice, SheetFeatureGiver, SheetFeatureRef,
+    SheetFeatureStatus, SheetFeatureText, SheetFeatures, UpdateSheetFeatureRequest, User, UserRole,
 };
 use serde_json::Value;
 use sqlx::SqlitePool;
 
 use crate::compendium::browse::{self, Viewer};
 use crate::live::Hub;
+use crate::sheet_background::{self, LoadedBackground};
 use crate::sheet_race::{self, LoadedRace};
 use crate::sheets::{self, SheetError, Stored};
 
 /// Entries that can stand on a sheet as features.
-const FEATURE_KINDS: [&str; 5] = [
+const FEATURE_KINDS: [&str; 6] = [
     "class_feature",
     "subclass_feature",
     "optional_feature",
     "feat",
     RACE_TRAIT,
+    BACKGROUND_FEATURE,
 ];
 
 /// A feature with the keys of the entries that describe it, or the text itself for a
-/// race's trait, which has no entry of its own.
+/// race's trait or background's feature, which have no entry of their own.
 struct Line {
     feature: SheetFeature,
     parts: Vec<String>,
@@ -49,6 +52,7 @@ struct Loaded {
     class: Option<CompendiumEntry>,
     subclass: Option<CompendiumEntry>,
     race: Option<LoadedRace>,
+    background: Option<LoadedBackground>,
     lines: Vec<Line>,
 }
 
@@ -120,6 +124,7 @@ async fn load(
                     } else {
                         class_name.clone()
                     },
+                    given_by: Some(SheetFeatureGiver::Class),
                     level: Some(f.level),
                     action: wire_action(choice.and_then(|c| c.action).or(f.action)),
                     status,
@@ -131,9 +136,16 @@ async fn load(
         })
         .collect();
 
+    let background = sheet_background::load(pool, creature.background.as_ref()).await?;
+    let given_feats: Vec<&str> = background
+        .as_ref()
+        .map(LoadedBackground::feats)
+        .unwrap_or_default();
     for choice in &creature.feature_choices {
         if choice.shown != Some(true)
             || choice.kind == RACE_TRAIT
+            || choice.kind == BACKGROUND_FEATURE
+            || choice.kind == "feat" && given_feats.contains(&choice.key.as_str())
             || class_features::belongs(&choice.kind, &choice.key, &class_entries, &subclass_entries)
         {
             continue;
@@ -150,6 +162,7 @@ async fn load(
                     .and_then(Value::as_str)
                     .unwrap_or(&entry.source_name)
                     .to_owned(),
+                given_by: None,
                 level: entry
                     .data
                     .get("level")
@@ -177,13 +190,10 @@ async fn load(
             feature: SheetFeature {
                 kind: RACE_TRAIT.to_owned(),
                 origin: race.origin(&given),
+                given_by: Some(SheetFeatureGiver::Race),
                 level: Some(given.level),
                 action: wire_action(choice.and_then(|c| c.action).or(given.action)),
-                status: if choice.and_then(|c| c.shown) == Some(false) {
-                    SheetFeatureStatus::Hidden
-                } else {
-                    SheetFeatureStatus::Shown
-                },
+                status: given_status(choice),
                 added: false,
                 key: given.key.clone(),
                 name: given.name.clone(),
@@ -192,13 +202,59 @@ async fn load(
             text: Some(race.trait_text(&given)),
         });
     }
+    if let Some(background) = &background {
+        let mut give = |kind: &str, key: &str, name: &str, action, text| {
+            let choice = choice_for(creature, kind, key);
+            lines.push(Line {
+                feature: SheetFeature {
+                    kind: kind.to_owned(),
+                    key: key.to_owned(),
+                    name: name.to_owned(),
+                    origin: background.entry.name.clone(),
+                    given_by: Some(SheetFeatureGiver::Background),
+                    level: None,
+                    action: wire_action(choice.and_then(|c| c.action).or(action)),
+                    status: given_status(choice),
+                    added: false,
+                },
+                parts: Vec::new(),
+                text: Some(text),
+            });
+        };
+        for given in background.features() {
+            let text = background.feature_text(&given);
+            give(
+                BACKGROUND_FEATURE,
+                &given.key,
+                &given.name,
+                given.action,
+                text,
+            );
+        }
+        for key in given_feats {
+            if let Some(feat) = browse::read_whole(pool, "feat", key).await? {
+                let action = action_of(&feat.key, &feat.data);
+                give("feat", key, &feat.name.clone(), action, feat);
+            }
+        }
+    }
     Ok(Loaded {
         stored,
         class,
         subclass,
         race,
+        background,
         lines,
     })
+}
+
+/// Whether a trait, feature or feat that came with the race or background is hidden.
+fn given_status(choice: Option<&FeatureChoice>) -> SheetFeatureStatus {
+    if choice.and_then(|c| c.shown) == Some(false) {
+        SheetFeatureStatus::Hidden
+    } else {
+        SheetFeatureStatus::Shown
+    }
 }
 
 fn choice_for<'a>(creature: &'a Creature, kind: &str, key: &str) -> Option<&'a FeatureChoice> {
@@ -243,11 +299,16 @@ fn to_wire(loaded: Loaded) -> SheetFeatures {
         race: None,
         subrace: None,
         race_choices: Vec::new(),
+        background: None,
+        background_choices: Vec::new(),
         proficiencies: Vec::new(),
         features: loaded.lines.into_iter().map(|l| l.feature).collect(),
     };
     if let Some(race) = &loaded.race {
         race.describe(&mut out);
+    }
+    if let Some(background) = &loaded.background {
+        background.describe(&mut out);
     }
     if let Some(class) = class {
         let grants = proficiencies::class(&class.data);
@@ -418,8 +479,8 @@ pub async fn update(
         .iter()
         .find(|l| l.feature.kind == kind && l.feature.key == key);
     if line.is_none() {
-        // A race's trait comes only with its race.
-        if request.shown != Some(true) || kind == RACE_TRAIT {
+        // These come only with their race or background.
+        if request.shown != Some(true) || matches!(kind, RACE_TRAIT | BACKGROUND_FEATURE) {
             return Err(SheetError::FeatureNotFound);
         }
         check_visible(pool, campaign_id, editor, request.all_editions, kind, &key).await?;
@@ -468,7 +529,8 @@ pub async fn update(
     list(pool, campaign_id, document_id, editor).await
 }
 
-/// A feature on the sheet with its full text, or the subclass's or race's description.
+/// A feature on the sheet with its full text, or the subclass's, race's or background's
+/// description.
 pub async fn text(
     pool: &SqlitePool,
     campaign_id: &str,
@@ -519,6 +581,7 @@ async fn text_of(
                         .as_ref()
                         .map(|c| c.name.clone())
                         .unwrap_or_default(),
+                    given_by: Some(SheetFeatureGiver::Class),
                     level: None,
                     action: None,
                     status: SheetFeatureStatus::Shown,
@@ -529,13 +592,20 @@ async fn text_of(
             })
         })
         .or_else(|| {
-            let race = loaded.race.as_ref()?.whole();
-            (wanted.kind == "race" && race.key == key).then(|| Line {
+            let race = loaded.race.as_ref().map(LoadedRace::whole);
+            let background = loaded.background.as_ref().map(|b| &b.entry);
+            let (entry, giver) = match wanted.kind.as_str() {
+                "race" => (race?, SheetFeatureGiver::Race),
+                "background" => (background?, SheetFeatureGiver::Background),
+                _ => return None,
+            };
+            (entry.key == key).then(|| Line {
                 feature: SheetFeature {
-                    kind: race.kind.clone(),
+                    kind: entry.kind.clone(),
                     key: key.clone(),
-                    name: race.name.clone(),
-                    origin: race.source_name.clone(),
+                    name: entry.name.clone(),
+                    origin: entry.source_name.clone(),
+                    given_by: Some(giver),
                     level: None,
                     action: None,
                     status: SheetFeatureStatus::Shown,

@@ -18,6 +18,8 @@ import { loadChoice, save } from "../layout/persist";
 import { formatSigned } from "../layout/RollBreakdown";
 import { m } from "../paraglide/messages.js";
 import { ActionsBox } from "./ActionsBox";
+import { AlignmentPicker } from "./AlignmentPicker";
+import { BackgroundPicker } from "./BackgroundPicker";
 import { ClassPicker } from "./ClassPicker";
 import { CombatBox } from "./CombatBox";
 import { FeaturesBox } from "./FeaturesBox";
@@ -260,33 +262,42 @@ export function ClassicSheet(props: { store: SheetStore; features: FeatureStore 
         return (
           <div class="classic-sheet">
             <header class="classic-sheet__header">
-              <h3 class="classic-sheet__name">{sheet().name}</h3>
-              <div class="classic-sheet__classes">
+              <div class="classic-sheet__identity">
+                <h3 class="classic-sheet__name">{sheet().name}</h3>
+                <label class="classic-sheet__level">
+                  <span>{m.sheet_level()}</span>
+                  <input
+                    class="sheet-number sheet-number--level"
+                    type="number"
+                    min="1"
+                    max="100"
+                    step="1"
+                    inputmode="numeric"
+                    value={sheet().level}
+                    disabled={!canEdit()}
+                    onChange={(event) =>
+                      commitNumber(
+                        event.currentTarget,
+                        sheet().level,
+                        1,
+                        100,
+                        (level) => void props.store.update({ level }),
+                      )
+                    }
+                  />
+                </label>
+              </div>
+              {/* Three columns of two, each read downwards. */}
+              <div class="classic-sheet__choices">
+                <BackgroundPicker features={props.features} canEdit={canEdit()} />
+                <AlignmentPicker
+                  alignment={sheet().alignment}
+                  canEdit={canEdit()}
+                  onPick={(alignment) => void props.store.update({ alignment })}
+                />
                 <RacePicker features={props.features} canEdit={canEdit()} />
                 <ClassPicker features={props.features} canEdit={canEdit()} level={sheet().level} />
               </div>
-              <label class="classic-sheet__level">
-                <span>{m.sheet_level()}</span>
-                <input
-                  class="sheet-number sheet-number--level"
-                  type="number"
-                  min="1"
-                  max="100"
-                  step="1"
-                  inputmode="numeric"
-                  value={sheet().level}
-                  disabled={!canEdit()}
-                  onChange={(event) =>
-                    commitNumber(
-                      event.currentTarget,
-                      sheet().level,
-                      1,
-                      100,
-                      (level) => void props.store.update({ level }),
-                    )
-                  }
-                />
-              </label>
             </header>
 
             <Show when={props.store.error()}>

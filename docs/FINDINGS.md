@@ -64,3 +64,48 @@ mistake, how it should look, and what leiqvtt does meanwhile.
   ```
 
 - **In leiqvtt:** nothing yet: starting equipment isn't used. It needs a correction when it is.
+
+### Rakdos Cultist (GGR) marks a flavor table as its feature
+
+- **Found:** 2026-12-25, 5etools v2.42.0
+- **Where:** `data/backgrounds.json`, `"name": "Rakdos Cultist", "source": "GGR"` (line 20733):
+  the table is at line 20850 and the feature at line 20906.
+- **What's wrong:** `"data": {"isFeature": true}` is on "A Flair for the Dramatic", a table for
+  choosing a performance style, and not on "Feature: Fearsome Reputation".
+- **Why it's a mistake:** of the 175 backgrounds, this is the only one where a block titled
+  "Feature: …" lacks the mark, and the only one where a block without that title has it.
+- **How it should look:** the mark moved to the feature:
+
+  ```json
+  {
+  	"type": "entries",
+  	"name": "Feature: Fearsome Reputation",
+  	"entries": ["…"],
+  	"data": {
+  		"isFeature": true
+  	}
+  }
+  ```
+
+- **In leiqvtt:** features are found by their title; the mark only counts in an entry with no
+  titled feature (`crates/dnd5e/src/backgrounds.rs`).
+
+### Custom Background (PHB) offers one tool where the book gives two
+
+- **Found:** 2026-12-25, 5etools v2.42.0
+- **Where:** `data/backgrounds.json`, `"name": "Custom Background", "source": "PHB"` (line 5480),
+  the third set of `skillToolLanguageProficiencies` (line 5493).
+- **What's wrong:** the sets are two languages, one language and one tool, and **one** tool.
+- **Why it's a mistake:** the entry's own text gives "Languages and Tool Proficiencies: Two of
+  your choice", and the other two sets add up to two.
+- **How it should look:**
+
+  ```json
+  "skillToolLanguageProficiencies": [
+  	{ "anyLanguage": 2 },
+  	{ "anyLanguage": 1, "anyTool": 1 },
+  	{ "anyTool": 2 }
+  ]
+  ```
+
+- **In leiqvtt:** no correction needed: the player picks as many as most sets give, which is two.

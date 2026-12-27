@@ -27,6 +27,8 @@ export function featureErrorText(code: string): string {
       return m.sheet_error_class();
     case "sheet_race_invalid":
       return m.sheet_error_race();
+    case "sheet_background_invalid":
+      return m.sheet_error_background();
     case "sheet_feature_invalid":
       return m.sheet_error_feature();
     case "sheet_feature_not_found":

@@ -1,10 +1,11 @@
-// The features column (docs/CLASS_SHEETS.md §6.2 and §6.10), split into a Class tab and a
-// Race tab: one container per feature with its name, action type, origin and level. Click it to read the description; the icon shows
-// it in the chat. Edit mode hides, adds and relabels features.
+// The features column (docs/CLASS_SHEETS.md §6.2 and §6.10), split into a Class tab and an
+// Origin tab (race and background): one container per feature with its name, action type,
+// origin and level. Click it to read the description; the icon shows it in the chat. Edit mode hides, adds and relabels features.
 
 import type {
   SheetFeature,
   SheetFeatureActionChoice,
+  SheetFeatureRef,
   SheetFeatureStatus,
 } from "@leiqvtt/client-sdk";
 import { createSignal, For, Show } from "solid-js";
@@ -25,7 +26,7 @@ const ACTION_CHOICES: readonly SheetFeatureActionChoice[] = [
 
 const TABS: SheetTabPair<FeatureTab> = [
   { id: "class", label: () => m.sheet_class(), icon: () => <ClassIcon /> },
-  { id: "race", label: () => m.sheet_race(), icon: () => <RaceIcon /> },
+  { id: "origin", label: () => m.sheet_origin(), icon: () => <RaceIcon /> },
 ];
 
 function choiceName(choice: SheetFeatureActionChoice): string {
@@ -39,15 +40,19 @@ function choiceName(choice: SheetFeatureActionChoice): string {
   }
 }
 
+/** The tab a feature is in. Feats and those added by hand are with the class's, unless the
+ *  background gave them. */
+function tabOf(feature: SheetFeature): FeatureTab {
+  return feature.given_by === "race" || feature.given_by === "background" ? "origin" : "class";
+}
+
 export function FeaturesBox(props: { features: FeatureStore; canEdit: boolean }) {
   const [editing, setEditing] = createSignal(false);
   const list = () => props.features.list();
   const tab = () => featureTab(props.features.documentId);
-  /** A tab's features. Feats and those added by hand are with the class's. */
   const withStatus = (tab: FeatureTab, status: SheetFeatureStatus) =>
     (list()?.features ?? []).filter(
-      (feature) =>
-        feature.status === status && (feature.kind === "race_trait") === (tab === "race"),
+      (feature) => feature.status === status && tabOf(feature) === tab,
     );
   const needsSubclass = (tab: FeatureTab) => {
     const current = list();
@@ -59,24 +64,28 @@ export function FeaturesBox(props: { features: FeatureStore; canEdit: boolean })
       current.level >= current.subclass_level
     );
   };
-  /** What a tab's "About" button describes: the subclass, or the race. The subrace's
-   *  description includes its race's. */
-  const about = (tab: FeatureTab) => {
+  /** What a tab's "About" buttons describe: the subclass, or the race and then the
+   *  background. The subrace's description includes its race's. */
+  const abouts = (tab: FeatureTab): { about: SheetFeatureRef; name: string }[] => {
     const current = list();
-    if (tab === "class") {
-      const subclass = current?.subclass;
-      return subclass?.about && { about: subclass.about, name: subclass.name };
-    }
-    const about = current?.subrace?.about ?? current?.race?.about;
-    if (!current?.race || !about) return undefined;
-    const name = current.subrace
-      ? m.sheet_race_full({ race: current.race.name, subrace: current.subrace.name })
-      : current.race.name;
-    return { about, name };
+    const named = (about: SheetFeatureRef | undefined, name: string) =>
+      about ? [{ about, name }] : [];
+    if (tab === "class") return named(current?.subclass?.about, current?.subclass?.name ?? "");
+    const { race, subrace, background } = current ?? {};
+    const raceName =
+      race && subrace
+        ? m.sheet_race_full({ race: race.name, subrace: subrace.name })
+        : (race?.name ?? "");
+    return [
+      ...named(subrace?.about ?? race?.about, raceName),
+      ...named(background?.about, background?.name ?? ""),
+    ];
   };
   const emptyText = (tab: FeatureTab) => {
     if (tab === "class") return m.sheet_features_none();
-    return list()?.race ? m.sheet_features_race_empty() : m.sheet_features_race_none();
+    return list()?.race || list()?.background
+      ? m.sheet_features_race_empty()
+      : m.sheet_features_race_none();
   };
   const setShown = (feature: SheetFeature, shown: boolean) =>
     void props.features.update({ kind: feature.kind, key: feature.key, shown });
@@ -178,17 +187,17 @@ export function FeaturesBox(props: { features: FeatureStore; canEdit: boolean })
 
   const Pane = (p: { tab: FeatureTab }) => (
     <>
-      <Show when={about(p.tab)}>
-        {(current) => (
+      <For each={abouts(p.tab)} keyed={(each) => `${each.about.kind}:${each.about.key}`}>
+        {(each) => (
           <button
             type="button"
             class="features-box__about"
-            onClick={() => props.features.open(current().about, current().name)}
+            onClick={() => props.features.open(each().about, each().name)}
           >
-            {m.sheet_subclass_about({ name: current().name })}
+            {m.sheet_subclass_about({ name: each().name })}
           </button>
         )}
-      </Show>
+      </For>
       <div class="features-box__scroll">
         <Show when={needsSubclass(p.tab)}>
           <p class="features-box__note">{m.sheet_subclass_choose()}</p>
@@ -214,7 +223,7 @@ export function FeaturesBox(props: { features: FeatureStore; canEdit: boolean })
             status="hidden"
             button={m.sheet_features_show()}
           />
-          {/* A race's traits only come with the race. */}
+          {/* What a race or background gives only comes with it. */}
           <Show when={p.tab === "class"}>
             <CompendiumPicker
               gameId={props.features.gameId}

@@ -70,6 +70,7 @@ export type { SceneUndoAction } from "./generated/SceneUndoAction";
 export type { SendChatRequest } from "./generated/SendChatRequest";
 export type { ServerFrame } from "./generated/ServerFrame";
 export type { Session } from "./generated/Session";
+export type { SetSheetBackgroundRequest } from "./generated/SetSheetBackgroundRequest";
 export type { SetSheetClassRequest } from "./generated/SetSheetClassRequest";
 export type { SetSheetRaceRequest } from "./generated/SetSheetRaceRequest";
 export type { Sheet } from "./generated/Sheet";
@@ -84,6 +85,7 @@ export type { SheetActionKind } from "./generated/SheetActionKind";
 export type { SheetActionRollRequest } from "./generated/SheetActionRollRequest";
 export type { SheetActionSave } from "./generated/SheetActionSave";
 export type { SheetActionSource } from "./generated/SheetActionSource";
+export type { SheetAlignment } from "./generated/SheetAlignment";
 export type { SheetAttack } from "./generated/SheetAttack";
 export type { SheetAttackRoll } from "./generated/SheetAttackRoll";
 export type { SheetCheck } from "./generated/SheetCheck";
@@ -95,6 +97,7 @@ export type { SheetDiceResult } from "./generated/SheetDiceResult";
 export type { SheetFeature } from "./generated/SheetFeature";
 export type { SheetFeatureAction } from "./generated/SheetFeatureAction";
 export type { SheetFeatureActionChoice } from "./generated/SheetFeatureActionChoice";
+export type { SheetFeatureGiver } from "./generated/SheetFeatureGiver";
 export type { SheetFeatureRef } from "./generated/SheetFeatureRef";
 export type { SheetFeatureStatus } from "./generated/SheetFeatureStatus";
 export type { SheetFeatures } from "./generated/SheetFeatures";
@@ -161,6 +164,7 @@ import type { Scene } from "./generated/Scene";
 import type { SceneList } from "./generated/SceneList";
 import type { SendChatRequest } from "./generated/SendChatRequest";
 import type { Session } from "./generated/Session";
+import type { SetSheetBackgroundRequest } from "./generated/SetSheetBackgroundRequest";
 import type { SetSheetClassRequest } from "./generated/SetSheetClassRequest";
 import type { SetSheetRaceRequest } from "./generated/SetSheetRaceRequest";
 import type { Sheet } from "./generated/Sheet";
@@ -493,6 +497,19 @@ export class ApiClient {
     return this.request<SheetFeatures>(
       "PUT",
       `${documentPath(campaignId, documentId)}/sheet/race`,
+      { json: request },
+    );
+  }
+
+  /** Picks the background and its choices; its skills come with it. */
+  setSheetBackground(
+    campaignId: string,
+    documentId: string,
+    request: SetSheetBackgroundRequest,
+  ): Promise<SheetFeatures> {
+    return this.request<SheetFeatures>(
+      "PUT",
+      `${documentPath(campaignId, documentId)}/sheet/background`,
       { json: request },
     );
   }

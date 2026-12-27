@@ -41,6 +41,7 @@ const CODES: Partial<Record<SheetGrantKind, Record<string, () => string>>> = {
 };
 
 export function grantName(grant: SheetGrant): string {
+  if (grant.kind === "feat") return grant.name ?? grant.value;
   if (grant.kind === "skill") return skillName(grant.value as SheetSkill);
   const translated = CODES[grant.kind]?.[grant.value];
   return translated ? translated() : grant.value.charAt(0).toUpperCase() + grant.value.slice(1);
@@ -59,13 +60,19 @@ export function grantKindName(kind: SheetGrantKind): string {
       return m.sheet_grant_tool();
     case "language":
       return m.sheet_grant_language();
+    case "feat":
+      return m.sheet_grant_feat();
   }
 }
 
-/** What one pick of a choice is: "Skill", "Tool", or "Skill or tool". */
+/** What one pick of a choice is: "Skill", "Tool", "Skill or tool", "Language or tool". */
 export function choiceKindName(choice: SheetGrantChoice): string {
   const kind = choice.options[0]?.kind;
-  if (choice.options.some((option) => option.kind !== kind)) return m.sheet_grant_one_mixed();
+  if (choice.options.some((option) => option.kind !== kind)) {
+    return choice.options.some((option) => option.kind === "language")
+      ? m.sheet_grant_one_language_or_tool()
+      : m.sheet_grant_one_mixed();
+  }
   switch (kind) {
     case "armor":
       return m.sheet_grant_one_armor();
@@ -75,6 +82,8 @@ export function choiceKindName(choice: SheetGrantChoice): string {
       return m.sheet_grant_one_tool();
     case "language":
       return m.sheet_grant_one_language();
+    case "feat":
+      return m.sheet_grant_one_feat();
     default:
       return m.sheet_grant_skill();
   }

@@ -77,6 +77,24 @@ pub enum SheetProficiency {
     Expertise,
 }
 
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+#[ts(export)]
+pub enum SheetAlignment {
+    /// Not chosen.
+    #[default]
+    None,
+    LawfulGood,
+    NeutralGood,
+    ChaoticGood,
+    LawfulNeutral,
+    Neutral,
+    ChaoticNeutral,
+    LawfulEvil,
+    NeutralEvil,
+    ChaoticEvil,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct SheetAbilityValue {
@@ -107,6 +125,8 @@ pub struct Sheet {
     /// Whether this viewer may edit it (its owner, or the GM).
     pub can_edit: bool,
     pub level: i32,
+    #[serde(default)]
+    pub alignment: SheetAlignment,
     pub proficiency_bonus: i32,
     /// All six, in order: str, dex, con, int, wis, cha.
     pub abilities: Vec<SheetAbilityValue>,
@@ -164,6 +184,9 @@ pub struct UpdateSheetRequest {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub level: Option<i32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub alignment: Option<SheetAlignment>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     #[ts(as = "Option<Vec<AbilityScoreChange>>", optional)]
     pub abilities: Vec<AbilityScoreChange>,
@@ -246,6 +269,7 @@ mod tests {
             name: "Thorin".into(),
             can_edit: true,
             level: 5,
+            alignment: SheetAlignment::ChaoticGood,
             proficiency_bonus: 3,
             abilities: vec![SheetAbilityValue {
                 ability: SheetAbility::Str,
@@ -271,6 +295,7 @@ mod tests {
         };
         let value = serde_json::to_value(&sheet)?;
         assert_eq!(value["skills"][0]["skill"], "animal_handling");
+        assert_eq!(value["alignment"], "chaotic_good");
         assert_eq!(value["abilities"][0]["save_proficiency"], "proficient");
         assert_eq!(serde_json::from_value::<Sheet>(value)?, sheet);
         Ok(())
