@@ -57,7 +57,7 @@ const GM_LIST: SceneList = {
       { user_id: "u1", display_name: "Ana", scene_id: "s1" },
       { user_id: "u2", display_name: "Bia", scene_id: "s2" },
     ],
-    undo: { action: "renamed", scene_name: "Vila" },
+    undo: { action: "renamed", scene_name: "Vila", expires: null },
   },
 };
 const PLAYER_LIST: SceneList = { ...GM_LIST, current_scene_id: "s1", gm: null };
@@ -218,6 +218,7 @@ describe("scenes", () => {
     await ctrlZ(document.body);
     expect(api.undoScenes).not.toHaveBeenCalled(); // closed: that is the map's
     await click(m.tool_scenes());
+    expect(panel()?.querySelector(".undo-deletion")).toBeNull();
     await ctrlZ(panel());
     expect(api.undoScenes).toHaveBeenCalledTimes(1);
     await ctrlZ(panel()?.querySelector("input"));
@@ -236,6 +237,59 @@ describe("scenes", () => {
     await ctrlZ(panel()?.querySelector('input[type="range"]'));
     expect(api.undoSceneEdit).toHaveBeenCalledWith("game-1", "s2");
     expect(api.undoScenes).not.toHaveBeenCalled();
+  });
+
+  it("offers to bring back a deleted scene while there is time", async () => {
+    await show("gm", welcome(GM_LIST));
+    const deleted = (left_ms: number): ServerFrame => ({
+      type: "scenes_changed",
+      data: {
+        scenes: {
+          ...GM_LIST,
+          gm: {
+            players: [],
+            undo: {
+              action: "deleted",
+              scene_name: "Covil",
+              expires: { left_ms, total_ms: 60_000 },
+            },
+          },
+        },
+      },
+    });
+    const offer = () => panel()?.querySelector<HTMLButtonElement>(".undo-deletion");
+    await push(deleted(200));
+    const first = offer();
+    expect(first?.textContent).toBe(m.scene_undo_deleted({ name: "Covil" }));
+    expect(
+      Number.parseInt(first?.querySelector("rect")?.style.animationDelay ?? "", 10),
+    ).toBeLessThan(-59_700);
+    // The same list again doesn't start the clock over.
+    await push(deleted(190));
+    expect(offer()).toBe(first);
+    first?.click();
+    await flush();
+    expect(api.undoScenes).toHaveBeenCalledTimes(1);
+    await vi.waitFor(() => expect(offer()).toBeFalsy());
+  });
+
+  it("trims a long name on the undo button", async () => {
+    await show("gm", welcome(GM_LIST));
+    const deleted = async (scene_name: string) => {
+      const undo = {
+        action: "deleted" as const,
+        scene_name,
+        expires: { left_ms: 9000, total_ms: 9000 },
+      };
+      await push({
+        type: "scenes_changed",
+        data: { scenes: { ...GM_LIST, gm: { players: [], undo } } },
+      });
+      return panel()?.querySelector(".undo-deletion")?.textContent;
+    };
+    const whole = "x".repeat(25);
+    expect(await deleted(whole)).toBe(m.scene_undo_deleted({ name: whole }));
+    expect(await deleted(`${whole}y`)).toBe(m.scene_undo_deleted({ name: `${whole}...` }));
   });
 
   it("follows the viewed scene and whether it is read-only", async () => {

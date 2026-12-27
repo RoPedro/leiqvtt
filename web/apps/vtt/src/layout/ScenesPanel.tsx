@@ -1,4 +1,4 @@
-import type { Scene, ScenePlayer, SceneUndo, UpdateSceneRequest } from "@leiqvtt/client-sdk";
+import type { Scene, ScenePlayer, UpdateSceneRequest } from "@leiqvtt/client-sdk";
 import { createSignal, For, onSettled, Show } from "solid-js";
 import { api } from "../api";
 import { initialValue } from "../components/initialValue";
@@ -8,30 +8,11 @@ import { sceneErrorText, sceneList } from "../scenes";
 import type { Role } from "../session";
 import { ariaBool } from "./aria";
 import { ChevronIcon } from "./icons";
+import { UndoDeletion } from "./UndoDeletion";
 import { isUndoKey, undoTarget } from "./undoKey";
 
 /** The server's limit (`SCENE_NAME_MAX` in crates/protocol). */
 const NAME_MAX = 80;
-
-function undoText(undo: SceneUndo): string {
-  const name = undo.scene_name ?? "";
-  switch (undo.action) {
-    case "created":
-      return m.scene_undo_created({ name });
-    case "duplicated":
-      return m.scene_undo_duplicated({ name });
-    case "renamed":
-      return m.scene_undo_renamed({ name });
-    case "published":
-      return m.scene_undo_published({ name });
-    case "unpublished":
-      return m.scene_undo_unpublished({ name });
-    case "reordered":
-      return m.scene_undo_reordered();
-    case "deleted":
-      return m.scene_undo_deleted({ name });
-  }
-}
 
 /**
  * The scenes, opened from the tools bar (docs/TODO.md §3.4). Everyone opens a scene by
@@ -164,19 +145,7 @@ export function ScenesPanel(props: {
             {m.scene_create()}
           </button>
         </form>
-        <Show when={undo()}>
-          {(last) => (
-            <button
-              type="button"
-              class="btn btn--small btn--ghost scenes-panel__undo"
-              disabled={busy()}
-              title={m.undo_shortcut()}
-              onClick={() => void undoLast()}
-            >
-              {undoText(last())}
-            </button>
-          )}
-        </Show>
+        <UndoDeletion busy={busy()} onUndo={() => void undoLast()} />
       </Show>
     </section>
   );
@@ -313,7 +282,7 @@ function SceneRow(props: {
           >
             {m.scene_move_down()}
           </button>
-          {/* No confirmation: the undo button right below brings it back whole. */}
+          {/* No confirmation: the undo button that appears below brings it back whole. */}
           <button
             type="button"
             class="btn btn--small btn--danger"

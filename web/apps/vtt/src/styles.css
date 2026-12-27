@@ -1550,10 +1550,52 @@ textarea {
   background: var(--bg-input);
 }
 
-.scenes-panel__undo {
+/* Its border is a clock: the red line over it is the time left. It starts whole, and its end
+   runs back, counterclockwise, to the top left corner. */
+@keyframes time-left {
+  to {
+    stroke-dashoffset: 1;
+  }
+}
+
+.undo-deletion,
+.undo-deletion:hover,
+.undo-deletion:disabled {
+  position: relative;
   align-self: center;
   max-width: 100%;
+  border: 3px solid var(--border);
   overflow-wrap: anywhere;
+}
+
+/* Its edge is the middle of the button's border. */
+.undo-deletion__time {
+  position: absolute;
+  top: -1.5px;
+  left: -1.5px;
+  width: calc(100% + 3px);
+  height: calc(100% + 3px);
+  overflow: visible;
+  pointer-events: none;
+}
+
+.undo-deletion__time rect {
+  fill: none;
+  stroke: #f03a3a;
+  stroke-width: 3px;
+  stroke-dasharray: 1;
+  animation: time-left linear forwards;
+}
+
+/* The time still has to be readable, so without motion it goes in a few steps. */
+@media (prefers-reduced-motion: reduce) {
+  :root:not([data-motion="full"]) .undo-deletion__time rect {
+    animation-timing-function: steps(12);
+  }
+}
+:root[data-motion="off"] .undo-deletion__time rect,
+:root[data-motion="reduced"] .undo-deletion__time rect {
+  animation-timing-function: steps(12);
 }
 
 .dice-panel__section {

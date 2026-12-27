@@ -16,6 +16,14 @@ pub const ADMIN_PASSWORD: &str = "gm-password";
 pub async fn app_with_admin(
     dir: &std::path::Path,
 ) -> Result<(Router, SqlitePool, String), Box<dyn std::error::Error>> {
+    app_with(dir, |_| {}).await
+}
+
+/// Likewise, with changes to the state.
+pub async fn app_with(
+    dir: &std::path::Path,
+    change: impl FnOnce(&mut AppState),
+) -> Result<(Router, SqlitePool, String), Box<dyn std::error::Error>> {
     let db = storage::open_in_memory().await?;
     accounts::ensure_admin(&db, ADMIN, ADMIN_PASSWORD).await?;
     let LoginResponse::SignedIn(session) = accounts::login(
@@ -30,7 +38,9 @@ pub async fn app_with_admin(
     else {
         return Err("admin login didn't sign in".into());
     };
-    let app = router(AppState::new(db.clone(), dir)?);
+    let mut state = AppState::new(db.clone(), dir)?;
+    change(&mut state);
+    let app = router(state);
     Ok((app, db, session.token))
 }
 

@@ -606,8 +606,8 @@ at any time:
   private scene is ever sent to them.
 - Each player's client gets events only for the scene they view, numbered per scene. A
   connection that falls behind is closed and reconnects with a fresh snapshot.
-- A deleted scene stays in the database, hidden, until the server restarts, so undo brings
-  back everything in it and whoever was there.
+- A deleted scene stays in the database, hidden, while it can be undone (§3.7), so undo brings
+  back everything in it and whoever was there. Then it is erased.
 - "The scene is read-only" is computed and shown to players, but there is nothing to refuse
   yet: the token commands of step 5 must check it on the server.
 
@@ -671,6 +671,12 @@ opening scenes aren't undoable: they change where people are, not a scene. Insid
 except text fields and windows. While the Scenes panel is open, only on the map itself and on
 the panel's grid fields. Still to do: tokens (step 5).
 
+- **Undo has no button** (decided 2026-12-27), except after **deleting a scene**: the Scenes
+  panel then offers one for 15 seconds (`UNDO_SCENE_TTL` in the server). Its border shows the
+  time left in red, running out counterclockwise at the same speed on every side. Names over 25
+  characters are trimmed there. When the time runs out the server **erases the scene for good**
+  (decided 2026-12-27): its rows, its undo history and every step about it. The steps before
+  the deletion go too, so a late Ctrl+Z does nothing.
 - Undoing "create scene" is refused once the scene has images (`undo_scene_in_use`); deleting
   the scene still works, and can be undone. An untouched copy can be undone with its images.
 - **What it costs** (measured 2026-12-27, release build): a full history of 50 changes takes

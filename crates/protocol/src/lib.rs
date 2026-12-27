@@ -62,7 +62,7 @@ pub use scene::{
     CreateSceneRequest, DeleteSceneImagesRequest, ImageOrder, ImageSource, MoveToSceneRequest,
     OrderScenesRequest, PlaceImageRequest, SCENE_IMAGES_MAX, SCENE_NAME_MAX, Scene, SceneEdit,
     SceneEvent, SceneGmInfo, SceneGrid, SceneImage, SceneImageChange, SceneImages, SceneLayer,
-    SceneList, ScenePlayer, SceneRect, SceneSnapshot, SceneUndo, SceneUndoAction,
+    SceneList, ScenePlayer, SceneRect, SceneSnapshot, SceneUndo, SceneUndoAction, SceneUndoExpiry,
     UpdateSceneImagesRequest, UpdateSceneRequest,
 };
 pub use sheet::{

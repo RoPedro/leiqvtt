@@ -149,6 +149,19 @@ pub struct SceneUndo {
     pub action: SceneUndoAction,
     /// The scene it is about; missing for `reordered`.
     pub scene_name: Option<String>,
+    /// For `deleted`: the time to undo it. Then the scene is erased for good.
+    #[serde(default)]
+    pub expires: Option<SceneUndoExpiry>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct SceneUndoExpiry {
+    /// What was left of it when this was sent.
+    #[ts(type = "number")]
+    pub left_ms: u64,
+    #[ts(type = "number")]
+    pub total_ms: u64,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -409,13 +422,17 @@ mod tests {
                             undo: Some(SceneUndo {
                                 action: SceneUndoAction::Reordered,
                                 scene_name: None,
+                                expires: Some(SceneUndoExpiry {
+                                    left_ms: 1500,
+                                    total_ms: 15000,
+                                }),
                             }),
                         }),
                     },
                 },
                 json!({"type": "scenes_changed", "data": {"scenes": {
                     "scenes": [scene_json], "current_scene_id": "s", "home_scene_id": null,
-                    "gm": {"players": [], "undo": {"action": "reordered", "scene_name": null}}}}}),
+                    "gm": {"players": [], "undo": {"action": "reordered", "scene_name": null, "expires": {"left_ms": 1500, "total_ms": 15000}}}}}}),
             ),
         ] {
             assert_eq!(serde_json::to_value(&frame)?, json);

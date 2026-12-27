@@ -33,8 +33,19 @@ struct Table {
 
 /// A game with two players and no scenes.
 async fn table() -> Res<Table> {
+    table_with(scenes::UNDO_SCENE_TTL).await
+}
+
+/// Likewise, with another time to bring back deleted scenes.
+async fn table_with(scene_ttl: std::time::Duration) -> Res<Table> {
     let dir = tempfile::tempdir()?;
-    let (app, db, gm) = common::app_with_admin(dir.path()).await?;
+    let (app, db, gm) = common::app_with(dir.path(), |state| {
+        state.scene_undo = std::sync::Arc::new(scenes::SceneUndoLog {
+            scene_ttl,
+            ..scenes::SceneUndoLog::default()
+        });
+    })
+    .await?;
     let mut t = Table {
         app,
         db,
@@ -909,5 +920,66 @@ async fn several_images_change_and_are_undone_together() -> TestResult {
     assert_eq!(t.images(&scene).await?, []);
     t.undo_in(&scene).await?;
     assert_eq!(t.images(&scene).await?, placed);
+    Ok(())
+}
+
+/// Scenes in the database, deleted ones included.
+async fn stored(t: &Table) -> Res<Vec<String>> {
+    Ok(sqlx::query_scalar("SELECT name FROM scenes ORDER BY name")
+        .fetch_all(&t.db)
+        .await?)
+}
+
+#[tokio::test]
+async fn a_deleted_scene_is_erased_when_its_time_runs_out() -> TestResult {
+    let ttl = std::time::Duration::from_millis(800);
+    let t = table_with(ttl).await?;
+    let tower = t.scene("Torre").await?;
+    let village = t.scene("Vila").await?;
+    let asset = t.upload(&t.gm, "", 70, 70).await?;
+    t.place(&village, &asset, 0.0, 0.0).await?;
+    let order = json!({"scene_ids": [village, tower]});
+    t.post(&t.gm, "/order", order).await?;
+
+    // Brought back in time: the first clock no longer counts, only the second deletion's.
+    t.delete(&village).await?;
+    let undo = t.list(&t.gm).await?["gm"]["undo"].clone();
+    assert_eq!(
+        (&undo["action"], &undo["expires"]["total_ms"]),
+        (&json!("deleted"), &json!(800))
+    );
+    let left = undo["expires"]["left_ms"].as_u64().ok_or("no time")?;
+    assert!((1..=800).contains(&left), "{left}");
+    tokio::time::sleep(ttl / 2).await;
+    t.undo(&t.gm).await?;
+    t.delete(&village).await?;
+    t.patch(&tower, json!({"name": "Farol"})).await?;
+    tokio::time::sleep(ttl * 3 / 4).await;
+    assert_eq!(stored(&t).await?, ["Farol", "Vila"]);
+
+    let mut waited = 0;
+    while stored(&t).await?.len() > 1 {
+        waited += 1;
+        assert!(waited < 100, "never erased");
+        tokio::time::sleep(ttl / 20).await;
+    }
+    tokio::time::sleep(ttl / 20).await;
+    let images: i64 = sqlx::query_scalar("SELECT count(*) FROM scene_images")
+        .fetch_one(&t.db)
+        .await?;
+    assert_eq!(images, 0);
+    // What came after the deletion can still be undone, and nothing before it: a late undo
+    // must not take back something else.
+    let mut undone = 0;
+    while t.undo(&t.gm).await?.0 == StatusCode::NO_CONTENT {
+        undone += 1;
+    }
+    assert_eq!(undone, 1);
+    assert_eq!(stored(&t).await?, ["Torre"]);
+
+    // Undoing a creation keeps nothing, either.
+    t.scene("Beco").await?;
+    t.undo(&t.gm).await?;
+    assert_eq!(stored(&t).await?, ["Torre"]);
     Ok(())
 }

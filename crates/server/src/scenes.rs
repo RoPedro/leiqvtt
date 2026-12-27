@@ -5,11 +5,13 @@
 //! sees every scene; a player only the public ones and the one the GM put them in.
 
 use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
+use std::time::Duration;
 
 use leiqvtt_protocol::{
     CreateSceneRequest, MoveToSceneRequest, OrderScenesRequest, SCENE_IMAGES_MAX, SCENE_NAME_MAX,
     Scene, SceneEvent, SceneGmInfo, SceneGrid, SceneList, ScenePlayer, SceneSnapshot, SceneUndo,
-    SceneUndoAction, UpdateSceneRequest, User, UserRole,
+    SceneUndoAction, SceneUndoExpiry, UpdateSceneRequest, User, UserRole,
 };
 use sqlx::{Row, SqliteConnection, SqlitePool};
 
@@ -110,10 +112,50 @@ pub enum Action {
 
 /// What each GM can undo. Kept apart: a history per game for the list of scenes, and one per
 /// scene for what is inside it.
-#[derive(Default)]
 pub struct SceneUndoLog {
     pub list: UndoLog<Action>,
     pub edits: UndoLog<Edit>,
+    /// How long a deleted scene can be brought back.
+    pub scene_ttl: Duration,
+}
+
+/// How long a deleted scene can be brought back. The web app's button shows this time.
+pub const UNDO_SCENE_TTL: Duration = Duration::from_secs(15);
+
+impl Default for SceneUndoLog {
+    fn default() -> Self {
+        Self {
+            list: UndoLog::default(),
+            edits: UndoLog::default(),
+            scene_ttl: UNDO_SCENE_TTL,
+        }
+    }
+}
+
+impl SceneUndoLog {
+    /// Forgets a scene that is gone for good, as if it had never been in the list. What its
+    /// deleter did before goes too: a late Ctrl+Z, meant to bring the scene back, would undo
+    /// that instead.
+    fn forget_scene(&self, gone: &str) {
+        self.edits.forget(gone);
+        self.list.forget_until(
+            |action| matches!(action, Action::Deleted { scene_id, .. } if scene_id == gone),
+        );
+        self.list.retain(|action| match action {
+            Action::Created { scene_id, .. }
+            | Action::Renamed { scene_id, .. }
+            | Action::Published { scene_id, .. } => scene_id != gone,
+            Action::Deleted { scene_id, order } => {
+                order.retain(|id| id != gone);
+                scene_id != gone
+            }
+            Action::Reordered { from, to } => {
+                from.retain(|id| id != gone);
+                to.retain(|id| id != gone);
+                from != to
+            }
+        });
+    }
 }
 
 fn valid_grid(grid: SceneGrid) -> Result<SceneGrid, SceneError> {
@@ -311,13 +353,18 @@ impl Board {
         }))
     }
 
-    fn undo_info(&self, action: &Action) -> SceneUndo {
+    fn undo_info(&self, age: Duration, ttl: Duration, action: &Action) -> SceneUndo {
         let name = |id: &str| {
             self.rows
                 .iter()
                 .find(|row| row.scene.id == id)
                 .map(|row| row.scene.name.clone())
         };
+        let millis = |time: Duration| u64::try_from(time.as_millis()).unwrap_or(u64::MAX);
+        let expires = matches!(action, Action::Deleted { .. }).then(|| SceneUndoExpiry {
+            left_ms: millis(ttl.saturating_sub(age)),
+            total_ms: millis(ttl),
+        });
         let (action, scene_name) = match action {
             Action::Created { scene_id, copy } => (
                 if *copy {
@@ -339,7 +386,11 @@ impl Board {
             Action::Reordered { .. } => (SceneUndoAction::Reordered, None),
             Action::Deleted { scene_id, .. } => (SceneUndoAction::Deleted, name(scene_id)),
         };
-        SceneUndo { action, scene_name }
+        SceneUndo {
+            action,
+            scene_name,
+            expires,
+        }
     }
 }
 
@@ -397,8 +448,8 @@ async fn list_from(
             players,
             undo: undo
                 .list
-                .latest(&viewer.id, campaign_id)
-                .map(|action| board.undo_info(&action)),
+                .latest_with_age(&viewer.id, campaign_id)
+                .map(|(age, action)| board.undo_info(age, undo.scene_ttl, &action)),
         }),
     })
 }
@@ -698,36 +749,36 @@ pub async fn reorder(
     Ok(())
 }
 
+/// Returns when it was deleted, if it was.
 async fn set_deleted(
     conn: &mut SqliteConnection,
     scene_id: &str,
     deleted: bool,
-) -> Result<(), sqlx::Error> {
-    sqlx::query(
+) -> Result<Option<String>, sqlx::Error> {
+    sqlx::query_scalar(
         "UPDATE scenes SET deleted_at =
                 CASE WHEN ? THEN strftime('%Y-%m-%dT%H:%M:%fZ', 'now') END
-         WHERE id = ?",
+         WHERE id = ? RETURNING deleted_at",
     )
     .bind(deleted)
     .bind(scene_id)
-    .execute(conn)
-    .await?;
-    Ok(())
+    .fetch_one(conn)
+    .await
 }
 
-/// Hides a scene everywhere. Its rows stay until the server restarts ([`purge_deleted`]), so
-/// undo brings back everything in it, and whoever was there.
+/// Hides a scene everywhere. Its rows stay for [`SceneUndoLog::scene_ttl`], so undo brings
+/// back everything in it, and whoever was there. Then it is erased.
 pub async fn delete(
     pool: &SqlitePool,
-    undo: &SceneUndoLog,
-    hub: &Hub,
+    undo: &Arc<SceneUndoLog>,
+    hub: &Arc<Hub>,
     campaign_id: &str,
     scene_id: &str,
     gm: &User,
 ) -> Result<Scene, SceneError> {
     let board = Board::load(pool, campaign_id).await?;
     let scene = board.require(scene_id)?.scene.clone();
-    set_deleted(&mut *pool.acquire().await?, scene_id, true).await?;
+    let deleted_at = set_deleted(&mut *pool.acquire().await?, scene_id, true).await?;
     undo.list.push(
         &gm.id,
         campaign_id,
@@ -737,7 +788,41 @@ pub async fn delete(
         },
     );
     hub.publish(campaign_id, LiveEvent::ScenesChanged);
+    let (pool, undo, hub) = (pool.clone(), Arc::clone(undo), Arc::clone(hub));
+    let (campaign_id, scene_id) = (campaign_id.to_owned(), scene_id.to_owned());
+    tokio::spawn(async move {
+        tokio::time::sleep(undo.scene_ttl).await;
+        let erased = erase(&pool, &undo, &hub, &campaign_id, &scene_id, deleted_at).await;
+        if let Err(error) = erased {
+            // The next start does it (`purge_deleted`).
+            tracing::error!("could not erase the deleted scene {scene_id}: {error}");
+        }
+    });
     Ok(scene)
+}
+
+/// Erases a deleted scene from the database and the undo histories, unless it was brought back
+/// since (and maybe deleted again: then `deleted_at` is another).
+async fn erase(
+    pool: &SqlitePool,
+    undo: &SceneUndoLog,
+    hub: &Hub,
+    campaign_id: &str,
+    scene_id: &str,
+    deleted_at: Option<String>,
+) -> Result<(), sqlx::Error> {
+    let _writing = hub.scene_writes.lock().await;
+    let erased = sqlx::query("DELETE FROM scenes WHERE id = ? AND deleted_at = ?")
+        .bind(scene_id)
+        .bind(deleted_at)
+        .execute(pool)
+        .await?
+        .rows_affected();
+    if erased > 0 {
+        undo.forget_scene(scene_id);
+        hub.publish(campaign_id, LiveEvent::ScenesChanged);
+    }
+    Ok(())
 }
 
 /// Undoes the GM's latest change to the scenes. One that can't be undone any more is dropped
@@ -798,7 +883,12 @@ async fn revert(
             if undo.edits.any(scene_id) && !scene_images::list(pool, scene_id).await?.is_empty() {
                 return Err(SceneError::UndoSceneInUse);
             }
-            set_deleted(&mut *pool.acquire().await?, scene_id, true).await?;
+            // There is no redo: nothing to keep it for.
+            sqlx::query("DELETE FROM scenes WHERE id = ?")
+                .bind(scene_id)
+                .execute(pool)
+                .await?;
+            undo.forget_scene(scene_id);
         }
         Action::Renamed { scene_id, from, to } => {
             let mut scene = scene(scene_id)?;
@@ -932,7 +1022,7 @@ pub async fn open(
     Ok(())
 }
 
-/// Removes deleted scenes for good. Run at startup: the undo histories are gone by then.
+/// Removes deleted scenes for good. Run at startup, for those the server stopped before erasing.
 pub async fn purge_deleted(pool: &SqlitePool) -> Result<u64, sqlx::Error> {
     Ok(
         sqlx::query("DELETE FROM scenes WHERE deleted_at IS NOT NULL")

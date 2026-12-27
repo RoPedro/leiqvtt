@@ -78,6 +78,7 @@ export type { SceneRect } from "./generated/SceneRect";
 export type { SceneSnapshot } from "./generated/SceneSnapshot";
 export type { SceneUndo } from "./generated/SceneUndo";
 export type { SceneUndoAction } from "./generated/SceneUndoAction";
+export type { SceneUndoExpiry } from "./generated/SceneUndoExpiry";
 export type { SendChatRequest } from "./generated/SendChatRequest";
 export type { ServerFrame } from "./generated/ServerFrame";
 export type { Session } from "./generated/Session";
