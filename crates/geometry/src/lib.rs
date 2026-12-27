@@ -1,4 +1,4 @@
-//! Geometry for leiqvtt: grid math, and later visibility polygons, wall raycasting and fog
+//! Geometry for leiqvtt: grid math, placing and snapping images, and later visibility polygons, wall raycasting and fog
 //! regions.
 //!
 //! Pure and WASM-compatible (AGENTS.md rules 6 and 7). **World coordinates are in grid
@@ -6,6 +6,7 @@
 //! takes is up to each client's zoom.
 
 pub mod grid;
+pub mod placement;
 
 /// An axis-aligned rectangle in world coordinates.
 #[derive(Debug, Clone, Copy, PartialEq)]

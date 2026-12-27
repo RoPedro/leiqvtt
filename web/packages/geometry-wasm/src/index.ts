@@ -2,7 +2,7 @@
 
 import init from "../pkg/leiqvtt_geometry_wasm.js";
 
-export { squareGridLines } from "../pkg/leiqvtt_geometry_wasm.js";
+export { resizeRect, snapRect, squareGridLines } from "../pkg/leiqvtt_geometry_wasm.js";
 
 let loading: Promise<unknown> | undefined;
 
