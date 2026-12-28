@@ -15,6 +15,7 @@ import {
   zoomAt,
 } from "./camera";
 import { Gestures, wheelFactor } from "./gestures";
+import { type DragGeometry, dragPlaces, type ImageDrag } from "./imageDrag";
 import { ImageSprites } from "./imageSprites";
 import { Marquee } from "./marquee";
 import {
@@ -22,8 +23,6 @@ import {
   type Corner,
   cornerAt,
   corners,
-  edges,
-  fromEdges,
   type ImageMove,
   type ImageRect,
   imageAt,
@@ -35,25 +34,9 @@ import {
 } from "./scene";
 
 /** What the renderer needs from `crates/geometry`; the host passes the WASM module. */
-export interface TabletopGeometry {
+export interface TabletopGeometry extends DragGeometry {
   squareGridLines(minX: number, minY: number, maxX: number, maxY: number): Float64Array;
-  /** Rectangles come back as `[minX, minY, maxX, maxY]`. `snap` is a {@link Snap}. */
-  snapRect(minX: number, minY: number, maxX: number, maxY: number, snap: number): Float64Array;
-  resizeRect(
-    minX: number,
-    minY: number,
-    maxX: number,
-    maxY: number,
-    corner: number,
-    x: number,
-    y: number,
-    proportional: boolean,
-    snap: number,
-  ): Float64Array;
 }
-
-/** As in `crates/geometry-wasm`. */
-const Snap = { free: 0, junctions: 1, cells: 2 } as const;
 
 /**
  * What dragging with the main button does: `select` draws a selection box, `move` moves the
@@ -74,20 +57,6 @@ export interface TabletopOptions {
 }
 
 const NO_PREVIEW: ReadonlyMap<string, ImageRect> = new Map();
-
-/** Images being moved, or one being resized by a corner. */
-interface ImageDrag {
-  readonly pointerId: number;
-  /** The one under the pointer: it snaps, and the others keep their distance to it. */
-  readonly image: TabletopImage;
-  /** All of them, that one included. */
-  readonly images: readonly TabletopImage[];
-  /** Missing: it is being moved. */
-  readonly corner: Corner | undefined;
-  readonly from: WorldPoint;
-  /** Missing until the pointer moved enough to be a drag. */
-  rects?: ReadonlyMap<string, ImageRect>;
-}
 
 /** A press that selects what is under it, unless it becomes a drag. */
 interface Tap {
@@ -326,7 +295,7 @@ export class Tabletop {
       layer.scale.set(scale);
       layer.position.set(-minX * scale, -minY * scale);
     }
-    this.#sprites.layout(this.#drag?.rects ?? NO_PREVIEW);
+    this.#sprites.layout(this.#drag?.places?.shown ?? NO_PREVIEW);
   }
 
   /** In screen pixels, not world ones: lines stay one sharp pixel wide at every zoom. */
@@ -368,7 +337,7 @@ export class Tabletop {
   #drawSelected(camera: Camera, image: TabletopImage): void {
     const scale = camera.zoom * CELL_PIXELS;
     const view = visibleRect(camera, this.#size);
-    const rect = this.#drag?.rects?.get(image.id) ?? image.rect;
+    const rect = this.#drag?.places?.shown.get(image.id) ?? image.rect;
     const x = (rect.x - view.minX) * scale;
     const y = (rect.y - view.minY) * scale;
     this.#selection
@@ -405,48 +374,18 @@ export class Tabletop {
   }
 
   #moveDrag(drag: ImageDrag, camera: Camera, to: WorldPoint, event: PointerEvent): void {
-    const [dx, dy] = [to.x - drag.from.x, to.y - drag.from.y];
-    if (!drag.rects && Math.hypot(dx, dy) * camera.zoom * CELL_PIXELS < TAP_SLOP) return;
-    const { minX, minY, maxX, maxY } = edges(drag.image.rect);
-    const snapping = drag.image.layer === "map" ? Snap.junctions : Snap.cells;
-    const snap = event.altKey ? Snap.free : snapping;
-    const { geometry } = this.#options;
-    const rect = fromEdges(
-      drag.corner === undefined
-        ? geometry.snapRect(minX + dx, minY + dy, maxX + dx, maxY + dy, snap)
-        : geometry.resizeRect(
-            minX,
-            minY,
-            maxX,
-            maxY,
-            drag.corner,
-            // From where the corner was, not from where it was grabbed.
-            corners(drag.image.rect)[drag.corner].x + dx,
-            corners(drag.image.rect)[drag.corner].y + dy,
-            !event.shiftKey,
-            snap,
-          ),
-    );
-    const { x, y } = drag.image.rect;
-    drag.rects = new Map(
-      drag.images.map((image) => [
-        image.id,
-        image.id === drag.image.id
-          ? rect
-          : {
-              ...image.rect,
-              x: image.rect.x + rect.x - x,
-              y: image.rect.y + rect.y - y,
-            },
-      ]),
-    );
+    const moved = Math.hypot(to.x - drag.from.x, to.y - drag.from.y);
+    if (!drag.places && moved * camera.zoom * CELL_PIXELS < TAP_SLOP) return;
+    const keys = { alt: event.altKey, shift: event.shiftKey };
+    drag.places = dragPlaces(this.#options.geometry, drag, to, keys);
     this.#requestDraw();
   }
 
   #endDrag(drag: ImageDrag): void {
     this.#drag = null;
     this.#requestDraw();
-    const { image, rects } = drag;
+    const { image } = drag;
+    const rects = drag.places?.landing;
     const rect = rects?.get(image.id);
     if (!rects || !rect) return;
     const { x, y, width, height } = image.rect;
@@ -523,7 +462,8 @@ export class Tabletop {
         if (!camera || this.#marquee || this.#drag) return;
         const { x, y } = this.#toCanvas(event);
         canvas.setPointerCapture(event.pointerId);
-        const adds = event.shiftKey;
+        // With Alt, Shift is for dragging off the grid instead.
+        const adds = event.shiftKey && !event.altKey;
         if (this.#editable && this.#tool === "select" && event.button === 0) {
           // A second finger makes it a pinch.
           this.#tap = this.#gestures.active ? null : { pointerId: event.pointerId, x, y, adds };
@@ -622,7 +562,7 @@ export class Tabletop {
   }
 
   #onKey(event: KeyboardEvent): void {
-    // Alt places freely: it must not open the browser's menu meanwhile.
+    // Alt shows where a dragged image would land: it must not open the browser's menu meanwhile.
     if (event.key === "Alt") event.preventDefault();
     // Ctrl with + - 0 is the browser's own zoom.
     if (event.ctrlKey || event.metaKey || event.altKey) return;

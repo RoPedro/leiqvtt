@@ -475,8 +475,10 @@ Playing music for all players should be easy.
       cell, for example 5 ft (with the ruler). There is no cell size: positions are measured
       in cells, and map images are resized to fit them (ARCHITECTURE.md D-22).
 - [x] **Lining up a map image with the grid** (decided 2026-12-26): the GM moves and
-      resizes the image, and its **corners snap to grid junctions**. Holding Alt places it
-      freely. On hex grids there is no corner snapping: it is always free. A scene can hold
+      resizes the image, and its **corners snap to grid junctions**. While dragged it
+      follows the pointer freely and snaps to the closest fit when released; holding Alt shows
+      that fit during the drag, and Alt+Shift places it freely, off the grid (changed
+      2026-12-28). On hex grids there is no corner snapping: it is always free. A scene can hold
       **several images**.
   - Resizing keeps the proportions, and snaps to the closest fit; Shift stretches freely.
   - An image from the library is placed at 70 pixels per cell, in whole cells. One dropped
@@ -499,8 +501,8 @@ Playing music for all players should be easy.
       - [ ] Square grid: snap to the cell center. Large creatures (2×2, 3×3, …) snap
             to the cell corners, so the token covers whole cells.
       - [ ] Hex grid: snap to hex centers (using axial/cube coordinates).
-      - [ ] Holding a modifier key (Alt) while dropping places the token freely,
-            without snapping.
+      - [ ] While dragged, a token follows the pointer freely; holding Alt shows
+            where it would snap. Alt+Shift places it off the grid (changed 2026-12-28).
 - [ ] Movement measurement while dragging should follow the grid type (for example the
       5e diagonal rule on square grids, which could be a per-scene setting).
 - [ ] Grid math (snapping, distance, hex coordinates) goes in a shared Rust crate

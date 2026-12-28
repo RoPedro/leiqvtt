@@ -70,7 +70,11 @@ function Game(props: { role: Role }) {
 }
 
 /** What jsdom lacks: a drag with data. */
-function drag(type: string, files: File[] = [], more: { altKey?: boolean } = {}): DragEvent {
+function drag(
+  type: string,
+  files: File[] = [],
+  more: { altKey?: boolean; shiftKey?: boolean } = {},
+): DragEvent {
   const data = new Map<string, string>();
   const event = new MouseEvent(type, {
     bubbles: true,
@@ -312,7 +316,7 @@ describe("images on the map", () => {
     vi.mocked(api.placeSceneImage).mockRejectedValueOnce(
       new ApiRequestError(422, "document_image_missing", ""),
     );
-    const sheet = drag("drop", [new File(["x"], "blob.png")], { altKey: true });
+    const sheet = drag("drop", [new File(["x"], "blob.png")], { altKey: true, shiftKey: true });
     dragToMap(sheet, "document", "d1");
     await drop(sheet);
     expect(api.placeSceneImage).toHaveBeenLastCalledWith("game-1", "s1", {

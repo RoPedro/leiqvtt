@@ -22,6 +22,7 @@ interface Dropped {
   sceneId: string;
   x: number;
   y: number;
+  /** Dropped with Alt+Shift: off the grid, as when dragging on the map. */
   free: boolean;
 }
 
@@ -50,7 +51,7 @@ export function MapDrop(props: { role: Role; gameId: string; host: () => HTMLEle
       setSceneProblem(m.map_drop_gm_only());
       return;
     }
-    const place = { x: at.x, y: at.y, free: event.altKey };
+    const place = { x: at.x, y: at.y, free: event.altKey && event.shiftKey };
     if (kind === "ours") {
       const source = droppedSource(event);
       if (source) void editScene(() => placeImage(props.gameId, sceneId, { source, ...place }));
