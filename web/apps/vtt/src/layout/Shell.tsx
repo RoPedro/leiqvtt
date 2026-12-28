@@ -5,7 +5,7 @@ import { currentRole, type Role } from "../session";
 import { ChatPanel } from "./ChatPanel";
 import { DocumentLayer } from "./DocumentLayer";
 import { FloatingPanel } from "./FloatingPanel";
-import { ImageBar } from "./ImageBar";
+import { ImageMenu } from "./ImageMenu";
 import { RightPanel } from "./RightPanel";
 import { SceneCanvas, SceneNotice } from "./SceneStage";
 import { ToolsBar } from "./ToolsBar";
@@ -64,9 +64,6 @@ export function Shell(props: { gameId?: string | undefined }) {
             {(gameId) => (
               <div class="stage__top">
                 <SceneNotice role={role} gameId={gameId} />
-                <Show when={role === "gm"}>
-                  <ImageBar gameId={gameId} />
-                </Show>
               </div>
             )}
           </Show>
@@ -79,6 +76,9 @@ export function Shell(props: { gameId?: string | undefined }) {
 
       <Show when={props.gameId} keyed>
         {(gameId) => <DocumentLayer gameId={gameId} role={role} />}
+      </Show>
+      <Show when={role === "gm" && props.gameId} keyed>
+        {(gameId) => <ImageMenu gameId={gameId} />}
       </Show>
     </div>
   );

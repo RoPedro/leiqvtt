@@ -13,7 +13,26 @@ const [zoom, setZoom] = createSignal(1);
 
 const [selected, setSelected] = createSignal<readonly string[]>([]);
 
-export { selected as selectedImageIds, state as tabletopState, tabletop, zoom as tabletopZoom };
+/** Where the menu of the selected images is open, in the page's coordinates. */
+const [imageMenu, setImageMenu] = createSignal<{ x: number; y: number } | null>(null);
+
+/** The menu is about the images it was opened on: another selection closes it. */
+function select(ids: readonly string[]): void {
+  setImageMenu(null);
+  setSelected(ids);
+}
+
+export function closeImageMenu(): void {
+  setImageMenu(null);
+}
+
+export {
+  imageMenu,
+  selected as selectedImageIds,
+  state as tabletopState,
+  tabletop,
+  zoom as tabletopZoom,
+};
 
 /**
  * Starts the renderer on a canvas that fills `host`, and keeps their sizes equal. Returns
@@ -37,7 +56,8 @@ export function mountTabletop(
       geometry,
       onZoom: setZoom,
       loadImage: (assetId) => api.assetBlob(assetId),
-      onSelect: setSelected,
+      onSelect: select,
+      onMenu: setImageMenu,
       onMoveImages,
     });
     if (stopped) {
@@ -51,7 +71,7 @@ export function mountTabletop(
     stop = () => {
       observer.disconnect();
       setTabletop(null);
-      setSelected([]);
+      select([]);
       table.dispose();
     };
     setTabletop(table);

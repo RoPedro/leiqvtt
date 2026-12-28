@@ -15,7 +15,7 @@ import { dragToMap } from "../mapDrag";
 import { m } from "../paraglide/messages.js";
 import { useGameScenes } from "../scenes";
 import type { Role } from "../session";
-import { ImageBar } from "./ImageBar";
+import { ImageMenu } from "./ImageMenu";
 import { SceneCanvas, SceneNotice } from "./SceneStage";
 
 vi.mock("../api", () => ({
@@ -64,7 +64,7 @@ function Game(props: { role: Role }) {
     <>
       <SceneCanvas role={props.role} gameId="game-1" />
       <SceneNotice role={props.role} gameId="game-1" />
-      <ImageBar gameId="game-1" />
+      <ImageMenu gameId="game-1" />
     </>
   );
 }
@@ -147,8 +147,9 @@ describe("images on the map", () => {
   /** Where the renderer was last told the images are. */
   const xs = () =>
     table.setScene.mock.lastCall?.[0].images.map((image: SceneImage) => image.rect.x);
+  /** By its label, without the shortcut some show. */
   const button = (label: string) =>
-    [...host.querySelectorAll("button")].find((each) => each.textContent?.trim() === label);
+    [...host.querySelectorAll("button")].find((each) => each.firstChild?.textContent === label);
   const click = async (label: string) => {
     const found = button(label);
     if (!found) throw new Error(`no button ${label}`);
@@ -223,29 +224,42 @@ describe("images on the map", () => {
     );
     await flush();
   };
+  const menu = () => host.querySelector(".image-menu");
+  /** What the renderer reports for a right click on an image. */
+  const openMenu = async () => {
+    renderer().onMenu?.({ x: 10, y: 20 });
+    await flush();
+  };
   const changes = () => vi.mocked(api.updateSceneImages).mock.lastCall?.[2].changes;
 
   it("offers what can be done with the selected images, together", async () => {
     await show("gm");
-    expect(host.querySelector(".image-bar")).toBeNull();
+    expect(host.querySelector(".image-menu")).toBeNull();
     vi.mocked(api.updateSceneImages).mockResolvedValue({ images: [] });
     await push(imageEvent({ ...MAP, id: "i2", z: 1 }, 2));
     await push(imageEvent({ ...MAP, id: "i3", z: 2, locked: true }, 3));
     await select("i2", "i1", "i3");
-    expect(host.querySelector(".image-bar")?.textContent).toContain(
+    expect(menu()).toBeNull();
+    await openMenu();
+    expect(host.querySelector(".image-menu")?.textContent).toContain(
       m.map_images_selected({ count: 3 }),
     );
+    expect(menu()?.getAttribute("role")).toBe("menu");
     // Without the locked one, and keeping their own order.
     await click(m.map_image_front());
     expect(changes()).toEqual([
       { image_id: "i1", order: "front" },
       { image_id: "i2", order: "front" },
     ]);
+    // Choosing something closes it.
+    expect(menu()).toBeNull();
+    await openMenu();
     await click(m.map_image_back());
     expect(changes()).toEqual([
       { image_id: "i2", order: "back" },
       { image_id: "i1", order: "back" },
     ]);
+    await openMenu();
     await click(m.map_image_lock());
     expect(changes()).toEqual([
       { image_id: "i1", locked: true },
@@ -257,9 +271,39 @@ describe("images on the map", () => {
     });
 
     await select("i3");
+    await openMenu();
     expect(button(m.map_image_delete())?.disabled).toBe(true);
     await click(m.map_image_unlock());
     expect(changes()).toEqual([{ image_id: "i3", locked: false }]);
+  });
+
+  it("closes the menu with Escape, a press elsewhere or another selection", async () => {
+    await show("gm");
+    await select("i1");
+    await openMenu();
+    await press(menu(), { key: "Escape" });
+    expect(menu()).toBeNull();
+    await openMenu();
+    host.querySelector("canvas")?.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+    await flush();
+    expect(menu()).toBeNull();
+    await openMenu();
+    await select();
+    await select("i1");
+    expect(menu()).toBeNull();
+  });
+
+  it("walks the menu with the arrows and deletes with Delete", async () => {
+    await show("gm");
+    await select("i1");
+    await openMenu();
+    await press(menu(), { key: "ArrowDown" });
+    expect(document.activeElement?.textContent).toBe(m.map_image_front());
+    await press(document.activeElement, { key: "ArrowUp" });
+    expect(document.activeElement?.textContent).toContain(m.map_image_delete());
+    await press(document.activeElement, { key: "Delete" });
+    expect(api.deleteSceneImages).toHaveBeenCalledWith("game-1", "s1", { image_ids: ["i1"] });
+    expect(menu()).toBeNull();
   });
 
   it("moves several images in one change", async () => {
@@ -290,7 +334,7 @@ describe("images on the map", () => {
     expect(api.undoSceneEdit).not.toHaveBeenCalled();
     await push({ type: "scene_undo", data: { scene_id: "s1", undo: "image_deleted" } });
     // No button for it.
-    expect(host.querySelector(".image-bar")).toBeNull();
+    expect(host.querySelector(".image-menu")).toBeNull();
     await press(host.querySelector("canvas"), ctrlZ);
     await press(document.body, ctrlZ);
     expect(api.undoSceneEdit).toHaveBeenCalledTimes(2);

@@ -12,7 +12,7 @@ export function undoTarget(event: KeyboardEvent): "map" | "scenes" | undefined {
   if (!isUndoKey(event) || event.defaultPrevented) return undefined;
   const at = event.target instanceof Element ? event.target : null;
   if (at?.closest("input, textarea, select, dialog, .doc-window")) return undefined;
-  if (at?.closest(".stage__canvas, .image-bar")) return "map";
+  if (at?.closest(".stage__canvas, .image-menu")) return "map";
   const panel =
     at?.closest(".scenes-panel") ?? document.querySelector(".scenes-panel:not([inert])");
   return panel ? "scenes" : "map";

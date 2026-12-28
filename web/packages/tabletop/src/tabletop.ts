@@ -52,6 +52,11 @@ export interface TabletopOptions {
   loadImage: (assetId: string) => Promise<Blob>;
   /** The images the user has selected now, maybe none. */
   onSelect?: (imageIds: readonly string[]) => void;
+  /**
+   * The user asked what can be done with the selected images: a right click on one, which
+   * selects it if it wasn't. `at` is in the page's coordinates, like a mouse event's.
+   */
+  onMenu?: (at: { readonly x: number; readonly y: number }) => void;
   /** The user moved images, or resized one. They stay there until the host says otherwise. */
   onMoveImages?: (moves: readonly ImageMove[]) => void;
 }
@@ -124,6 +129,8 @@ export class Tabletop {
   #selected: readonly string[] = [];
   #drag: ImageDrag | null = null;
   #tap: Tap | null = null;
+  /** The right button, down and not moved yet. */
+  #menuPress: { pointerId: number; x: number; y: number } | null = null;
   #tool: TabletopTool = "move";
   #marquee: { box: Marquee; pointerId: number; adds: boolean } | null = null;
   #frame = 0;
@@ -243,6 +250,15 @@ export class Tabletop {
     this.#selected = ids;
     this.#options.onSelect?.(ids);
     this.#requestDraw();
+  }
+
+  #openMenu(press: { x: number; y: number }, at: { x: number; y: number }): void {
+    const camera = this.#camera;
+    const image = camera && imageAt(this.#images, this.#toWorld(camera, press));
+    if (!image) return;
+    // On one of several selected images, the menu is about all of them.
+    if (!this.#selected.includes(image.id)) this.#select([image.id]);
+    this.#options.onMenu?.(at);
   }
 
   #click(image: TabletopImage | undefined, adds: boolean): void {
@@ -483,6 +499,10 @@ export class Tabletop {
           this.#marquee = { box, pointerId: event.pointerId, adds };
           return;
         }
+        // The right button moves the map, too: it is a click only if it stays in place.
+        if (this.#editable && this.#tool === "select" && event.button === 2) {
+          this.#menuPress = { pointerId: event.pointerId, x, y };
+        }
         this.#gestures.down(event.pointerId, x, y);
         canvas.dataset.dragging = "";
       },
@@ -499,6 +519,11 @@ export class Tabletop {
         const tap = this.#tap;
         if (tap?.pointerId === event.pointerId) {
           if (Math.hypot(x - tap.x, y - tap.y) >= TAP_SLOP) this.#tap = null;
+        }
+        const press = this.#menuPress;
+        if (press?.pointerId === event.pointerId) {
+          if (Math.hypot(x - press.x, y - press.y) < TAP_SLOP) return;
+          this.#menuPress = null;
         }
         const drag = this.#drag;
         if (drag?.pointerId === event.pointerId) {
@@ -526,6 +551,7 @@ export class Tabletop {
       () => {
         this.#drag = null;
         this.#tap = null;
+        this.#menuPress = null;
         this.#endMarquee();
       },
       { signal },
@@ -547,6 +573,11 @@ export class Tabletop {
         }
         this.#gestures.up(event.pointerId);
         if (!this.#gestures.active) delete canvas.dataset.dragging;
+        const press = this.#menuPress;
+        if (press?.pointerId === event.pointerId) {
+          this.#menuPress = null;
+          this.#openMenu(press, { x: event.clientX, y: event.clientY });
+        }
       },
       { signal },
     );

@@ -4,7 +4,6 @@ import { createEffect, createSignal, onSettled, Show } from "solid-js";
 import { api } from "../api";
 import { m } from "../paraglide/messages.js";
 import {
-  deleteImages,
   editScene,
   findScene,
   sceneErrorText,
@@ -17,7 +16,7 @@ import {
 } from "../scenes";
 import type { Role } from "../session";
 import { mountTabletop, tabletop, tabletopState } from "../tabletop";
-import { selectedImages, unlocked } from "./ImageBar";
+import { deleteSelected } from "./ImageMenu";
 import { MapDrop } from "./MapDrop";
 import { undoTarget } from "./undoKey";
 
@@ -61,15 +60,8 @@ export function SceneCanvas(props: { role: Role; gameId: string }) {
   );
   const onKeyDown = (event: KeyboardEvent) => {
     if (props.role !== "gm" || event.key !== "Delete") return;
-    const images = unlocked(selectedImages());
-    if (images.length === 0) return;
     event.preventDefault();
-    void editScene(() =>
-      deleteImages(
-        props.gameId,
-        images.map((image) => image.id),
-      ),
-    );
+    deleteSelected(props.gameId);
   };
   // Undo has no button, so its shortcut works wherever the focus is.
   onSettled(() => {

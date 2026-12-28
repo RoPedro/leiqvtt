@@ -627,6 +627,9 @@ at any time:
     or every box would catch the map; a locked image is never caught. Shift adds to the
     selection, with the box or a click. What is selected moves, is reordered, locked and
     deleted together, in one step to undo.
+  - Those actions are in a **menu that opens with a right click** on an image (decided
+    2026-12-28), which selects it first if needed. Dragging with the right button still moves
+    the map. Still to do: a way to open it on touch screens.
   - The wheel or a pinch zooms where the pointer is, from 15% to 500%. 15% is the farthest
     (decided 2026-12-26): a square is always one cell, and cells are still easy to tell apart.
   - With the map focused: arrows move, + and - zoom, 0 fits, 1 is 100%, Escape drops the box.
