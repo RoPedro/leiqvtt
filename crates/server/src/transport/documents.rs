@@ -1,7 +1,7 @@
 //! Documents and images (protocol `document` module, docs/TODO.md §8).
 //!
 //! Under `/campaigns/{campaign_id}`: `documents` (list, create), `documents/{id}` (read,
-//! edit, delete), `documents/{id}/reveal` and `/hide` (GM). Images
+//! edit, delete), `documents/{id}/reveal`, `/hide` and `/assign` (GM). Images
 //! are in [`super::assets`].
 
 use axum::extract::rejection::JsonRejection;
@@ -10,7 +10,8 @@ use axum::http::StatusCode;
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use leiqvtt_protocol::{
-    CreateDocumentRequest, Document, DocumentList, RevealMode, RevealRequest, UpdateDocumentRequest,
+    AssignDocumentRequest, CreateDocumentRequest, Document, DocumentList, RevealMode,
+    RevealRequest, UpdateDocumentRequest,
 };
 
 use super::auth::{Admin, Auth, who};
@@ -39,6 +40,10 @@ pub fn campaign_router() -> Router<AppState> {
             "/{campaign_id}/documents/{document_id}/unarchive",
             post(unarchive),
         )
+        .route(
+            "/{campaign_id}/documents/{document_id}/assign",
+            post(assign),
+        )
 }
 
 impl From<DocumentError> for ApiFailure {
@@ -48,7 +53,8 @@ impl From<DocumentError> for ApiFailure {
             DocumentError::TitleRequired
             | DocumentError::TitleTooLong
             | DocumentError::TextTooLong
-            | DocumentError::TargetsInvalid => StatusCode::UNPROCESSABLE_ENTITY,
+            | DocumentError::TargetsInvalid
+            | DocumentError::AssigneeInvalid => StatusCode::UNPROCESSABLE_ENTITY,
             DocumentError::VersionConflict => StatusCode::CONFLICT,
             DocumentError::Forbidden
             | DocumentError::CreationDisabled
@@ -200,6 +206,31 @@ async fn hide(
         "{} hid document {:?} ({document_id}) from the players",
         who(&admin.user),
         document.summary.title
+    );
+    Ok(Json(document))
+}
+
+async fn assign(
+    State(state): State<AppState>,
+    Admin(admin): Admin,
+    Path((campaign_id, document_id)): Path<(String, String)>,
+    body: Result<Json<AssignDocumentRequest>, JsonRejection>,
+) -> Result<Json<Document>, ApiFailure> {
+    let Json(request) = body.map_err(ApiFailure::bad_request)?;
+    let document = documents::assign(
+        &state.db,
+        &state.hub,
+        &campaign_id,
+        &document_id,
+        &admin.user,
+        request,
+    )
+    .await?;
+    tracing::info!(
+        "{} assigned document {:?} ({document_id}) to {:?}",
+        who(&admin.user),
+        document.summary.title,
+        document.summary.owner_name.as_deref().unwrap_or("nobody")
     );
     Ok(Json(document))
 }

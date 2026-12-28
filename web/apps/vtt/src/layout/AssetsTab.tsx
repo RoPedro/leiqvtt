@@ -1,30 +1,21 @@
-import { ApiRequestError, type Asset } from "@leiqvtt/client-sdk";
+import type { Asset } from "@leiqvtt/client-sdk";
 import { createSignal, For, onSettled, Show } from "solid-js";
 import { api } from "../api";
 import { AssetImage } from "../components/AssetImage";
 import { formatFileSize } from "../components/format";
 import { Modal } from "../components/Modal";
-import { IMAGE_TYPES, imageErrorText, imageSideMax, LIBRARY_IMAGE_SIZE_MAX } from "../images";
+import {
+  IMAGE_TYPES,
+  imageSideMax,
+  LIBRARY_IMAGE_SIZE_MAX,
+  LIBRARY_LIMITS,
+  LIBRARY_UPLOAD_TIMEOUT_MS,
+  libraryErrorText,
+  onLibraryUpload,
+} from "../images";
+import { dragToMap } from "../mapDrag";
 import { m } from "../paraglide/messages.js";
 import { TrashIcon } from "./icons";
-
-const LIMITS = { megabytes: 50, isGm: true };
-/** Large maps over a slow connection take minutes; one that never answers gives up. */
-const UPLOAD_TIMEOUT_MS = 600_000;
-
-function errorText(error: unknown): string {
-  const text = imageErrorText(error, LIMITS);
-  if (text !== undefined) return text;
-  if (!(error instanceof ApiRequestError)) return m.import_error_network();
-  switch (error.code) {
-    case "asset_in_use":
-      return m.assets_error_in_use();
-    case "forbidden":
-      return m.document_error_forbidden();
-    default:
-      return m.games_error_generic({ code: error.code });
-  }
-}
 
 const nameOf = (asset: Asset) => asset.name || m.assets_unnamed();
 
@@ -60,8 +51,10 @@ function Library(props: { gameId: string }) {
         ]),
       () => current && setLoadFailed(true),
     );
+    const stop = onLibraryUpload((asset) => setAssets((now) => [asset, ...(now ?? [])]));
     return () => {
       current = false;
+      stop();
     };
   });
 
@@ -78,16 +71,18 @@ function Library(props: { gameId: string }) {
       setSending({ index: index + 1, count: files.length });
       try {
         if (file.size > LIBRARY_IMAGE_SIZE_MAX) {
-          failed.push(`${file.name}: ${m.image_error_too_large({ megabytes: LIMITS.megabytes })}`);
+          failed.push(
+            `${file.name}: ${m.image_error_too_large({ megabytes: LIBRARY_LIMITS.megabytes })}`,
+          );
           continue;
         }
         const asset = await api.uploadAsset(props.gameId, file, {
           name: file.name,
-          signal: AbortSignal.timeout(UPLOAD_TIMEOUT_MS),
+          signal: AbortSignal.timeout(LIBRARY_UPLOAD_TIMEOUT_MS),
         });
         setAssets((now) => [asset, ...(now ?? [])]);
       } catch (e) {
-        failed.push(`${file.name}: ${errorText(e)}`);
+        failed.push(`${file.name}: ${libraryErrorText(e)}`);
       }
     }
     setSending(undefined);
@@ -143,7 +138,12 @@ function Library(props: { gameId: string }) {
       <ul class="asset-grid">
         <For each={matching()} keyed={(asset) => asset.id}>
           {(asset) => (
-            <li class="asset-card">
+            <li
+              class="asset-card"
+              draggable="true"
+              title={m.map_drag_hint()}
+              onDragStart={(event) => dragToMap(event, "asset", asset().id)}
+            >
               <div class="asset-card__picture">
                 <AssetImage assetId={asset().id} alt="" thumbnail />
               </div>
@@ -197,7 +197,7 @@ function DeleteAssetDialog(props: {
       props.onDeleted(id);
       props.onClose();
     } catch (e) {
-      setError(errorText(e));
+      setError(libraryErrorText(e));
       setBusy(false);
     }
   };

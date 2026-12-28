@@ -97,6 +97,12 @@ async fn register(
     let username = request.username.clone();
     match invites::register(&state.db, &token, request).await {
         Ok(session) => {
+            if let Some(campaign_id) = &session.user.campaign_id {
+                // The GM's list of who is where gains a player.
+                state
+                    .hub
+                    .publish(campaign_id, crate::live::LiveEvent::ScenesChanged);
+            }
             tracing::info!(
                 "{} registered through an invite (character sheet created)",
                 who(&session.user)

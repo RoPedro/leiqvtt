@@ -7,6 +7,7 @@
     "dev": "pnpm --filter @leiqvtt/vtt dev",
     "build": "pnpm --filter @leiqvtt/vtt build",
     "typecheck": "pnpm -r typecheck",
+    "test": "pnpm -r test",
     "check": "biome check . && pnpm -r typecheck",
     "fix": "biome check --write ."
   },

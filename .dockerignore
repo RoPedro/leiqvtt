@@ -4,6 +4,7 @@ data/
 **/node_modules/
 web/**/dist/
 web/**/.vite/
+web/packages/geometry-wasm/pkg/
 web/apps/vtt/src/paraglide/
 web/apps/vtt/project.inlang/cache/
 .git/

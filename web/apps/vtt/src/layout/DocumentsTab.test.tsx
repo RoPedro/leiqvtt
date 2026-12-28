@@ -83,6 +83,18 @@ describe("DocumentsTab", () => {
   const titles = (index: number) =>
     [...(group(index)?.querySelectorAll(".sheet-list__name") ?? [])].map((n) => n.textContent);
 
+  it("shows the new holder when a document changes hands", async () => {
+    docs().setList(
+      docs()
+        .list()
+        .map((doc) =>
+          doc.id === "npc" ? { ...doc, owner_id: "p-1", owner_name: "Jane Doe" } : doc,
+        ),
+    );
+    await flush();
+    expect(group(1)?.textContent).toContain("de Jane Doe");
+  });
+
   it("sorts documents into characters, NPCs, handouts and archived", () => {
     expect([...host.querySelectorAll(".doc-group__title")].map((n) => n.textContent)).toEqual([
       "Personagens",

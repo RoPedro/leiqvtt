@@ -10,14 +10,15 @@ use axum::routing::{get, post};
 use axum::{Json, Router};
 use leiqvtt_protocol::{
     ActorList, COMPENDIUM_PAGE_MAX, Campaign, CampaignList, ChatEntry, ChatHistory,
-    CompendiumEntry, CompendiumRaceList, CompendiumSearch, CreateCampaignRequest, RollRequest,
-    RollResult, SendChatRequest, UpdateCampaignRequest,
+    CompendiumEntry, CompendiumRaceList, CompendiumSearch, CreateCampaignRequest, PlayerList,
+    RollRequest, RollResult, SendChatRequest, UpdateCampaignRequest,
 };
 
 use super::auth::who;
 use super::auth::{Admin, Auth};
 use super::error::ApiFailure;
 use crate::AppState;
+use crate::accounts;
 use crate::actors;
 use crate::campaigns::{self, CampaignError};
 use crate::chat::{self, ChatError};
@@ -32,6 +33,7 @@ pub fn router() -> Router<AppState> {
         .route("/{campaign_id}/rolls", post(roll))
         .route("/{campaign_id}/chat", get(chat_history).post(chat_send))
         .route("/{campaign_id}/actors", get(actor_list))
+        .route("/{campaign_id}/players", get(player_list))
         .route("/{campaign_id}/compendium", get(compendium_search))
         .route("/{campaign_id}/compendium/races", get(compendium_races))
         .route(
@@ -191,6 +193,19 @@ async fn actor_list(
     campaigns::get(&state.db, &id).await?;
     Ok(Json(ActorList {
         actors: actors::list(&state.db, &id)
+            .await
+            .map_err(ApiFailure::internal)?,
+    }))
+}
+
+async fn player_list(
+    State(state): State<AppState>,
+    Admin(_): Admin,
+    Path(id): Path<String>,
+) -> Result<Json<PlayerList>, ApiFailure> {
+    campaigns::get(&state.db, &id).await?;
+    Ok(Json(PlayerList {
+        players: accounts::players(&state.db, &id)
             .await
             .map_err(ApiFailure::internal)?,
     }))

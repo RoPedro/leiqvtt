@@ -1,6 +1,6 @@
 # Toolchain for leiqvtt. Install everything with: mise install
 [tools]
-rust = { version = "1.100.1", components = "rustfmt,clippy" }
+rust = { version = "1.100.1", components = "rustfmt,clippy", targets = "wasm32-unknown-unknown" }
 node = "26.15.0"       # Node 26 LTS
 pnpm = "12.29.0"
 just = "1.59.0"

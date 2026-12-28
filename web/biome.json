@@ -6,6 +6,7 @@
       "!**/dist",
       "!**/src/paraglide",
       "!**/src/generated",
+      "!**/pkg",
       "!**/project.inlang/cache"
     ]
   },

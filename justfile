@@ -14,7 +14,7 @@ setup:
     pnpm -C web install
 
 # Server on :7354 (or $LEIQVTT_PORT) + Vite dev server on :7355 (open http://localhost:7355)
-dev:
+dev: wasm
     #!/usr/bin/env bash
     set -euo pipefail
     trap 'kill 0' EXIT
@@ -24,8 +24,12 @@ dev:
     LEIQVTT_BIND="127.0.0.1:{{port}}" cargo run -p leiqvtt-server &
     LEIQVTT_API_URL="http://127.0.0.1:{{port}}" pnpm -C web dev
 
-# Regenerate TypeScript types from crates/protocol (and, later, geometry WASM)
-gen:
+# Compile crates/geometry for the browser into web/packages/geometry-wasm/pkg (not committed)
+wasm:
+    cargo run -q -p leiqvtt-geometry-wasm
+
+# Regenerate TypeScript types from crates/protocol, the geometry WASM and the GUI messages
+gen: wasm
     cargo test -q -p leiqvtt-protocol export_bindings
     pnpm -C web/apps/vtt paraglide
 
@@ -35,19 +39,19 @@ fmt:
     pnpm -C web fix
 
 # Formatting, lints and type checks
-check:
+check: wasm
     cargo fmt --all --check
     mkdir -p web/apps/vtt/dist  # embed-web needs the folder to exist, even empty
     cargo clippy --workspace --all-targets --all-features -- -D warnings
     pnpm -C web check
 
 # Run all tests
-test:
+test: wasm
     cargo test --workspace
-    pnpm -C web/apps/vtt test
+    pnpm -C web test
 
 # Release build: web app embedded into one binary at target/release/leiqvtt
-build:
+build: wasm
     pnpm -C web build
     cargo build --release -p leiqvtt-server --features embed-web
 

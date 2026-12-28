@@ -8,6 +8,7 @@ export type { ActorSummary } from "./generated/ActorSummary";
 export type { ApiError } from "./generated/ApiError";
 export type { Asset } from "./generated/Asset";
 export type { AssetList } from "./generated/AssetList";
+export type { AssignDocumentRequest } from "./generated/AssignDocumentRequest";
 export type { Campaign } from "./generated/Campaign";
 export type { CampaignList } from "./generated/CampaignList";
 export type { ChatAuthor } from "./generated/ChatAuthor";
@@ -26,7 +27,9 @@ export type { CompendiumSourceList } from "./generated/CompendiumSourceList";
 export type { CreateCampaignRequest } from "./generated/CreateCampaignRequest";
 export type { CreateDocumentRequest } from "./generated/CreateDocumentRequest";
 export type { CreateInviteRequest } from "./generated/CreateInviteRequest";
+export type { CreateSceneRequest } from "./generated/CreateSceneRequest";
 export type { CreateUploadRequest } from "./generated/CreateUploadRequest";
+export type { DeleteSceneImagesRequest } from "./generated/DeleteSceneImagesRequest";
 export type { DistanceUnit } from "./generated/DistanceUnit";
 export type { Document } from "./generated/Document";
 export type { DocumentList } from "./generated/DocumentList";
@@ -36,6 +39,8 @@ export type { ErrorBody } from "./generated/ErrorBody";
 export type { GameChoice } from "./generated/GameChoice";
 export type { HealthResponse } from "./generated/HealthResponse";
 export type { HealthStatus } from "./generated/HealthStatus";
+export type { ImageOrder } from "./generated/ImageOrder";
+export type { ImageSource } from "./generated/ImageSource";
 export type { ImportJob } from "./generated/ImportJob";
 export type { ImportState } from "./generated/ImportState";
 export type { Invite } from "./generated/Invite";
@@ -44,6 +49,11 @@ export type { InviteInfo } from "./generated/InviteInfo";
 export type { InviteList } from "./generated/InviteList";
 export type { LoginRequest } from "./generated/LoginRequest";
 export type { LoginResponse } from "./generated/LoginResponse";
+export type { MoveToSceneRequest } from "./generated/MoveToSceneRequest";
+export type { OrderScenesRequest } from "./generated/OrderScenesRequest";
+export type { PlaceImageRequest } from "./generated/PlaceImageRequest";
+export type { Player } from "./generated/Player";
+export type { PlayerList } from "./generated/PlayerList";
 export type { RegisterRequest } from "./generated/RegisterRequest";
 export type { RevealMode } from "./generated/RevealMode";
 export type { RevealRequest } from "./generated/RevealRequest";
@@ -53,6 +63,22 @@ export type { RollResult } from "./generated/RollResult";
 export type { RollVisibility } from "./generated/RollVisibility";
 export type { RulesEdition } from "./generated/RulesEdition";
 export type { SaveProficiencyChange } from "./generated/SaveProficiencyChange";
+export type { Scene } from "./generated/Scene";
+export type { SceneEdit } from "./generated/SceneEdit";
+export type { SceneEvent } from "./generated/SceneEvent";
+export type { SceneGmInfo } from "./generated/SceneGmInfo";
+export type { SceneGrid } from "./generated/SceneGrid";
+export type { SceneImage } from "./generated/SceneImage";
+export type { SceneImageChange } from "./generated/SceneImageChange";
+export type { SceneImages } from "./generated/SceneImages";
+export type { SceneLayer } from "./generated/SceneLayer";
+export type { SceneList } from "./generated/SceneList";
+export type { ScenePlayer } from "./generated/ScenePlayer";
+export type { SceneRect } from "./generated/SceneRect";
+export type { SceneSnapshot } from "./generated/SceneSnapshot";
+export type { SceneUndo } from "./generated/SceneUndo";
+export type { SceneUndoAction } from "./generated/SceneUndoAction";
+export type { SceneUndoExpiry } from "./generated/SceneUndoExpiry";
 export type { SendChatRequest } from "./generated/SendChatRequest";
 export type { ServerFrame } from "./generated/ServerFrame";
 export type { Session } from "./generated/Session";
@@ -104,6 +130,8 @@ export type { StartImportRequest } from "./generated/StartImportRequest";
 export type { UpdateCampaignRequest } from "./generated/UpdateCampaignRequest";
 export type { UpdateDocumentRequest } from "./generated/UpdateDocumentRequest";
 export type { UpdateProfileRequest } from "./generated/UpdateProfileRequest";
+export type { UpdateSceneImagesRequest } from "./generated/UpdateSceneImagesRequest";
+export type { UpdateSceneRequest } from "./generated/UpdateSceneRequest";
 export type { UpdateSheetFeatureRequest } from "./generated/UpdateSheetFeatureRequest";
 export type { UpdateSheetRequest } from "./generated/UpdateSheetRequest";
 export type { UploadStatus } from "./generated/UploadStatus";
@@ -115,6 +143,7 @@ import type { ActorList } from "./generated/ActorList";
 import type { ApiError } from "./generated/ApiError";
 import type { Asset } from "./generated/Asset";
 import type { AssetList } from "./generated/AssetList";
+import type { AssignDocumentRequest } from "./generated/AssignDocumentRequest";
 import type { Campaign } from "./generated/Campaign";
 import type { CampaignList } from "./generated/CampaignList";
 import type { ChatEntry } from "./generated/ChatEntry";
@@ -126,7 +155,9 @@ import type { CompendiumSourceList } from "./generated/CompendiumSourceList";
 import type { CreateCampaignRequest } from "./generated/CreateCampaignRequest";
 import type { CreateDocumentRequest } from "./generated/CreateDocumentRequest";
 import type { CreateInviteRequest } from "./generated/CreateInviteRequest";
+import type { CreateSceneRequest } from "./generated/CreateSceneRequest";
 import type { CreateUploadRequest } from "./generated/CreateUploadRequest";
+import type { DeleteSceneImagesRequest } from "./generated/DeleteSceneImagesRequest";
 import type { Document } from "./generated/Document";
 import type { DocumentList } from "./generated/DocumentList";
 import type { HealthResponse } from "./generated/HealthResponse";
@@ -136,10 +167,18 @@ import type { InviteInfo } from "./generated/InviteInfo";
 import type { InviteList } from "./generated/InviteList";
 import type { LoginRequest } from "./generated/LoginRequest";
 import type { LoginResponse } from "./generated/LoginResponse";
+import type { MoveToSceneRequest } from "./generated/MoveToSceneRequest";
+import type { OrderScenesRequest } from "./generated/OrderScenesRequest";
+import type { PlaceImageRequest } from "./generated/PlaceImageRequest";
+import type { PlayerList } from "./generated/PlayerList";
 import type { RegisterRequest } from "./generated/RegisterRequest";
 import type { RevealRequest } from "./generated/RevealRequest";
 import type { RollRequest } from "./generated/RollRequest";
 import type { RollResult } from "./generated/RollResult";
+import type { Scene } from "./generated/Scene";
+import type { SceneImage } from "./generated/SceneImage";
+import type { SceneImages } from "./generated/SceneImages";
+import type { SceneList } from "./generated/SceneList";
 import type { SendChatRequest } from "./generated/SendChatRequest";
 import type { Session } from "./generated/Session";
 import type { SetSheetBackgroundRequest } from "./generated/SetSheetBackgroundRequest";
@@ -158,6 +197,8 @@ import type { StartImportRequest } from "./generated/StartImportRequest";
 import type { UpdateCampaignRequest } from "./generated/UpdateCampaignRequest";
 import type { UpdateDocumentRequest } from "./generated/UpdateDocumentRequest";
 import type { UpdateProfileRequest } from "./generated/UpdateProfileRequest";
+import type { UpdateSceneImagesRequest } from "./generated/UpdateSceneImagesRequest";
+import type { UpdateSceneRequest } from "./generated/UpdateSceneRequest";
 import type { UpdateSheetFeatureRequest } from "./generated/UpdateSheetFeatureRequest";
 import type { UpdateSheetRequest } from "./generated/UpdateSheetRequest";
 import type { UploadStatus } from "./generated/UploadStatus";
@@ -272,6 +313,95 @@ export class ApiClient {
 
   actors(campaignId: string): Promise<ActorList> {
     return this.request<ActorList>("GET", `/campaigns/${encodeURIComponent(campaignId)}/actors`);
+  }
+
+  /** The game's players (GM only). */
+  players(campaignId: string): Promise<PlayerList> {
+    return this.request<PlayerList>("GET", `/campaigns/${encodeURIComponent(campaignId)}/players`);
+  }
+
+  // ── Scenes (crates/protocol/src/scene.rs) ──
+
+  scenes(campaignId: string): Promise<SceneList> {
+    return this.request<SceneList>("GET", scenesPath(campaignId));
+  }
+
+  /** The changes below are the GM's; `viewScene` is for everyone. */
+  createScene(campaignId: string, request: CreateSceneRequest): Promise<Scene> {
+    return this.request<Scene>("POST", scenesPath(campaignId), { json: request });
+  }
+
+  updateScene(campaignId: string, sceneId: string, request: UpdateSceneRequest): Promise<Scene> {
+    return this.request<Scene>("PATCH", scenesPath(campaignId, sceneId), { json: request });
+  }
+
+  deleteScene(campaignId: string, sceneId: string): Promise<void> {
+    return this.request<void>("DELETE", scenesPath(campaignId, sceneId));
+  }
+
+  /** A private copy right after the original. */
+  duplicateScene(campaignId: string, sceneId: string): Promise<Scene> {
+    return this.request<Scene>("POST", `${scenesPath(campaignId, sceneId)}/duplicate`);
+  }
+
+  orderScenes(campaignId: string, request: OrderScenesRequest): Promise<void> {
+    return this.request<void>("POST", `${scenesPath(campaignId)}/order`, { json: request });
+  }
+
+  /** Moves the listed players, or without `user_ids` the whole party with the GM. */
+  moveToScene(campaignId: string, sceneId: string, request: MoveToSceneRequest): Promise<void> {
+    return this.request<void>("POST", `${scenesPath(campaignId, sceneId)}/move`, {
+      json: request,
+    });
+  }
+
+  /** Opens a scene for this user only. */
+  viewScene(campaignId: string, sceneId: string): Promise<void> {
+    return this.request<void>("POST", `${scenesPath(campaignId, sceneId)}/view`);
+  }
+
+  /** Undoes this user's latest change to the scenes. */
+  undoScenes(campaignId: string): Promise<void> {
+    return this.request<void>("POST", `${scenesPath(campaignId)}/undo`);
+  }
+
+  // Inside a scene: the GM's.
+
+  placeSceneImage(
+    campaignId: string,
+    sceneId: string,
+    request: PlaceImageRequest,
+  ): Promise<SceneImage> {
+    return this.request<SceneImage>("POST", sceneImagesPath(campaignId, sceneId), {
+      json: request,
+    });
+  }
+
+  /** Changes one image or several, all or none; undone in one step. */
+  updateSceneImages(
+    campaignId: string,
+    sceneId: string,
+    request: UpdateSceneImagesRequest,
+  ): Promise<SceneImages> {
+    return this.request<SceneImages>("PATCH", sceneImagesPath(campaignId, sceneId), {
+      json: request,
+    });
+  }
+
+  /** Likewise. */
+  deleteSceneImages(
+    campaignId: string,
+    sceneId: string,
+    request: DeleteSceneImagesRequest,
+  ): Promise<void> {
+    return this.request<void>("POST", `${sceneImagesPath(campaignId, sceneId)}/delete`, {
+      json: request,
+    });
+  }
+
+  /** Undoes this user's latest change inside the scene: its images and grid. */
+  undoSceneEdit(campaignId: string, sceneId: string): Promise<void> {
+    return this.request<void>("POST", `${scenesPath(campaignId, sceneId)}/undo`);
   }
 
   // ── Documents and images (crates/protocol/src/document.rs) ──
@@ -502,6 +632,17 @@ export class ApiClient {
 
   unarchiveDocument(campaignId: string, documentId: string): Promise<Document> {
     return this.request<Document>("POST", `${documentPath(campaignId, documentId)}/unarchive`);
+  }
+
+  /** Gives a document and its sheet to a player, or back to the GM (GM only). */
+  assignDocument(
+    campaignId: string,
+    documentId: string,
+    request: AssignDocumentRequest,
+  ): Promise<Document> {
+    return this.request<Document>("POST", `${documentPath(campaignId, documentId)}/assign`, {
+      json: request,
+    });
   }
 
   hideDocument(campaignId: string, documentId: string): Promise<Document> {
@@ -753,6 +894,15 @@ export class ApiClient {
     if (response.status === 204) return undefined as T;
     return (await response.json()) as T;
   }
+}
+
+function sceneImagesPath(campaignId: string, sceneId: string): string {
+  return `${scenesPath(campaignId, sceneId)}/images`;
+}
+
+function scenesPath(campaignId: string, sceneId?: string): string {
+  const base = `/campaigns/${encodeURIComponent(campaignId)}/scenes`;
+  return sceneId === undefined ? base : `${base}/${encodeURIComponent(sceneId)}`;
 }
 
 function documentPath(campaignId: string, documentId: string): string {
