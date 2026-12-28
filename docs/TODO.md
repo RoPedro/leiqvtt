@@ -1331,3 +1331,9 @@ From §6 (sheets), once its open questions are settled: §8 and §7.1 (`Characte
 an `actor` with definition / overrides / state; linked and instance tokens), §3 and
 AGENTS.md (new pure crate `crates/dnd5e`), §5.4 (actor commands), §5.5 (sheet
 visibility), §15 (sheets move from "Later" to a milestone).
+
+---
+
+## Refactor (User requested only)
+Should be ignored unless the user is actively refactoring.
+- Split and/or shrink function and object sizes, such as `impl RaceEntry{}` at `/crates/dnd5e/src/races.rs`
