@@ -14,7 +14,9 @@ of friends, built as a replacement for Roll20.
 - **Web client:** TypeScript + **SolidJS** for the UI, and an independent
   **PixiJS 8** tabletop renderer on WebGL2.
 - **The API is a public contract.** A future native client must be able to use
-  it without any server changes. Treat the web app as *one client among others*.
+  it without any server changes. Treat the web app as *one client among others*, such as:
+  - Jellyfin.
+  - Navidrome.
 
 > The original Electron-based plan (`vtt-client-architecture-plan.md`) is
 > historical input only. Option A (browser client served by the Rust binary)
@@ -37,6 +39,28 @@ web/packages/tabletop       (later) PixiJS renderer. Framework-agnostic, host-ag
 web/apps/vtt                The web application (SolidJS 2 + Vite + Paraglide; messages/ holds translations).
 docs/                       Architecture, decision records, and brainstorm scratchpad.
 ```
+
+## Code Style
+Should be respected when writing new code and refactoring existing modules.
+- Functions should have, roughly, 30-35 lines max, split logic if necessary.
+- Many small files: multiple 500 lines files is better than a couple 1000 lines.
+- Comments are welcome when they explain the *why*, especially tricky architectural decisions.
+- No code duplication. Extract shared logic into a function/module.
+- Exception messages must include the offending value and expected shape.
+- Clear variable and function names over spartan shortening, such as: `mod_val` > `modifier_value`.
+
+## Logging
+- Structured JSON when logging for debugging / observability.
+- Plain text only for user-facing CLI output.
+
+## Tests
+- When investigating and fixing a bug, write failing tests first, make it pass later (TDD).
+
+## Version control
+- Always separate commits by functions, especially if one PR changes multiple modules, even if the user only says "Commit everything and push", or any variation of that.
+- Actively suggest changing to a different branch if work gets unrelated enough, such as:
+  - Going from adding a new feature on dice rolls to fixing a audio bug at the Jukebox.
+
 
 ## Toolchain and commands
 
