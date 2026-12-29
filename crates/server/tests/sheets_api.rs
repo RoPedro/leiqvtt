@@ -173,6 +173,7 @@ async fn sheet_values_edits_and_permissions() -> TestResult {
     )
     .await?;
     assert_eq!(status, StatusCode::OK, "{sheet}");
+    assert!(sheet["version"].as_i64() > own["version"].as_i64());
     assert_eq!(sheet["proficiency_bonus"], 3);
     assert_eq!(ability(&sheet, "str")["save_bonus"], 6);
     assert_eq!(ability(&sheet, "str")["save_proficiency"], "proficient");

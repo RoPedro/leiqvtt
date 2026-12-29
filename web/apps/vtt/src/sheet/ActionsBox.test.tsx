@@ -86,6 +86,7 @@ const fireBolt: SheetAction = {
 function sheet(canEdit: boolean): Sheet {
   return {
     document_id: "doc-actions",
+    version: 1,
     actor_id: "actor-1",
     kind: "pc",
     name: "Ana",

@@ -386,6 +386,7 @@ pub(crate) fn to_wire(stored: Stored) -> Sheet {
     Sheet {
         hit_points: sheet_hit_points::to_wire(&stored),
         document_id: stored.document_id,
+        version: stored.version,
         actor_id: stored.actor_id,
         kind: stored.kind,
         name: stored.name,

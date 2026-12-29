@@ -7,7 +7,12 @@ import type { SheetAlignment } from "./SheetAlignment";
 import type { SheetHitPoints } from "./SheetHitPoints";
 import type { SheetSkillValue } from "./SheetSkillValue";
 
-export type Sheet = { document_id: string, actor_id: string, kind: ActorKind, 
+export type Sheet = { document_id: string, 
+/**
+ * Grows with every edit of the sheet. Answers and live updates can arrive out of
+ * order: keep the highest.
+ */
+version: number, actor_id: string, kind: ActorKind, 
 /**
  * The document's title.
  */

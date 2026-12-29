@@ -108,9 +108,14 @@ export function useSheet(gameId: string, documentId: string): SheetStore {
   const [failed, setFailed] = createSignal(false);
   const [error, setError] = createSignal<string | undefined>();
 
+  // A save's answer and the re-reads that live updates start arrive in any order: never
+  // go back to an older sheet.
+  const show = (answer: Sheet) =>
+    setSheet((shown) => (shown && shown.version > answer.version ? shown : answer));
+
   const load = async () => {
     try {
-      setSheet(await api.getSheet(gameId, documentId));
+      show(await api.getSheet(gameId, documentId));
       setFailed(false);
     } catch {
       setFailed(true);
@@ -120,7 +125,6 @@ export function useSheet(gameId: string, documentId: string): SheetStore {
   onSettled(() => {
     void load();
     const shown = openSheets.get(documentId) ?? new Set<(sheet: Sheet) => void>();
-    const show = (saved: Sheet) => setSheet(saved);
     shown.add(show);
     openSheets.set(documentId, shown);
     return () => {
@@ -143,7 +147,7 @@ export function useSheet(gameId: string, documentId: string): SheetStore {
     update: async (changes) => {
       setError(undefined);
       try {
-        setSheet(await api.updateSheet(gameId, documentId, changes));
+        show(await api.updateSheet(gameId, documentId, changes));
       } catch (e) {
         setError(codeOf(e));
       }

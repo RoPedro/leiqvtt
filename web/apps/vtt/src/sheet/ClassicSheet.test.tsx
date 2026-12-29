@@ -26,6 +26,7 @@ const SKILLS: [SheetSkill, SheetAbility][] = [
 function sheet(canEdit: boolean): Sheet {
   return {
     document_id: "doc-1",
+    version: 1,
     actor_id: "actor-1",
     kind: "pc",
     name: "Thorin",

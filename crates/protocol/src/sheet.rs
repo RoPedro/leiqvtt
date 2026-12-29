@@ -118,6 +118,11 @@ pub struct SheetSkillValue {
 #[ts(export)]
 pub struct Sheet {
     pub document_id: String,
+    /// Grows with every edit of the sheet. Answers and live updates can arrive out of
+    /// order: keep the highest.
+    #[serde(default)]
+    #[ts(type = "number")]
+    pub version: i64,
     pub actor_id: String,
     pub kind: ActorKind,
     /// The document's title.
@@ -275,6 +280,7 @@ mod tests {
 
         let sheet = Sheet {
             document_id: "d".into(),
+            version: 7,
             actor_id: "a".into(),
             kind: ActorKind::Pc,
             name: "Thorin".into(),
