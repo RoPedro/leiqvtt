@@ -439,6 +439,16 @@ async fn include_referenced(
     Ok(())
 }
 
+/// An entry alone, whatever the game hides. For what [`read_whole`] is for, when the
+/// features it lists aren't needed.
+pub(crate) async fn read_entry(
+    pool: &SqlitePool,
+    kind: &str,
+    key: &str,
+) -> Result<Option<CompendiumEntry>, sqlx::Error> {
+    read_one(pool, &Rules::none(), kind, key).await
+}
+
 /// An entry with what it's made of, whatever the game hides. Only for entries something
 /// this viewer may see already points at: a sheet's own class and features.
 pub(crate) async fn read_whole(
@@ -446,7 +456,7 @@ pub(crate) async fn read_whole(
     kind: &str,
     key: &str,
 ) -> Result<Option<CompendiumEntry>, sqlx::Error> {
-    let Some(mut entry) = read_one(pool, &Rules::none(), kind, key).await? else {
+    let Some(mut entry) = read_entry(pool, kind, key).await? else {
         return Ok(None);
     };
     include_referenced(pool, &mut entry).await?;

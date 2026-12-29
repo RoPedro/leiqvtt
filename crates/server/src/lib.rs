@@ -17,6 +17,7 @@ pub mod scenes;
 pub mod sheet_actions;
 pub mod sheet_background;
 pub mod sheet_features;
+pub mod sheet_hit_points;
 pub mod sheet_race;
 pub mod sheets;
 pub mod storage;

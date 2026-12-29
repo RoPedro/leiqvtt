@@ -19,6 +19,7 @@ use sqlx::{Row, SqlitePool};
 use crate::documents::{self, DocumentError};
 use crate::live::{Hub, LiveEvent};
 use crate::rolls::{self, RollError};
+use crate::sheet_hit_points;
 
 /// Why a sheet request was refused. Each maps to a stable API error code.
 #[derive(Debug, thiserror::Error)]
@@ -31,6 +32,8 @@ pub enum SheetError {
         "ability scores go from {ABILITY_SCORE_MIN} to {ABILITY_SCORE_MAX}, levels from 1 to {CHARACTER_LEVEL_MAX}"
     )]
     ValueInvalid,
+    #[error(transparent)]
+    HitPoints(#[from] leiqvtt_dnd5e::hit_points::HitPointsError),
     #[error("the sheet changed too many times at once; try again")]
     Busy,
     #[error("this sheet has no such attack or spell")]
@@ -76,6 +79,7 @@ impl SheetError {
             SheetError::NotFound => "sheet_not_found",
             SheetError::Forbidden => "forbidden",
             SheetError::ValueInvalid => "sheet_value_invalid",
+            SheetError::HitPoints(_) => "sheet_hit_points_invalid",
             SheetError::Busy => "sheet_busy",
             SheetError::ActionNotFound => "sheet_action_not_found",
             SheetError::ActionInvalid(leiqvtt_dnd5e::actions::ActionError::SlotLevel) => {
@@ -109,6 +113,8 @@ pub(crate) struct Stored {
     pub(crate) name: String,
     pub(crate) can_edit: bool,
     pub(crate) creature: Creature,
+    /// The hit die of its class.
+    pub(crate) hit_die: Option<i32>,
     pub(crate) version: i64,
 }
 
@@ -135,6 +141,7 @@ pub(crate) async fn load(
         Some(json) => serde_json::from_str(&json)?,
         None => Creature::character(&name),
     };
+    let hit_die = sheet_hit_points::hit_die(pool, &creature).await?;
     let can_edit = viewer.role == UserRole::Admin
         || document.summary.owner_id.as_deref() == Some(viewer.id.as_str());
     Ok(Stored {
@@ -148,6 +155,7 @@ pub(crate) async fn load(
         name,
         can_edit,
         creature,
+        hit_die,
         version: row.try_get("sheet_version")?,
     })
 }
@@ -173,11 +181,11 @@ pub async fn update(
     request: &UpdateSheetRequest,
 ) -> Result<Sheet, SheetError> {
     validate(request)?;
-    modify(pool, hub, campaign_id, document_id, editor, |creature| {
+    let change = |creature: &mut Creature, hit_die| {
         apply(creature, request);
-        Ok(())
-    })
-    .await
+        Ok(sheet_hit_points::apply(creature, hit_die, request)?)
+    };
+    modify_with_hit_die(pool, hub, campaign_id, document_id, editor, change).await
 }
 
 /// Changes the stored sheet with `change`, as its owner or the GM. Retries on the latest
@@ -190,12 +198,25 @@ pub(crate) async fn modify(
     editor: &User,
     change: impl Fn(&mut Creature) -> Result<(), SheetError>,
 ) -> Result<Sheet, SheetError> {
+    let change = |creature: &mut Creature, _| change(creature);
+    modify_with_hit_die(pool, hub, campaign_id, document_id, editor, change).await
+}
+
+/// [`modify`] for changes that depend on the class's hit die, too.
+async fn modify_with_hit_die(
+    pool: &SqlitePool,
+    hub: &Hub,
+    campaign_id: &str,
+    document_id: &str,
+    editor: &User,
+    change: impl Fn(&mut Creature, Option<i32>) -> Result<(), SheetError>,
+) -> Result<Sheet, SheetError> {
     for _ in 0..UPDATE_ATTEMPTS {
         let mut stored = load(pool, campaign_id, document_id, editor).await?;
         if !stored.can_edit {
             return Err(SheetError::Forbidden);
         }
-        change(&mut stored.creature)?;
+        change(&mut stored.creature, stored.hit_die)?;
         let changed = sqlx::query(
             "UPDATE actors SET definition = ?, sheet_version = sheet_version + 1,
                  updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
@@ -209,6 +230,8 @@ pub(crate) async fn modify(
         .rows_affected();
         if changed == 1 {
             stored.version += 1;
+            // The change may have been another class.
+            stored.hit_die = sheet_hit_points::hit_die(pool, &stored.creature).await?;
             hub.publish(
                 campaign_id,
                 LiveEvent::SheetChanged {
@@ -361,6 +384,7 @@ pub(crate) fn to_wire(stored: Stored) -> Sheet {
         })
         .collect();
     Sheet {
+        hit_points: sheet_hit_points::to_wire(&stored),
         document_id: stored.document_id,
         actor_id: stored.actor_id,
         kind: stored.kind,

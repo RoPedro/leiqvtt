@@ -15,7 +15,7 @@
 //! Changes reach other viewers as [`crate::ServerFrame::SheetChanged`].
 //!
 //! Errors: `document_not_found` (404), `sheet_not_found` (404, the document has no
-//! sheet), `forbidden` (403), `sheet_value_invalid` (422).
+//! sheet), `forbidden` (403), `sheet_value_invalid` (422), `sheet_hit_points_invalid` (422).
 
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
@@ -136,6 +136,10 @@ pub struct Sheet {
     #[serde(default)]
     pub passive_insight: i32,
     pub initiative: i32,
+    /// Missing when this viewer may not know them: an NPC's, for players.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub hit_points: Option<crate::SheetHitPoints>,
     /// The ability spells use; `null` until the player picks one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
@@ -202,6 +206,13 @@ pub struct UpdateSheetRequest {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub auto_damage: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub hit_points: Option<crate::SheetHitPointsChange>,
+    /// A new amount or a decrease; temporary hit points never add up.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub temporary_hit_points: Option<crate::SheetHitPointsEntry>,
 }
 
 /// What a sheet roll is for.
@@ -287,6 +298,11 @@ mod tests {
             passive_perception: 9,
             passive_insight: 9,
             initiative: 2,
+            hit_points: Some(crate::SheetHitPoints {
+                current: -3,
+                max: Some(44),
+                temporary: 5,
+            }),
             spellcasting_ability: Some(SheetAbility::Int),
             spell_save_dc: 12,
             spell_attack_bonus: 4,

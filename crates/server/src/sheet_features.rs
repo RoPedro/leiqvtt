@@ -293,9 +293,7 @@ fn to_wire(loaded: Loaded) -> SheetFeatures {
             .as_ref()
             .map(|s| info(s, class_features::subclass_intro(&s.data))),
         subclass_level: class.and_then(|c| class_features::subclass_level(&c.data)),
-        hit_die: class
-            .and_then(|c| c.data.get("hd")?.get("faces")?.as_i64())
-            .and_then(|f| i32::try_from(f).ok()),
+        hit_die: class.and_then(|c| class_features::hit_die(&c.data)),
         race: None,
         subrace: None,
         race_choices: Vec::new(),

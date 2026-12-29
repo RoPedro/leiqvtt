@@ -4,6 +4,7 @@ import type { SheetAbility } from "./SheetAbility";
 import type { SheetAbilityValue } from "./SheetAbilityValue";
 import type { SheetAction } from "./SheetAction";
 import type { SheetAlignment } from "./SheetAlignment";
+import type { SheetHitPoints } from "./SheetHitPoints";
 import type { SheetSkillValue } from "./SheetSkillValue";
 
 export type Sheet = { document_id: string, actor_id: string, kind: ActorKind, 
@@ -23,6 +24,10 @@ abilities: Array<SheetAbilityValue>,
  * All 18, in alphabetical order of their codes.
  */
 skills: Array<SheetSkillValue>, passive_perception: number, passive_insight: number, initiative: number, 
+/**
+ * Missing when this viewer may not know them: an NPC's, for players.
+ */
+hit_points?: SheetHitPoints, 
 /**
  * The ability spells use; `null` until the player picks one.
  */

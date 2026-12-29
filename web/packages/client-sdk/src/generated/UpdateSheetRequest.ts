@@ -3,6 +3,8 @@ import type { AbilityScoreChange } from "./AbilityScoreChange";
 import type { SaveProficiencyChange } from "./SaveProficiencyChange";
 import type { SheetAbility } from "./SheetAbility";
 import type { SheetAlignment } from "./SheetAlignment";
+import type { SheetHitPointsChange } from "./SheetHitPointsChange";
+import type { SheetHitPointsEntry } from "./SheetHitPointsEntry";
 import type { SkillProficiencyChange } from "./SkillProficiencyChange";
 
 /**
@@ -12,4 +14,8 @@ export type UpdateSheetRequest = {
 /**
  * 1 to [`CHARACTER_LEVEL_MAX`].
  */
-level?: number, alignment?: SheetAlignment, abilities?: Array<AbilityScoreChange>, save_proficiencies?: Array<SaveProficiencyChange>, skill_proficiencies?: Array<SkillProficiencyChange>, spellcasting_ability?: SheetAbility, auto_damage?: boolean, };
+level?: number, alignment?: SheetAlignment, abilities?: Array<AbilityScoreChange>, save_proficiencies?: Array<SaveProficiencyChange>, skill_proficiencies?: Array<SkillProficiencyChange>, spellcasting_ability?: SheetAbility, auto_damage?: boolean, hit_points?: SheetHitPointsChange, 
+/**
+ * A new amount or a decrease; temporary hit points never add up.
+ */
+temporary_hit_points?: SheetHitPointsEntry, };
