@@ -618,6 +618,25 @@ colors are in `web/apps/vtt/src/alignment.tsx`, and the card that follows the mo
 **API** (`crates/protocol/src/sheet_background.rs`): `PUT …/sheet/background`, and `background`
 and `background_choices` in the sheet's features. `alignment` is part of `PATCH …/sheet`.
 
+### 6.12 Hit points (built 2026-12-29)
+
+- **Maximum:** the whole hit die at level 1, then half of it plus 1 a level, each with the
+  Constitution modifier (at least 1 a level). A stat block's own number wins. It can't be
+  edited; clicking it on the box's top border goes back to it. Bonuses from races and feats
+  (Hill Dwarf, Tough) aren't counted yet.
+- **Current:** follows the maximum while unhurt, may go below 0, and isn't capped at the
+  maximum. `-` and `+` change it by 1.
+- **Typing:** Enter saves, leaving the box puts the old value back. With 20 showing, `20+5`
+  and `+520` both add 5 (same with `-`); `5+20` is refused. A macro wins over a plain
+  number: with 0 showing, `-10` is a `-1` typed before the 0.
+- **Temporary:** a new amount or a decrease, never an increase; stops at 0. Damage in the
+  hit points box doesn't take from it.
+- The rules and macros are in `crates/dnd5e/src/hit_points.rs`, run by the server. The
+  client sends the text and the value it was typed around, so a macro applies to the latest
+  value when two people change it at once.
+- **NPCs:** players who see the sheet don't get its hit points (docs/TODO.md §6, "Who sees
+  what").
+
 ## 7. Open questions
 
 1. **Personal summaries.** Should each ability also have a short note the player or GM

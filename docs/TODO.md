@@ -1124,7 +1124,7 @@ for both. What differs is where the numbers come from:
      `POST …/sheet/rolls` (the server adds the sheet's bonus and posts the roll to the
      chat with a label). `sheet_changed` frames refresh open sheets. The web reads and
      edits through one store (`web/apps/vtt/src/sheet/sheetStore.ts`); `ClassicSheet`
-     only lays it out. Not yet: HP, AC, speed, inventory, the other pages;
+     only lays it out. HP came on 2026-12-29 (CLASS_SHEETS.md §6.12). Not yet: AC, speed, inventory, the other pages;
      expertise and half proficiency are stored and shown but not settable in the UI.
    - **Attacks and spells (2026-12-21, `actions.rs`, `drafts.rs`):** the "Attacks &
      Spellcasting" box, with an Attacks tab and a Spells tab (the spell list of page 3
