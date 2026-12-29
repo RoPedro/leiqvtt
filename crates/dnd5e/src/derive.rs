@@ -193,18 +193,7 @@ pub fn derive(creature: &Creature, overrides: &Overrides) -> Derived {
         .find_map(|ac| ac.value)
         .map(|ac| Stat::pick(ac, overrides.armor_class))
         .or(overrides.armor_class.map(|ac| Stat::pick(ac, Some(ac))));
-    let hit_points_max = creature
-        .hit_points
-        .average
-        .or_else(|| {
-            creature
-                .hit_points
-                .formula
-                .as_deref()
-                .and_then(|f| leiqvtt_model::dice::parse(f).ok())
-                .and_then(|e| e.average_floor())
-                .and_then(|a| i32::try_from(a).ok())
-        })
+    let hit_points_max = crate::hit_points::declared_maximum(creature)
         .map(|hp| Stat::pick(hp, overrides.hit_points_max))
         .or(overrides.hit_points_max.map(|hp| Stat::pick(hp, Some(hp))));
 
