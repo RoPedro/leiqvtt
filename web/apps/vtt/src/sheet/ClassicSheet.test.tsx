@@ -51,6 +51,7 @@ function sheet(canEdit: boolean): Sheet {
     passive_perception: 10,
     passive_insight: 12,
     initiative: 0,
+    hit_points: { current: 40, max: 45, temporary: 0 },
     spell_save_dc: 11,
     spell_attack_bonus: 3,
     actions: [],
@@ -66,7 +67,7 @@ function fakeStore(initial: Sheet) {
     sheet: current,
     failed: () => false,
     error: () => undefined,
-    update: vi.fn(async () => {}),
+    update: vi.fn(async () => true),
     roll: vi.fn(async () => {}),
     rollAction: vi.fn(async () => {}),
   };
@@ -172,10 +173,22 @@ describe("ClassicSheet", () => {
     expect(middle[0]?.classList.contains("combat-box")).toBe(true);
     expect(middle[1]?.classList.contains("actions-box")).toBe(true);
     expect(columns[2]?.querySelector(".features-box")).not.toBeNull();
-    // Only initiative and the hit dice have values; the rest only keep their place.
+    // Armor class, speed and death saves only keep their place.
     const filled = [...host.querySelectorAll(".combat-stat__value")].map((v) => v.textContent);
     expect(filled).toEqual(["0", "5d12"]);
-    expect(host.querySelectorAll(".combat-stat--empty")).toHaveLength(5);
+    expect(host.querySelectorAll(".combat-stat--empty")).toHaveLength(3);
+  });
+
+  it("shows no hit points when the server keeps them (an NPC, for players)", async () => {
+    const { hit_points: _, ...hidden } = sheet(false);
+    const store = fakeStore(hidden);
+    dispose = render(() => <ClassicSheet store={store} features={fakeFeatures()} />, host);
+    await flush();
+    expect(host.querySelector(".hit-points")).toBeNull();
+    const titles = [...host.querySelectorAll<HTMLElement>(".combat-stat--empty")].map(
+      (box) => box.title,
+    );
+    expect(titles.filter((t) => t.startsWith("Só o mestre"))).toHaveLength(2);
   });
 
   it("stacks actions first in a narrow window, and remembers another choice", async () => {

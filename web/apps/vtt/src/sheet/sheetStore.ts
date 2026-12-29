@@ -26,8 +26,9 @@ export interface SheetStore {
   failed: () => boolean;
   /** The error code of the last edit or roll that failed, until the next one. */
   error: () => string | undefined;
-  /** Sends only the changes; the sheet updates with the server's new numbers. */
-  update: (changes: UpdateSheetRequest) => Promise<void>;
+  /** Sends only the changes; the sheet updates with the server's new numbers.
+   *  Whether they were accepted; if not, `error` says why. */
+  update: (changes: UpdateSheetRequest) => Promise<boolean>;
   /** Rolls a check with the sheet's bonus; the result appears in the chat. */
   roll: (check: SheetCheck, visibility?: RollVisibility) => Promise<void>;
   /** Rolls an attack or spell (at `slotLevel` for a leveled spell); the card goes to the chat. */
@@ -148,8 +149,10 @@ export function useSheet(gameId: string, documentId: string): SheetStore {
       setError(undefined);
       try {
         show(await api.updateSheet(gameId, documentId, changes));
+        return true;
       } catch (e) {
         setError(codeOf(e));
+        return false;
       }
     },
     roll: async (check, visibility) => {

@@ -115,7 +115,7 @@ function fakeStore(current: Sheet): SheetStore {
     sheet: value,
     failed: () => false,
     error: () => undefined,
-    update: vi.fn(async () => {}),
+    update: vi.fn(async () => true),
     roll: vi.fn(async () => {}),
     rollAction: vi.fn(async () => {}),
   };
