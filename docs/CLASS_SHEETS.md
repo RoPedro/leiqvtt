@@ -637,6 +637,13 @@ and `background_choices` in the sheet's features. `alignment` is part of `PATCH 
 - **NPCs:** players who see the sheet don't get its hit points (docs/TODO.md §6, "Who sees
   what").
 
+### 6.13 Death saves (built 2026-12-30)
+
+Clicking the box's label rolls an unmodified d20 into the chat, and the server counts it: under
+10 a failure (a 1 is two), 10 or more a success (a 20 fills all three). The circles can be
+clicked to correct a count, and getting back above 0 hit points clears both. It can be rolled
+at any hit points. Players don't get an NPC's counts. Rules: `crates/dnd5e/src/death_saves.rs`.
+
 ## 7. Open questions
 
 1. **Personal summaries.** Should each ability also have a short note the player or GM
