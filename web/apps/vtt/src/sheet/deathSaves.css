@@ -1,0 +1,55 @@
+/* The death saves box of the combat container (DeathSavesBox.tsx). */
+
+.death-saves {
+  grid-area: death;
+}
+
+/* Both rows share the columns; the first is as wide as the longest name, so the whole
+   stays centered in every language. */
+.death-saves__rows {
+  display: grid;
+  grid-template-columns: max-content repeat(3, 14px);
+  column-gap: 5px;
+}
+
+.death-saves__row {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  align-items: center;
+  font-size: 0.8rem;
+  line-height: 1.3;
+}
+
+.death-saves__name {
+  text-align: right;
+}
+
+.sheet-bubble.death-saves__circle {
+  width: 14px;
+  height: 14px;
+}
+
+.sheet-bubble.death-saves__circle--successes:checked {
+  border-color: var(--ok);
+  background: var(--ok);
+}
+
+.sheet-bubble.death-saves__circle--failures:checked {
+  border-color: var(--bad);
+  background: var(--bad);
+}
+
+/* `.sheet-roll` resets the font; keep the label's. */
+.sheet-roll.death-saves__roll {
+  font-size: 0.66rem;
+  text-align: center;
+}
+
+.death-saves__roll:disabled {
+  cursor: default;
+}
+
+.death-saves__roll:enabled:hover {
+  color: var(--accent);
+}

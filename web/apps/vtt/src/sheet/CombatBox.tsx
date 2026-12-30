@@ -6,6 +6,7 @@ import type { Sheet } from "@leiqvtt/client-sdk";
 import { Show } from "solid-js";
 import { formatSigned } from "../layout/RollBreakdown";
 import { m } from "../paraglide/messages.js";
+import { DeathSavesBox } from "./DeathSavesBox";
 import { HitPointsBox, TemporaryHitPointsBox } from "./HitPointsBox";
 import type { SheetStore } from "./sheetStore";
 
@@ -73,7 +74,20 @@ export function CombatBox(props: { store: SheetStore; sheet: Sheet; hitDie: numb
         label={m.sheet_hit_dice()}
         value={props.hitDie === undefined ? undefined : `${props.sheet.level}d${props.hitDie}`}
       />
-      <CombatStat area="death" label={m.sheet_death_saves()} />
+      <Show
+        when={props.sheet.death_saves}
+        fallback={
+          <CombatStat
+            area="death"
+            label={m.sheet_death_saves()}
+            emptyTitle={m.sheet_death_saves_hidden()}
+          />
+        }
+      >
+        {(saves) => (
+          <DeathSavesBox store={props.store} saves={saves()} canEdit={props.sheet.can_edit} />
+        )}
+      </Show>
     </section>
   );
 }
