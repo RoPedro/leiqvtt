@@ -13,6 +13,7 @@
 //! - [`race_traits`]: the traits a race gives at a level.
 //! - [`backgrounds`]: backgrounds, their features and the skills they put on a sheet.
 //! - [`proficiencies`]: what a race, background or class makes a character proficient in.
+//! - [`death_saves`]: death saving throws.
 //! - [`hit_points`]: a character's maximum hit points and what the sheet's boxes accept.
 //! - [`rollable`]: roll buttons and limited uses, read from 5etools text tags.
 //! - [`drafts`]: attacks and spells filled in from compendium weapons and spells.
@@ -27,6 +28,7 @@ pub mod checks;
 pub mod class_features;
 pub mod core;
 pub mod creature;
+pub mod death_saves;
 pub mod derive;
 pub mod drafts;
 pub mod fivetools;
