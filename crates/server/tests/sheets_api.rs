@@ -1789,5 +1789,74 @@ async fn an_npcs_hit_points_stay_with_the_gm() -> TestResult {
     let (status, seen) = send(&t.app, Method::GET, &sheet, &t.ana, None).await?;
     assert_eq!(status, StatusCode::OK, "{seen}");
     assert_eq!(seen.get("hit_points"), None);
+    assert_eq!(seen.get("death_saves"), None);
+    Ok(())
+}
+
+#[tokio::test]
+async fn death_saves_are_rolled_counted_and_cleared() -> TestResult {
+    let t = table().await?;
+    let rolls = format!("{}/rolls", t.ana_sheet);
+    let check = json!({"check": {"type": "death_save"}});
+    let (status, _) = send(&t.app, Method::POST, &rolls, &t.bia, Some(check.clone())).await?;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+
+    let (mut successes, mut failures) = (0, 0);
+    for _ in 0..4 {
+        let (status, roll) =
+            send(&t.app, Method::POST, &rolls, &t.ana, Some(check.clone())).await?;
+        assert_eq!(status, StatusCode::OK, "{roll}");
+        assert_eq!((&roll["sides"], &roll["modifier"]), (&json!(20), &json!(0)));
+        match roll["dice"][0].as_i64().ok_or("die")? {
+            20 => successes = 3,
+            10..=19 => successes = 3.min(successes + 1),
+            1 => failures = 3.min(failures + 2),
+            _ => failures = 3.min(failures + 1),
+        }
+        let (_, sheet) = send(&t.app, Method::GET, &t.ana_sheet, &t.bia, None).await?;
+        assert_eq!(
+            sheet["death_saves"],
+            json!({"successes": successes, "failures": failures})
+        );
+    }
+    let chat = format!("/api/v1/campaigns/{}/chat", t.game);
+    let (_, chat) = send(&t.app, Method::GET, &chat, &t.bia, None).await?;
+    assert_eq!(chat["entries"].as_array().map(Vec::len), Some(4));
+
+    // By hand, one count at a time; then healing clears both.
+    let cases = [
+        (
+            json!({"death_saves": {"successes": 1}}),
+            json!([1, failures]),
+        ),
+        (json!({"death_saves": {"failures": 2}}), json!([1, 2])),
+        (
+            json!({"hit_points": {"type": "adjust", "data": -4}}),
+            json!([1, 2]),
+        ),
+        (
+            json!({"hit_points": {"type": "adjust", "data": 5}}),
+            json!([0, 0]),
+        ),
+    ];
+    for (body, expected) in cases {
+        let (_, sheet) = send(
+            &t.app,
+            Method::PATCH,
+            &t.ana_sheet,
+            &t.ana,
+            Some(body.clone()),
+        )
+        .await?;
+        let saves = &sheet["death_saves"];
+        assert_eq!(
+            json!([saves["successes"], saves["failures"]]),
+            expected,
+            "{body}"
+        );
+    }
+    let body = Some(json!({"death_saves": {"failures": 4}}));
+    let (_, error) = send(&t.app, Method::PATCH, &t.ana_sheet, &t.ana, body).await?;
+    assert_eq!(code(&error), "sheet_value_invalid");
     Ok(())
 }

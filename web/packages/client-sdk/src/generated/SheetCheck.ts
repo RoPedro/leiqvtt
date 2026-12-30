@@ -5,4 +5,4 @@ import type { SheetSkill } from "./SheetSkill";
 /**
  * What a sheet roll is for.
  */
-export type SheetCheck = { "type": "ability", "data": SheetAbility } | { "type": "save", "data": SheetAbility } | { "type": "skill", "data": SheetSkill };
+export type SheetCheck = { "type": "ability", "data": SheetAbility } | { "type": "save", "data": SheetAbility } | { "type": "skill", "data": SheetSkill } | { "type": "death_save" };

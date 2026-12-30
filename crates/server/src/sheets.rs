@@ -5,6 +5,7 @@
 //! sheet front ends agree. Access follows the sheet's document: who may see the document
 //! may see the sheet; its owner and the GM may edit it and roll from it.
 
+use leiqvtt_dnd5e::death_saves::DEATH_SAVES_MAX;
 use leiqvtt_dnd5e::{
     Ability, Creature, Overrides, Proficiency, ProficiencyTarget, Skill, check_bonus, derive,
 };
@@ -29,7 +30,7 @@ pub enum SheetError {
     #[error("only the sheet's owner and the GM may do that")]
     Forbidden,
     #[error(
-        "ability scores go from {ABILITY_SCORE_MIN} to {ABILITY_SCORE_MAX}, levels from 1 to {CHARACTER_LEVEL_MAX}"
+        "ability scores go from {ABILITY_SCORE_MIN} to {ABILITY_SCORE_MAX}, levels from 1 to {CHARACTER_LEVEL_MAX}, death saves from 0 to {DEATH_SAVES_MAX}"
     )]
     ValueInvalid,
     #[error(transparent)]
@@ -245,7 +246,7 @@ async fn modify_with_hit_die(
 }
 
 /// Rolls a check from the sheet: the bonus comes from the sheet, and the roll goes to the
-/// chat with a label saying what it was for.
+/// chat with a label saying what it was for. A death save is also counted on the sheet.
 pub async fn roll(
     pool: &SqlitePool,
     hub: &Hub,
@@ -270,7 +271,18 @@ pub async fn roll(
         modifier: Some(bonus),
         visibility: request.visibility,
     };
-    Ok(rolls::roll_labeled(pool, hub, campaign_id, roller, &dice, Some(label)).await?)
+    let result = rolls::roll_labeled(pool, hub, campaign_id, roller, &dice, Some(label)).await?;
+    if request.check == SheetCheck::DeathSave {
+        modify(pool, hub, campaign_id, document_id, roller, |creature| {
+            result
+                .dice
+                .iter()
+                .for_each(|&d| creature.death_saves.record(d));
+            Ok(())
+        })
+        .await?;
+    }
+    Ok(result)
 }
 
 fn validate(request: &UpdateSheetRequest) -> Result<(), SheetError> {
@@ -281,7 +293,13 @@ fn validate(request: &UpdateSheetRequest) -> Result<(), SheetError> {
         .abilities
         .iter()
         .all(|c| (ABILITY_SCORE_MIN..=ABILITY_SCORE_MAX).contains(&c.score));
-    if level_ok && scores_ok {
+    let saves_ok = request.death_saves.is_none_or(|c| {
+        [c.successes, c.failures]
+            .into_iter()
+            .flatten()
+            .all(|count| (0..=DEATH_SAVES_MAX).contains(&count))
+    });
+    if level_ok && scores_ok && saves_ok {
         Ok(())
     } else {
         Err(SheetError::ValueInvalid)
@@ -322,6 +340,11 @@ fn apply(creature: &mut Creature, request: &UpdateSheetRequest) {
     if let Some(auto) = request.auto_damage {
         creature.auto_damage = auto;
     }
+    if let Some(change) = request.death_saves {
+        let saves = &mut creature.death_saves;
+        saves.successes = change.successes.unwrap_or(saves.successes);
+        saves.failures = change.failures.unwrap_or(saves.failures);
+    }
 }
 
 /// Stores a proficiency, or removes the entry for "none" so the stored sheet stays small.
@@ -343,6 +366,7 @@ fn check_value(creature: &Creature, check: SheetCheck) -> i32 {
         .proficiency_bonus
         .value;
     match check {
+        SheetCheck::DeathSave => 0,
         SheetCheck::Ability(a) => creature.abilities.modifier(ability(a)),
         SheetCheck::Save(a) => check_bonus(creature, ProficiencyTarget::Save(ability(a)), pb),
         SheetCheck::Skill(s) => check_bonus(creature, ProficiencyTarget::Skill(skill(s)), pb),
@@ -385,6 +409,7 @@ pub(crate) fn to_wire(stored: Stored) -> Sheet {
         .collect();
     Sheet {
         hit_points: sheet_hit_points::to_wire(&stored),
+        death_saves: sheet_hit_points::death_saves_to_wire(&stored),
         document_id: stored.document_id,
         version: stored.version,
         actor_id: stored.actor_id,

@@ -3,6 +3,7 @@ import type { AbilityScoreChange } from "./AbilityScoreChange";
 import type { SaveProficiencyChange } from "./SaveProficiencyChange";
 import type { SheetAbility } from "./SheetAbility";
 import type { SheetAlignment } from "./SheetAlignment";
+import type { SheetDeathSavesChange } from "./SheetDeathSavesChange";
 import type { SheetHitPointsChange } from "./SheetHitPointsChange";
 import type { SheetHitPointsEntry } from "./SheetHitPointsEntry";
 import type { SkillProficiencyChange } from "./SkillProficiencyChange";
@@ -18,4 +19,4 @@ level?: number, alignment?: SheetAlignment, abilities?: Array<AbilityScoreChange
 /**
  * A new amount or a decrease; temporary hit points never add up.
  */
-temporary_hit_points?: SheetHitPointsEntry, };
+temporary_hit_points?: SheetHitPointsEntry, death_saves?: SheetDeathSavesChange, };

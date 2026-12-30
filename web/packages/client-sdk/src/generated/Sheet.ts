@@ -4,6 +4,7 @@ import type { SheetAbility } from "./SheetAbility";
 import type { SheetAbilityValue } from "./SheetAbilityValue";
 import type { SheetAction } from "./SheetAction";
 import type { SheetAlignment } from "./SheetAlignment";
+import type { SheetDeathSaves } from "./SheetDeathSaves";
 import type { SheetHitPoints } from "./SheetHitPoints";
 import type { SheetSkillValue } from "./SheetSkillValue";
 
@@ -33,6 +34,10 @@ skills: Array<SheetSkillValue>, passive_perception: number, passive_insight: num
  * Missing when this viewer may not know them: an NPC's, for players.
  */
 hit_points?: SheetHitPoints, 
+/**
+ * Missing when the hit points are.
+ */
+death_saves?: SheetDeathSaves, 
 /**
  * The ability spells use; `null` until the player picks one.
  */

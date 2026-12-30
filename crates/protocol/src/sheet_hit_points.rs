@@ -41,6 +41,27 @@ pub enum SheetHitPointsChange {
     Reset,
 }
 
+/// Death saving throws, 0 to 3 of each. Rolling one ([`crate::SheetCheck::DeathSave`])
+/// counts it; regaining hit points clears both.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct SheetDeathSaves {
+    pub successes: i32,
+    pub failures: i32,
+}
+
+/// Sets the counts by hand. Out of range: `sheet_value_invalid` (422).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct SheetDeathSavesChange {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub successes: Option<i32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub failures: Option<i32>,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -68,6 +89,9 @@ mod tests {
                 change
             );
         }
+        let change: SheetDeathSavesChange = serde_json::from_value(json!({"failures": 2}))?;
+        assert_eq!((change.successes, change.failures), (None, Some(2)));
+        assert_eq!(serde_json::to_value(change)?, json!({"failures": 2}));
         let no_class = SheetHitPoints {
             current: 0,
             max: None,

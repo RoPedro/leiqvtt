@@ -94,6 +94,8 @@ export function checkName(check: SheetCheck): string {
       return m.sheet_check_save({ ability: abilityName(check.data) });
     case "skill":
       return skillName(check.data);
+    case "death_save":
+      return m.sheet_death_saves();
   }
 }
 

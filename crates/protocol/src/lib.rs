@@ -84,7 +84,10 @@ pub use sheet_feature::{
     SheetFeatureActionChoice, SheetFeatureGiver, SheetFeatureRef, SheetFeatureStatus,
     SheetFeatureText, SheetFeatures, UpdateSheetFeatureRequest,
 };
-pub use sheet_hit_points::{SheetHitPoints, SheetHitPointsChange, SheetHitPointsEntry};
+pub use sheet_hit_points::{
+    SheetDeathSaves, SheetDeathSavesChange, SheetHitPoints, SheetHitPointsChange,
+    SheetHitPointsEntry,
+};
 pub use sheet_race::{
     CompendiumRace, CompendiumRaceList, SetSheetRaceRequest, SheetGrant, SheetGrantChoice,
     SheetGrantKind, SheetGrantLine,

@@ -105,6 +105,8 @@ export type { SheetClassInfo } from "./generated/SheetClassInfo";
 export type { SheetDamage } from "./generated/SheetDamage";
 export type { SheetDamageRoll } from "./generated/SheetDamageRoll";
 export type { SheetDamageType } from "./generated/SheetDamageType";
+export type { SheetDeathSaves } from "./generated/SheetDeathSaves";
+export type { SheetDeathSavesChange } from "./generated/SheetDeathSavesChange";
 export type { SheetDiceResult } from "./generated/SheetDiceResult";
 export type { SheetFeature } from "./generated/SheetFeature";
 export type { SheetFeatureAction } from "./generated/SheetFeatureAction";

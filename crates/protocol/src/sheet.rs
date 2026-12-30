@@ -145,6 +145,10 @@ pub struct Sheet {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub hit_points: Option<crate::SheetHitPoints>,
+    /// Missing when the hit points are.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub death_saves: Option<crate::SheetDeathSaves>,
     /// The ability spells use; `null` until the player picks one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
@@ -218,6 +222,9 @@ pub struct UpdateSheetRequest {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub temporary_hit_points: Option<crate::SheetHitPointsEntry>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub death_saves: Option<crate::SheetDeathSavesChange>,
 }
 
 /// What a sheet roll is for.
@@ -230,6 +237,9 @@ pub enum SheetCheck {
     /// A saving throw.
     Save(SheetAbility),
     Skill(SheetSkill),
+    /// An unmodified d20. The sheet counts the result: under 10 a failure, a 1 two; 10 or
+    /// more a success, a 20 all three.
+    DeathSave,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -277,6 +287,9 @@ mod tests {
         let roll: SheetRollRequest =
             serde_json::from_value(json!({"check": {"type": "save", "data": "wis"}}))?;
         assert_eq!(roll.check, SheetCheck::Save(SheetAbility::Wis));
+        let roll: SheetRollRequest =
+            serde_json::from_value(json!({"check": {"type": "death_save"}}))?;
+        assert_eq!(roll.check, SheetCheck::DeathSave);
 
         let sheet = Sheet {
             document_id: "d".into(),
@@ -308,6 +321,10 @@ mod tests {
                 current: -3,
                 max: Some(44),
                 temporary: 5,
+            }),
+            death_saves: Some(crate::SheetDeathSaves {
+                successes: 1,
+                failures: 2,
             }),
             spellcasting_ability: Some(SheetAbility::Int),
             spell_save_dc: 12,
