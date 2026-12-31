@@ -70,6 +70,8 @@ pub fn monster(entry: &Value) -> Result<Conversion, ConvertError> {
         alignment_note,
         armor_class: armor_class(m.get("ac"), &mut w),
         hit_points: hit_points(m.get("hp"), &mut w),
+        hit_point_state: Default::default(),
+        death_saves: Default::default(),
         speed: speed(m.get("speed"), &mut w),
         initiative: initiative(m.get("initiative")),
         abilities: abilities(m, &mut w),

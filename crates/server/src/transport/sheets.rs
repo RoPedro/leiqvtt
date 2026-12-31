@@ -86,7 +86,7 @@ impl From<SheetError> for ApiFailure {
             SheetError::Database(e) => return ApiFailure::internal(e),
             SheetError::NotFound => StatusCode::NOT_FOUND,
             SheetError::Forbidden => StatusCode::FORBIDDEN,
-            SheetError::ValueInvalid => StatusCode::UNPROCESSABLE_ENTITY,
+            SheetError::ValueInvalid | SheetError::HitPoints(_) => StatusCode::UNPROCESSABLE_ENTITY,
             SheetError::Busy => StatusCode::CONFLICT,
             SheetError::FeatureNotFound
             | SheetError::ActionNotFound

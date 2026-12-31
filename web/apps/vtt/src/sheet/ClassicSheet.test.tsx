@@ -26,6 +26,7 @@ const SKILLS: [SheetSkill, SheetAbility][] = [
 function sheet(canEdit: boolean): Sheet {
   return {
     document_id: "doc-1",
+    version: 1,
     actor_id: "actor-1",
     kind: "pc",
     name: "Thorin",
@@ -50,6 +51,8 @@ function sheet(canEdit: boolean): Sheet {
     passive_perception: 10,
     passive_insight: 12,
     initiative: 0,
+    hit_points: { current: 40, max: 45, temporary: 0 },
+    death_saves: { successes: 0, failures: 0 },
     spell_save_dc: 11,
     spell_attack_bonus: 3,
     actions: [],
@@ -65,7 +68,7 @@ function fakeStore(initial: Sheet) {
     sheet: current,
     failed: () => false,
     error: () => undefined,
-    update: vi.fn(async () => {}),
+    update: vi.fn(async () => true),
     roll: vi.fn(async () => {}),
     rollAction: vi.fn(async () => {}),
   };
@@ -118,7 +121,9 @@ describe("ClassicSheet", () => {
 
   const scoreInputs = () => [...host.querySelectorAll<HTMLInputElement>(".ability-box__score")];
   const bubbles = () => [
-    ...host.querySelectorAll<HTMLInputElement>(".sheet-bubble:not(.sheet-bubble--small)"),
+    ...host.querySelectorAll<HTMLInputElement>(
+      ".classic-sheet__skills .sheet-bubble:not(.sheet-bubble--small)",
+    ),
   ];
   const expertise = () => [...host.querySelectorAll<HTMLInputElement>(".sheet-bubble--small")];
 
@@ -171,10 +176,22 @@ describe("ClassicSheet", () => {
     expect(middle[0]?.classList.contains("combat-box")).toBe(true);
     expect(middle[1]?.classList.contains("actions-box")).toBe(true);
     expect(columns[2]?.querySelector(".features-box")).not.toBeNull();
-    // Only initiative and the hit dice have values; the rest only keep their place.
+    // Armor class and speed only keep their place.
     const filled = [...host.querySelectorAll(".combat-stat__value")].map((v) => v.textContent);
     expect(filled).toEqual(["0", "5d12"]);
-    expect(host.querySelectorAll(".combat-stat--empty")).toHaveLength(5);
+    expect(host.querySelectorAll(".combat-stat--empty")).toHaveLength(2);
+  });
+
+  it("shows no hit points when the server keeps them (an NPC, for players)", async () => {
+    const { hit_points: _, death_saves: __, ...hidden } = sheet(false);
+    const store = fakeStore(hidden);
+    dispose = render(() => <ClassicSheet store={store} features={fakeFeatures()} />, host);
+    await flush();
+    expect(host.querySelector(".hit-points")).toBeNull();
+    const titles = [...host.querySelectorAll<HTMLElement>(".combat-stat--empty")].map(
+      (box) => box.title,
+    );
+    expect(titles.filter((t) => t.startsWith("Só o mestre"))).toHaveLength(3);
   });
 
   it("stacks actions first in a narrow window, and remembers another choice", async () => {
@@ -210,7 +227,9 @@ describe("ClassicSheet", () => {
 
   it("rolls the clicked ability, save or skill", async () => {
     const store = await mount(true);
-    const rolls = [...host.querySelectorAll<HTMLButtonElement>(".sheet-roll")];
+    const rolls = [
+      ...host.querySelectorAll<HTMLButtonElement>(".classic-sheet__skills .sheet-roll"),
+    ];
     // 6 ability boxes, 6 saves, 3 skills; Strength's come first.
     expect(rolls).toHaveLength(15);
     rolls[0]?.click();
@@ -268,7 +287,7 @@ describe("ClassicSheet", () => {
 
   it("is read-only for someone who can't edit it", async () => {
     const store = await mount(false);
-    expect(host.querySelectorAll(".sheet-roll")).toHaveLength(0);
+    expect(host.querySelectorAll(".sheet-roll:enabled")).toHaveLength(0);
     expect(scoreInputs().every((input) => input.disabled)).toBe(true);
     expect(bubbles().every((bubble) => bubble.disabled)).toBe(true);
     expect(host.querySelector<HTMLInputElement>(".sheet-number--level")?.disabled).toBe(true);

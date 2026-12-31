@@ -5,6 +5,7 @@
 //! sheet front ends agree. Access follows the sheet's document: who may see the document
 //! may see the sheet; its owner and the GM may edit it and roll from it.
 
+use leiqvtt_dnd5e::death_saves::DEATH_SAVES_MAX;
 use leiqvtt_dnd5e::{
     Ability, Creature, Overrides, Proficiency, ProficiencyTarget, Skill, check_bonus, derive,
 };
@@ -19,6 +20,7 @@ use sqlx::{Row, SqlitePool};
 use crate::documents::{self, DocumentError};
 use crate::live::{Hub, LiveEvent};
 use crate::rolls::{self, RollError};
+use crate::sheet_hit_points;
 
 /// Why a sheet request was refused. Each maps to a stable API error code.
 #[derive(Debug, thiserror::Error)]
@@ -28,9 +30,11 @@ pub enum SheetError {
     #[error("only the sheet's owner and the GM may do that")]
     Forbidden,
     #[error(
-        "ability scores go from {ABILITY_SCORE_MIN} to {ABILITY_SCORE_MAX}, levels from 1 to {CHARACTER_LEVEL_MAX}"
+        "ability scores go from {ABILITY_SCORE_MIN} to {ABILITY_SCORE_MAX}, levels from 1 to {CHARACTER_LEVEL_MAX}, death saves from 0 to {DEATH_SAVES_MAX}"
     )]
     ValueInvalid,
+    #[error(transparent)]
+    HitPoints(#[from] leiqvtt_dnd5e::hit_points::HitPointsError),
     #[error("the sheet changed too many times at once; try again")]
     Busy,
     #[error("this sheet has no such attack or spell")]
@@ -76,6 +80,7 @@ impl SheetError {
             SheetError::NotFound => "sheet_not_found",
             SheetError::Forbidden => "forbidden",
             SheetError::ValueInvalid => "sheet_value_invalid",
+            SheetError::HitPoints(_) => "sheet_hit_points_invalid",
             SheetError::Busy => "sheet_busy",
             SheetError::ActionNotFound => "sheet_action_not_found",
             SheetError::ActionInvalid(leiqvtt_dnd5e::actions::ActionError::SlotLevel) => {
@@ -109,6 +114,8 @@ pub(crate) struct Stored {
     pub(crate) name: String,
     pub(crate) can_edit: bool,
     pub(crate) creature: Creature,
+    /// The hit die of its class.
+    pub(crate) hit_die: Option<i32>,
     pub(crate) version: i64,
 }
 
@@ -135,6 +142,7 @@ pub(crate) async fn load(
         Some(json) => serde_json::from_str(&json)?,
         None => Creature::character(&name),
     };
+    let hit_die = sheet_hit_points::hit_die(pool, &creature).await?;
     let can_edit = viewer.role == UserRole::Admin
         || document.summary.owner_id.as_deref() == Some(viewer.id.as_str());
     Ok(Stored {
@@ -148,6 +156,7 @@ pub(crate) async fn load(
         name,
         can_edit,
         creature,
+        hit_die,
         version: row.try_get("sheet_version")?,
     })
 }
@@ -173,11 +182,11 @@ pub async fn update(
     request: &UpdateSheetRequest,
 ) -> Result<Sheet, SheetError> {
     validate(request)?;
-    modify(pool, hub, campaign_id, document_id, editor, |creature| {
+    let change = |creature: &mut Creature, hit_die| {
         apply(creature, request);
-        Ok(())
-    })
-    .await
+        Ok(sheet_hit_points::apply(creature, hit_die, request)?)
+    };
+    modify_with_hit_die(pool, hub, campaign_id, document_id, editor, change).await
 }
 
 /// Changes the stored sheet with `change`, as its owner or the GM. Retries on the latest
@@ -190,12 +199,25 @@ pub(crate) async fn modify(
     editor: &User,
     change: impl Fn(&mut Creature) -> Result<(), SheetError>,
 ) -> Result<Sheet, SheetError> {
+    let change = |creature: &mut Creature, _| change(creature);
+    modify_with_hit_die(pool, hub, campaign_id, document_id, editor, change).await
+}
+
+/// [`modify`] for changes that depend on the class's hit die, too.
+async fn modify_with_hit_die(
+    pool: &SqlitePool,
+    hub: &Hub,
+    campaign_id: &str,
+    document_id: &str,
+    editor: &User,
+    change: impl Fn(&mut Creature, Option<i32>) -> Result<(), SheetError>,
+) -> Result<Sheet, SheetError> {
     for _ in 0..UPDATE_ATTEMPTS {
         let mut stored = load(pool, campaign_id, document_id, editor).await?;
         if !stored.can_edit {
             return Err(SheetError::Forbidden);
         }
-        change(&mut stored.creature)?;
+        change(&mut stored.creature, stored.hit_die)?;
         let changed = sqlx::query(
             "UPDATE actors SET definition = ?, sheet_version = sheet_version + 1,
                  updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
@@ -209,6 +231,8 @@ pub(crate) async fn modify(
         .rows_affected();
         if changed == 1 {
             stored.version += 1;
+            // The change may have been another class.
+            stored.hit_die = sheet_hit_points::hit_die(pool, &stored.creature).await?;
             hub.publish(
                 campaign_id,
                 LiveEvent::SheetChanged {
@@ -222,7 +246,7 @@ pub(crate) async fn modify(
 }
 
 /// Rolls a check from the sheet: the bonus comes from the sheet, and the roll goes to the
-/// chat with a label saying what it was for.
+/// chat with a label saying what it was for. A death save is also counted on the sheet.
 pub async fn roll(
     pool: &SqlitePool,
     hub: &Hub,
@@ -247,7 +271,18 @@ pub async fn roll(
         modifier: Some(bonus),
         visibility: request.visibility,
     };
-    Ok(rolls::roll_labeled(pool, hub, campaign_id, roller, &dice, Some(label)).await?)
+    let result = rolls::roll_labeled(pool, hub, campaign_id, roller, &dice, Some(label)).await?;
+    if request.check == SheetCheck::DeathSave {
+        modify(pool, hub, campaign_id, document_id, roller, |creature| {
+            result
+                .dice
+                .iter()
+                .for_each(|&d| creature.death_saves.record(d));
+            Ok(())
+        })
+        .await?;
+    }
+    Ok(result)
 }
 
 fn validate(request: &UpdateSheetRequest) -> Result<(), SheetError> {
@@ -258,7 +293,13 @@ fn validate(request: &UpdateSheetRequest) -> Result<(), SheetError> {
         .abilities
         .iter()
         .all(|c| (ABILITY_SCORE_MIN..=ABILITY_SCORE_MAX).contains(&c.score));
-    if level_ok && scores_ok {
+    let saves_ok = request.death_saves.is_none_or(|c| {
+        [c.successes, c.failures]
+            .into_iter()
+            .flatten()
+            .all(|count| (0..=DEATH_SAVES_MAX).contains(&count))
+    });
+    if level_ok && scores_ok && saves_ok {
         Ok(())
     } else {
         Err(SheetError::ValueInvalid)
@@ -299,6 +340,11 @@ fn apply(creature: &mut Creature, request: &UpdateSheetRequest) {
     if let Some(auto) = request.auto_damage {
         creature.auto_damage = auto;
     }
+    if let Some(change) = request.death_saves {
+        let saves = &mut creature.death_saves;
+        saves.successes = change.successes.unwrap_or(saves.successes);
+        saves.failures = change.failures.unwrap_or(saves.failures);
+    }
 }
 
 /// Stores a proficiency, or removes the entry for "none" so the stored sheet stays small.
@@ -320,6 +366,7 @@ fn check_value(creature: &Creature, check: SheetCheck) -> i32 {
         .proficiency_bonus
         .value;
     match check {
+        SheetCheck::DeathSave => 0,
         SheetCheck::Ability(a) => creature.abilities.modifier(ability(a)),
         SheetCheck::Save(a) => check_bonus(creature, ProficiencyTarget::Save(ability(a)), pb),
         SheetCheck::Skill(s) => check_bonus(creature, ProficiencyTarget::Skill(skill(s)), pb),
@@ -361,7 +408,10 @@ pub(crate) fn to_wire(stored: Stored) -> Sheet {
         })
         .collect();
     Sheet {
+        hit_points: sheet_hit_points::to_wire(&stored),
+        death_saves: sheet_hit_points::death_saves_to_wire(&stored),
         document_id: stored.document_id,
+        version: stored.version,
         actor_id: stored.actor_id,
         kind: stored.kind,
         name: stored.name,

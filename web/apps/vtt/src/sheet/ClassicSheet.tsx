@@ -33,6 +33,8 @@ function errorText(code: string): string {
   switch (code) {
     case "sheet_value_invalid":
       return m.sheet_error_value();
+    case "sheet_hit_points_invalid":
+      return m.sheet_error_hit_points();
     case "sheet_slot_level_invalid":
       return m.sheet_error_slot_level();
     case "sheet_action_not_found":
@@ -360,8 +362,8 @@ export function ClassicSheet(props: { store: SheetStore; features: FeatureStore 
 
               <div class="classic-sheet__actions">
                 <CombatBox
-                  initiative={sheet().initiative}
-                  level={sheet().level}
+                  store={props.store}
+                  sheet={sheet()}
                   hitDie={props.features.list()?.hit_die}
                 />
                 <ActionsBox store={props.store} sheet={sheet()} />

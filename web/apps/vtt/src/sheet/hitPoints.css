@@ -1,0 +1,89 @@
+/* The hit points boxes of the combat container (HitPointsBox.tsx). */
+
+.hit-points {
+  grid-area: hp;
+  min-width: 0;
+  /* The maximum breaks the top border, like an ability's name. A legend pushes the border
+     down by half its height; this lines it up with the box beside it. */
+  margin: -6px 0 0;
+  padding-top: 0;
+}
+
+.hit-points--temporary {
+  grid-area: temp;
+}
+
+.hit-points__legend {
+  margin-inline: auto;
+  padding: 0 4px;
+  font-size: 0.7rem;
+  line-height: 14px;
+  white-space: nowrap;
+}
+
+.hit-points__max {
+  color: var(--bad);
+  font-weight: 600;
+}
+
+.hit-points__max--reset {
+  padding: 0;
+  border: 0;
+  background: none;
+  font-size: inherit;
+  line-height: inherit;
+  cursor: pointer;
+}
+
+.hit-points__max--reset:hover {
+  text-decoration: underline;
+}
+
+.hit-points__row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+}
+
+.hit-points__field {
+  width: 5.5em;
+  min-width: 0;
+  max-width: 100%;
+  padding: 0 2px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: none;
+  font-size: 1.4rem;
+  font-weight: 700;
+  line-height: 1.1;
+  text-align: center;
+}
+
+.hit-points__field:enabled:hover,
+.hit-points__field:enabled:focus {
+  border-color: var(--border);
+  background: var(--bg-input);
+}
+
+.hit-points__field[aria-invalid="true"]:enabled {
+  border-color: var(--bad);
+}
+
+.hit-points__step {
+  flex: none;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--bg-input);
+  font-weight: 700;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.hit-points__step:hover {
+  border-color: var(--accent);
+}

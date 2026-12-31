@@ -26,8 +26,9 @@ export interface SheetStore {
   failed: () => boolean;
   /** The error code of the last edit or roll that failed, until the next one. */
   error: () => string | undefined;
-  /** Sends only the changes; the sheet updates with the server's new numbers. */
-  update: (changes: UpdateSheetRequest) => Promise<void>;
+  /** Sends only the changes; the sheet updates with the server's new numbers.
+   *  Whether they were accepted; if not, `error` says why. */
+  update: (changes: UpdateSheetRequest) => Promise<boolean>;
   /** Rolls a check with the sheet's bonus; the result appears in the chat. */
   roll: (check: SheetCheck, visibility?: RollVisibility) => Promise<void>;
   /** Rolls an attack or spell (at `slotLevel` for a leveled spell); the card goes to the chat. */
@@ -108,9 +109,14 @@ export function useSheet(gameId: string, documentId: string): SheetStore {
   const [failed, setFailed] = createSignal(false);
   const [error, setError] = createSignal<string | undefined>();
 
+  // A save's answer and the re-reads that live updates start arrive in any order: never
+  // go back to an older sheet.
+  const show = (answer: Sheet) =>
+    setSheet((shown) => (shown && shown.version > answer.version ? shown : answer));
+
   const load = async () => {
     try {
-      setSheet(await api.getSheet(gameId, documentId));
+      show(await api.getSheet(gameId, documentId));
       setFailed(false);
     } catch {
       setFailed(true);
@@ -120,7 +126,6 @@ export function useSheet(gameId: string, documentId: string): SheetStore {
   onSettled(() => {
     void load();
     const shown = openSheets.get(documentId) ?? new Set<(sheet: Sheet) => void>();
-    const show = (saved: Sheet) => setSheet(saved);
     shown.add(show);
     openSheets.set(documentId, shown);
     return () => {
@@ -143,9 +148,11 @@ export function useSheet(gameId: string, documentId: string): SheetStore {
     update: async (changes) => {
       setError(undefined);
       try {
-        setSheet(await api.updateSheet(gameId, documentId, changes));
+        show(await api.updateSheet(gameId, documentId, changes));
+        return true;
       } catch (e) {
         setError(codeOf(e));
+        return false;
       }
     },
     roll: async (check, visibility) => {

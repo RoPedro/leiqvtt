@@ -19,6 +19,7 @@ mod sheet;
 mod sheet_action;
 mod sheet_background;
 mod sheet_feature;
+mod sheet_hit_points;
 mod sheet_race;
 
 pub use actor::{ActorKind, ActorList, ActorSummary};
@@ -82,6 +83,10 @@ pub use sheet_feature::{
     SetSheetClassRequest, SheetClassInfo, SheetFeature, SheetFeatureAction,
     SheetFeatureActionChoice, SheetFeatureGiver, SheetFeatureRef, SheetFeatureStatus,
     SheetFeatureText, SheetFeatures, UpdateSheetFeatureRequest,
+};
+pub use sheet_hit_points::{
+    SheetDeathSaves, SheetDeathSavesChange, SheetHitPoints, SheetHitPointsChange,
+    SheetHitPointsEntry,
 };
 pub use sheet_race::{
     CompendiumRace, CompendiumRaceList, SetSheetRaceRequest, SheetGrant, SheetGrantChoice,

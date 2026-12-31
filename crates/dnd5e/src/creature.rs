@@ -16,6 +16,8 @@ use crate::actions::Action;
 use crate::core::{
     Ability, AbilityScores, ChallengeRating, Condition, DamageType, Proficiency, Size, Skill,
 };
+use crate::death_saves::DeathSaves;
+use crate::hit_points::HitPointState;
 use crate::rollable::{Rollable, Uses};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -37,6 +39,11 @@ pub struct Creature {
     #[serde(default)]
     pub armor_class: Vec<ArmorClass>,
     pub hit_points: HitPoints,
+    /// Current and temporary hit points.
+    #[serde(default, skip_serializing_if = "HitPointState::is_default")]
+    pub hit_point_state: HitPointState,
+    #[serde(default, skip_serializing_if = "DeathSaves::is_default")]
+    pub death_saves: DeathSaves,
     pub speed: Speed,
     pub initiative: Initiative,
     pub abilities: AbilityScores,
@@ -132,6 +139,8 @@ impl Creature {
             alignment_note: None,
             armor_class: Vec::new(),
             hit_points: HitPoints::default(),
+            hit_point_state: HitPointState::default(),
+            death_saves: DeathSaves::default(),
             speed: Speed::default(),
             initiative: Initiative::default(),
             abilities: AbilityScores::default(),

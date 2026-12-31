@@ -1,5 +1,6 @@
 import { ApiRequestError, type Sheet } from "@leiqvtt/client-sdk";
 import { render } from "@solidjs/web";
+import { createSignal } from "solid-js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "../api";
 import { type SheetStore, useSheet } from "./sheetStore";
@@ -7,11 +8,22 @@ import { type SheetStore, useSheet } from "./sheetStore";
 vi.mock("../api", () => ({
   api: { getSheet: vi.fn(), updateSheet: vi.fn(), rollFromSheet: vi.fn() },
 }));
-vi.mock("../documents", () => ({ sheetChangeCount: () => 0 }));
+const live = vi.hoisted(() => ({ changes: (): number => 0 }));
+vi.mock("../documents", () => ({ sheetChangeCount: () => live.changes() }));
 
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
 
-const sheet = (level: number) => ({ document_id: "doc-1", level }) as unknown as Sheet;
+const sheet = (level: number, version = level) =>
+  ({ document_id: "doc-1", level, version }) as unknown as Sheet;
+
+/** An answer that arrives when the test says so. */
+function later() {
+  let arrive: (sheet: Sheet) => void = () => {};
+  const answer = new Promise<Sheet>((resolve) => {
+    arrive = resolve;
+  });
+  return { answer, arrive };
+}
 
 describe("useSheet", () => {
   let dispose: (() => void) | undefined;
@@ -58,5 +70,37 @@ describe("useSheet", () => {
       check: { type: "skill", data: "stealth" },
     });
     expect(store.error()).toBe("forbidden");
+  });
+
+  it("shows a save's answer even when the live update already asked for the sheet", async () => {
+    const [changes, setChanges] = createSignal(0);
+    live.changes = changes;
+    const [save, reread] = [later(), later()];
+    vi.mocked(api.getSheet).mockResolvedValueOnce(sheet(1)).mockReturnValueOnce(reread.answer);
+    vi.mocked(api.updateSheet).mockReturnValueOnce(save.answer);
+    const store = await mount();
+    const saved = store.update({ level: 2 });
+    setChanges(1); // the live frame beats the answer
+    await flush();
+    save.arrive(sheet(2));
+    await saved;
+    await flush();
+    expect(store.sheet()?.level).toBe(2);
+    reread.arrive(sheet(2));
+  });
+
+  it("never goes back to an older sheet when answers arrive out of order", async () => {
+    const [changes, setChanges] = createSignal(0);
+    live.changes = changes;
+    const reread = later();
+    vi.mocked(api.getSheet).mockResolvedValueOnce(sheet(1)).mockReturnValueOnce(reread.answer);
+    vi.mocked(api.updateSheet).mockResolvedValueOnce(sheet(3));
+    const store = await mount();
+    setChanges(1); // reads the sheet as it was before the save below
+    await flush();
+    await store.update({ level: 3 });
+    reread.arrive(sheet(2));
+    await flush();
+    expect(store.sheet()?.level).toBe(3);
   });
 });

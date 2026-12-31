@@ -104,6 +104,11 @@ fn placeholders(class: &Value) -> Vec<String> {
         .collect()
 }
 
+/// The faces of a class's hit die (`hd` in its entry).
+pub fn hit_die(class: &Value) -> Option<i32> {
+    i32::try_from(class.pointer("/hd/faces")?.as_i64()?).ok()
+}
+
 /// The level at which a class picks its subclass.
 pub fn subclass_level(class: &Value) -> Option<i32> {
     placeholders(class)

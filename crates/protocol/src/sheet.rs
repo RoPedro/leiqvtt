@@ -15,7 +15,7 @@
 //! Changes reach other viewers as [`crate::ServerFrame::SheetChanged`].
 //!
 //! Errors: `document_not_found` (404), `sheet_not_found` (404, the document has no
-//! sheet), `forbidden` (403), `sheet_value_invalid` (422).
+//! sheet), `forbidden` (403), `sheet_value_invalid` (422), `sheet_hit_points_invalid` (422).
 
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
@@ -118,6 +118,11 @@ pub struct SheetSkillValue {
 #[ts(export)]
 pub struct Sheet {
     pub document_id: String,
+    /// Grows with every edit of the sheet. Answers and live updates can arrive out of
+    /// order: keep the highest.
+    #[serde(default)]
+    #[ts(type = "number")]
+    pub version: i64,
     pub actor_id: String,
     pub kind: ActorKind,
     /// The document's title.
@@ -136,6 +141,14 @@ pub struct Sheet {
     #[serde(default)]
     pub passive_insight: i32,
     pub initiative: i32,
+    /// Missing when this viewer may not know them: an NPC's, for players.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub hit_points: Option<crate::SheetHitPoints>,
+    /// Missing when the hit points are.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub death_saves: Option<crate::SheetDeathSaves>,
     /// The ability spells use; `null` until the player picks one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
@@ -202,6 +215,16 @@ pub struct UpdateSheetRequest {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub auto_damage: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub hit_points: Option<crate::SheetHitPointsChange>,
+    /// A new amount or a decrease; temporary hit points never add up.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub temporary_hit_points: Option<crate::SheetHitPointsEntry>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub death_saves: Option<crate::SheetDeathSavesChange>,
 }
 
 /// What a sheet roll is for.
@@ -214,6 +237,9 @@ pub enum SheetCheck {
     /// A saving throw.
     Save(SheetAbility),
     Skill(SheetSkill),
+    /// An unmodified d20. The sheet counts the result: under 10 a failure, a 1 two; 10 or
+    /// more a success, a 20 all three.
+    DeathSave,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -261,9 +287,13 @@ mod tests {
         let roll: SheetRollRequest =
             serde_json::from_value(json!({"check": {"type": "save", "data": "wis"}}))?;
         assert_eq!(roll.check, SheetCheck::Save(SheetAbility::Wis));
+        let roll: SheetRollRequest =
+            serde_json::from_value(json!({"check": {"type": "death_save"}}))?;
+        assert_eq!(roll.check, SheetCheck::DeathSave);
 
         let sheet = Sheet {
             document_id: "d".into(),
+            version: 7,
             actor_id: "a".into(),
             kind: ActorKind::Pc,
             name: "Thorin".into(),
@@ -287,6 +317,15 @@ mod tests {
             passive_perception: 9,
             passive_insight: 9,
             initiative: 2,
+            hit_points: Some(crate::SheetHitPoints {
+                current: -3,
+                max: Some(44),
+                temporary: 5,
+            }),
+            death_saves: Some(crate::SheetDeathSaves {
+                successes: 1,
+                failures: 2,
+            }),
             spellcasting_ability: Some(SheetAbility::Int),
             spell_save_dc: 12,
             spell_attack_bonus: 4,

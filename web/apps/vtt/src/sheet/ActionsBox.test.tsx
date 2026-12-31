@@ -86,6 +86,7 @@ const fireBolt: SheetAction = {
 function sheet(canEdit: boolean): Sheet {
   return {
     document_id: "doc-actions",
+    version: 1,
     actor_id: "actor-1",
     kind: "pc",
     name: "Ana",
@@ -114,7 +115,7 @@ function fakeStore(current: Sheet): SheetStore {
     sheet: value,
     failed: () => false,
     error: () => undefined,
-    update: vi.fn(async () => {}),
+    update: vi.fn(async () => true),
     roll: vi.fn(async () => {}),
     rollAction: vi.fn(async () => {}),
   };
